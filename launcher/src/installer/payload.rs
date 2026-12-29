@@ -145,21 +145,14 @@ fn required(manifest: &Manifest) -> Result<(), String> {
         "SOURCE-REVISION.txt",
         "LICENSE",
         "THIRD_PARTY_NOTICES.md",
-        "compatibility-provider/horizon-launcher.exe",
         "prerequisites/VC_redist.x64.exe",
     ] {
         if !manifest.files.contains_key(name) {
             return Err(tr("The Windows installer is incomplete. Download the complete verified setup program.").into());
         }
     }
-    if manifest.files["UGN-Worlds.exe"] != manifest.files["horizon-client.exe"]
-        || manifest.files["compatibility-provider/horizon-launcher.exe"]
-            != crate::online_provider::PROVIDER_SHA256
-    {
-        return Err(tr(
-            "The installer does not contain the approved UGN game and unchanged provider.",
-        )
-        .into());
+    if manifest.files["UGN-Worlds.exe"] != manifest.files["horizon-client.exe"] {
+        return Err(tr("The installer's bundled UGN game executables do not match.").into());
     }
     Ok(())
 }
@@ -348,7 +341,67 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_corrupt_provider_cannot_partially_install_other_runtime_files() {
+    fn a_complete_native_payload_installs_without_a_second_launcher() {
+        let temp = tempfile::tempdir().unwrap();
+        let beside = temp.path().join("setup");
+        let payload = beside.join("payload");
+        let destination = temp.path().join("installed");
+        let revision = "1234567890123456789012345678901234567890";
+        let mut manifest = Manifest {
+            version: 1,
+            source_revision: revision.into(),
+            files: BTreeMap::new(),
+        };
+        for name in [
+            "horizon-launcher.exe",
+            "UGN-Worlds.exe",
+            "horizon-client.exe",
+            "horizon-prepare.exe",
+            "horizon-ctl.exe",
+            "horizon-server.exe",
+            "dxcompiler.dll",
+            "DXC-LICENSE-MS.txt",
+            "DXC-LICENSE-LLVM.txt",
+            "DXC-NOTICE.txt",
+            "research-lock.json",
+            "SOURCE-REVISION.txt",
+            "LICENSE",
+            "THIRD_PARTY_NOTICES.md",
+            "prerequisites/VC_redist.x64.exe",
+        ] {
+            let path = payload.join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(
+                &path,
+                if name == "SOURCE-REVISION.txt" {
+                    revision.as_bytes()
+                } else {
+                    b"native fixture"
+                },
+            )
+            .unwrap();
+            manifest.files.insert(name.into(), digest(&path).unwrap());
+        }
+        fs::write(
+            beside.join(INVENTORY),
+            serde_json::to_vec(&manifest).unwrap(),
+        )
+        .unwrap();
+        install_from(&beside, &destination, |_| {}).unwrap();
+        assert_eq!(
+            fs::read(destination.join("horizon-prepare.exe")).unwrap(),
+            b"native fixture"
+        );
+        assert_eq!(
+            fs::read(destination.join("UGN-Worlds.exe")).unwrap(),
+            b"native fixture"
+        );
+        assert!(destination.join(OWNED).is_file());
+        assert!(!destination.join("compatibility-provider").exists());
+    }
+
+    #[test]
+    fn a_corrupt_native_helper_cannot_partially_install_other_runtime_files() {
         let temp = tempfile::tempdir().unwrap();
         let beside = temp.path().join("setup");
         let payload = beside.join("payload");
@@ -377,7 +430,6 @@ mod tests {
             "SOURCE-REVISION.txt",
             "LICENSE",
             "THIRD_PARTY_NOTICES.md",
-            "compatibility-provider/horizon-launcher.exe",
             "prerequisites/VC_redist.x64.exe",
         ] {
             let path = payload.join(name);
@@ -393,10 +445,9 @@ mod tests {
             .unwrap();
             manifest.files.insert(name.into(), digest(&path).unwrap());
         }
-        manifest.files.insert(
-            "compatibility-provider/horizon-launcher.exe".into(),
-            crate::online_provider::PROVIDER_SHA256.into(),
-        );
+        manifest
+            .files
+            .insert("horizon-prepare.exe".into(), "0".repeat(64));
         fs::write(
             beside.join(INVENTORY),
             serde_json::to_vec(&manifest).unwrap(),

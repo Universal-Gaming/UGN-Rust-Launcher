@@ -1572,6 +1572,9 @@ pub fn forget_prepared() {
 /// copy left empty. Such a folder used to count as prepared, so Play started
 /// the game on it and the loader crashed on the empty file.
 fn prepared_at(resources: &Path) -> bool {
+    if let Some(ready) = native_preparation::ready(resources) {
+        return ready;
+    }
     if read_json(&resources.join(RESOURCES_MANIFEST)).is_none() {
         return false;
     }
@@ -2603,6 +2606,16 @@ pub fn preparer(
     if !is_installed(tag) {
         return Err(version_gone(tag));
     }
+    if tag == crate::preview::TAG {
+        native_preparation::authorize()?;
+    }
+    let download = |pins: &sources::Pins, dir: &Path, fetch: sources::Fetch<'_>| {
+        if tag == crate::preview::TAG {
+            native_preparation::download(pins, dir, fetch, log)
+        } else {
+            download_for_owner(pins, dir, fetch, log)
+        }
+    };
     MOJANG_OFFERED.store(false, std::sync::atomic::Ordering::Relaxed);
     let version = game_version(tag);
     let dir = version_dir(tag);
@@ -2624,7 +2637,7 @@ pub fn preparer(
         let linked = data_dir().join(sources::LINKED);
         if from == MinecraftFrom::Mojang {
             // Straight from Mojang (what is already there and whole is kept), for an owner only.
-            download_for_owner(&pins, &own, &fetch, log)
+            download(&pins, &own, &fetch)
                 .map_err(|e| e.trim_start_matches("\n  • ").to_string())?;
             own
         } else {
@@ -2647,7 +2660,7 @@ pub fn preparer(
                 match resolved? {
                     sources::Resolved::Folder(dir) => dir,
                     sources::Resolved::NotFound(checked, incomplete) => {
-                        download_for_owner(&pins, &own, &fetch, log).map_err(|e| {
+                        download(&pins, &own, &fetch).map_err(|e| {
                             incomplete_or_not_found(&version, &checked, minecraft, incomplete, &e)
                         })?;
                         own
@@ -2663,6 +2676,9 @@ pub fn preparer(
     let binary = preparer_binary(&dir);
     let python = match binary {
         Some(_) => None,
+        None if tag == crate::preview::TAG => {
+            return Err(crate::i18n::tr("The bundled resource preparer is missing. Restore the complete UGN Worlds installation, then retry.").into());
+        }
         None => Some(python().ok_or(
             "This version prepares with Python: Python 3.10 or newer is needed. Install it, or pick a newer version.",
         )?),
@@ -2749,6 +2765,9 @@ pub fn preparer(
             cmd.args(["--prepare", "--server-jar"]).arg(&jar);
         }
         cmd.arg("--minecraft-dir").arg(&minecraft);
+        if tag == crate::preview::TAG {
+            cmd.args(["--complete", "--progress", "json"]);
+        }
         return Ok((Preparer::Process(cmd), minecraft));
     }
     let mut cmd = Command::new(python.unwrap());
@@ -2813,11 +2832,29 @@ pub fn sounds(tag: &str, minecraft: &Path, log: &dyn Fn(String)) {
 /// Runs `Preparer::InProcess` on this thread, each progress line to `log`. A panic is an
 /// error like any other, so the window never waits on a preparation that died.
 pub fn prepare_in_process(options: &prepare::Options, log: &dyn Fn(String)) -> Result<(), String> {
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        prepare::prepare(options, &|line| log(line.to_string()))
+    prepare_in_process_with_progress(options, log, &|_| {})
+}
+
+mod native_preparation;
+
+/// The native resource preparer's real stage fraction, including required assets
+/// and final validation. UI callers can forward it from their existing worker.
+pub fn prepare_in_process_with_progress(
+    options: &prepare::Options,
+    log: &dyn Fn(String),
+    progress: &dyn Fn(f32),
+) -> Result<(), String> {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if native_preparation::is_bundled_root(&options.root) {
+            native_preparation::complete(options, log, progress)
+        } else {
+            prepare::prepare_with_progress(options, &|line| log(line.to_string()), progress)
+                .map(|_| ())
+        }
     }))
-    .unwrap_or_else(|_| Err("The preparation stopped unexpectedly".into()))
-    .map(|_| ())
+    .unwrap_or_else(|_| Err("The preparation stopped unexpectedly".into()));
+    forget_prepared();
+    result
 }
 
 /// Where the game keeps saves and options.txt: `HORIZON_HOME`, else `horizon` in the platform's
