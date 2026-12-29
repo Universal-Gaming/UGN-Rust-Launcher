@@ -138,7 +138,8 @@ fn cold_handoff_expiry_preserves_unrelated_names_directories_and_links() {
     let keep = [
         dir.join("notes.json"),
         dir.join("session-notes.json"),
-        dir.join("session-0123456789ABCDEF01234567.json"),
+        // A different nonce as well as uppercase: case alone aliases the stale file on Windows.
+        dir.join("session-89ABCDEF0123456789ABCDEF.json"),
         dir.join("session-0123456789abcdef01234567.json.user-backup"),
     ];
     for file in std::iter::once(&stale).chain(keep.iter()) {
@@ -153,6 +154,24 @@ fn cold_handoff_expiry_preserves_unrelated_names_directories_and_links() {
             )
             .unwrap();
     }
+    assert_eq!(
+        std::fs::read_dir(&dir).unwrap().count(),
+        keep.len() + 1,
+        "stale and preserved fixtures must be separate filesystem entries"
+    );
+    let assert_preserved = || {
+        for file in &keep {
+            assert_eq!(
+                std::fs::read_to_string(file).unwrap_or_else(|error| panic!(
+                    "preserved fixture {}: {error}",
+                    file.display()
+                )),
+                "private fixture",
+                "unrelated fixture contents changed: {}",
+                file.display()
+            );
+        }
+    };
     let directory = dir.join("session-abcdef0123456789abcdef01.json");
     std::fs::create_dir(&directory).unwrap();
     let linked = dir.join("session-abcdef0123456789abcdef02.json");
@@ -162,7 +181,7 @@ fn cold_handoff_expiry_preserves_unrelated_names_directories_and_links() {
     let linked_created = std::os::windows::fs::symlink_file(&keep[0], &linked).is_ok();
     let files = pending_fixture(home.path()).materialize().unwrap();
     assert!(!stale.exists(), "reserved stale handoff was not expired");
-    assert!(keep.iter().all(|path| path.is_file()));
+    assert_preserved();
     assert!(directory.is_dir());
     #[cfg(unix)]
     assert!(std::fs::symlink_metadata(linked)
@@ -177,7 +196,7 @@ fn cold_handoff_expiry_preserves_unrelated_names_directories_and_links() {
             .is_symlink());
     }
     drop(files);
-    assert!(keep.iter().all(|path| path.is_file()));
+    assert_preserved();
 }
 
 #[test]
@@ -869,6 +888,10 @@ fn a_no_from_the_services_blocks_at_once() {
     assert!(!kept(&store).owns && !accounts.has_owner(&store));
     assert_eq!(
         launch(&offline(), Some("test-client"), &store, &mut accounts).unwrap_err(),
+        NoOwner::default()
+    );
+    assert_eq!(
+        launch_for_game(&offline(), Some("test-client"), &store, &mut accounts).unwrap_err(),
         NoOwner::default()
     );
     assert_eq!(
@@ -2789,6 +2812,9 @@ fn revoked_refresh_is_remembered_until_a_successful_sign_in() {
     let requests = m.lock().unwrap().log.len();
     let _ = session::refresh_with(&ep, Some("test-client"), &store, &notch(), &nowhere());
     let refused = launch(&ep, Some("test-client"), &store, &mut accounts).unwrap_err();
+    assert!(refused.to_string().contains(SIGN_IN_AGAIN));
+    let refused =
+        launch_for_game(&offline(), Some("test-client"), &store, &mut accounts).unwrap_err();
     assert!(refused.to_string().contains(SIGN_IN_AGAIN));
     assert_eq!(m.lock().unwrap().log.len(), requests);
     assert_eq!(

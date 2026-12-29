@@ -2669,7 +2669,15 @@ fn launch_with_selection(
                         pass.session = Some((cached, secrets.clone()));
                     }
                 }
-                (Some(e), secrets)
+                let said = if secrets.sign_in_required {
+                    SIGN_IN_AGAIN.to_string()
+                } else if secrets.owns {
+                    e
+                } else {
+                    // An outage must not replace the last authoritative ownership refusal.
+                    DOES_NOT_OWN.to_string()
+                };
+                (Some(said), secrets)
             }
         };
         if plays {

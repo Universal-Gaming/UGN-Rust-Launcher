@@ -98,8 +98,11 @@ jobs:
           cargo test --locked --profile fast --target x86_64-pc-windows-msvc -p horizon-client-render --lib auth::tests -- --test-threads=1
           if ($LASTEXITCODE -ne 0) { throw 'Native session authorization tests failed' }
           foreach ($filter in @('launch_options::tests', 'launch_api::tests', 'a_split_guest_needs_its_own_verified_owner_even_for_local_play', 'an_owner_without_an_online_bearer_keeps_existing_world_playerdata', 'ugn_home_preserves_artwork_aspect_and_uses_no_vanilla_title_sprites')) {
-            cargo test --locked --profile fast --target x86_64-pc-windows-msvc -p horizon-client-lib --lib $filter -- --test-threads=1
-            if ($LASTEXITCODE -ne 0) { throw "Native acceptance regression failed: $filter" }
+            $nativeTestOutput = & cargo test --locked --profile fast --target x86_64-pc-windows-msvc -p horizon-client --lib --features client-lib-default $filter -- --test-threads=1 2>&1
+            $nativeTestExit = $LASTEXITCODE
+            $nativeTestOutput | ForEach-Object { Write-Output $_ }
+            if ($nativeTestExit -ne 0) { throw "Native acceptance regression failed: $filter" }
+            if (-not ($nativeTestOutput -match 'test result: ok\. [1-9][0-9]* passed;')) { throw "Native regression selected no tests: $filter" }
           }
       - name: Download the pinned public Preview 4 donor
         env:
