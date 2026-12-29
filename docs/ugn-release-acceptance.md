@@ -6,6 +6,12 @@ single-application UGN Rust Launcher development candidate, version
 Preview 4 and Preview 5 R1/R2 binaries, packages and test results are historical;
 they do not verify this changed source or its new native build.
 
+The immutable current candidate was built and packaged from
+`9068477bf97914a7820d14cab21d00f8d577c3e8`. Its completed engineering checks,
+exact hashes and development-host limitations are recorded in
+[Preview 5 verification](ugn-preview-5-verification.md). The application remains
+unpublished and all twelve real manual acceptance gates below remain pending.
+
 ## Current product and repository
 
 The source repository is [Universal-Gaming/UGN-Rust-Launcher](https://github.com/Universal-Gaming/UGN-Rust-Launcher).
@@ -13,7 +19,7 @@ Distribution remains in the separate [UGN-Launcher release archive](https://gith
 The existing website and earlier UGN Worlds downloads are preserved. No new
 UGN Rust Launcher download or successful publication is claimed by this record.
 The canonical UGN runtime branch is `ugn-rust-launcher`, now the repository's
-default branch. It was advanced to revision `b8fa20ec34` and promoted on December 29,
+default branch. It was promoted at revision `b8fa20ec34` on December 29,
 2026. The older `main` foundation, Android branches and their history remain
 preserved. UGN workflow definitions are available on the canonical default branch
 for manual dispatch. See the
@@ -47,38 +53,43 @@ user submitted AppID Review and observed Mojang's thank-you confirmation. Final
 submitted values were not re-read. Submission is not approval, and this record
 makes no EULA/legal-compliance attestation or review-timetable claim.
 
-The first official auth-only probe passed Microsoft, Xbox Live and XSTS, then
-Minecraft Services returned HTTP 403 before entitlement/profile checks. Its exact
-reason was not captured. A fresh diagnostic stopped at Microsoft HTTP 400 before
-Xbox and did not resolve that reason. No Minecraft approval, ownership, matching
-profile or real owning-account game session is established by these results.
-Refresh, switching, logout and full end-to-end acceptance remain unverified.
-See the [owner record](ugn-microsoft-application.md).
+Minecraft approval, a verified owning profile and authenticated installation or
+gameplay remain unverified. The fresh live check using this candidate's actual
+launcher reached Minecraft Services but ended with HTTP 403 before a validated
+owning profile. No game resources were downloaded and the private scratch was
+removed. The specific reason was not retained: this response does not establish
+invalid registration, review rejection or lack of Java ownership. The flow has
+ended; no sign-in prompt is awaiting completion. Refresh, switching, logout and
+full end-to-end acceptance remain unverified. See the
+[owner record](ugn-microsoft-application.md). The existing UGN registration is
+configured and review was submitted; another application ID is not needed.
 
 No other launcher's registration, account store or tokens may be substituted;
 public desktop applications must not embed a client secret.
 
 ## Source, native build and packaging gates
 
-The renamed launcher and native client require fresh builds from the selected
-committed candidate source. Current source build, full regression, lint and
-packaged-runtime results are pending at this snapshot. Earlier passing test
-counts, static-CRT binaries and native gameplay hashes are not carried forward as
-results for the new candidate. Final source revisions, executable hashes and
-package hashes must be recorded after the new builds and assembly complete.
+Fresh Windows x64 launcher and native production binaries, assembly and isolated
+development-host package QA completed for source
+`9068477bf97914a7820d14cab21d00f8d577c3e8`. Successful hosted checks ran at
+`b8fa20ec34bf6e2055a94187f8089e4acf893716`; six recorded Rust input object
+identities are unchanged at the packaged source. Package-tool changes were
+checked separately. The [verification report](ugn-preview-5-verification.md)
+records these distinctions and exact binary/artifact hashes. No historical
+gameplay or earlier UGN Worlds package result is reused as current acceptance.
 
 | Engineering gate | Current status and required evidence |
 | --- | --- |
-| Launcher and native source | Pending fresh formatting, strict Clippy, relevant unit/UI/integration checks and Windows x64 production builds. Record the exact source revision and hashes. |
-| Fresh native client | Required. Verify the explicitly supplied native client SHA-256 and matching source revision. Do not relabel the old donor game or its gameplay evidence as newly built. All packaged aliases must contain the selected new client bytes. |
-| Trusted historical inputs | Candidate assembly must verify the complete exact published Preview 4 donor and its original bounded inventory before selecting retained helper files. Preserve each unchanged helper's own provenance. Donor verification does not establish new application acceptance. |
-| One-application payload | New installer and portable inventories must omit the complete compatibility-provider subtree and its second launcher. Preserve native helpers, required licenses and credits. Dormant older files may remain on upgrade for data preservation; the application must not invoke them. |
-| Public authorization capabilities | Source gates are implemented; final production-byte checks remain pending. Packaging must execute the staged launcher/native metadata, require compiled publisher configuration and owner enforcement, and reject development/missing capabilities. Public account-free/fake-session negatives and real cached-owner outage behavior require validation. |
-| Complete player distribution | Pending assembly and actual checks of `UGN-Rust-Launcher-Setup.exe`, its byte-identical `UGN-Rust-Launcher-Setup-Windows-x64.exe` alias, `UGN-Rust-Launcher-Portable.zip`, matching source archive and checksum/metadata files. No Rust or development tools may be required by players. |
-| Portable dependencies | Pending actual new-package verification. Resolve required signed Microsoft CRT files beside native programs, check PE/import closure and every inventoried file, and keep licensed resources, credentials and worlds out of the payload. |
-| Ordinary first startup | Pending the new complete package's no-argument welcome, navigation, setup and native Play checks. Forced-page or seeded-onboarding captures from R1/R2 do not establish this path. |
-| Privacy and recovery | Pending fresh regression and actual checks of private credential/session storage, cancellation, interrupted-download recovery, atomic installation/update, rollback and preservation of modified/unowned files. |
-| Hosted candidate/publishing workflow | Canonical default-branch promotion completed. A successful exact-source hosted candidate run and all publication acceptance gates remain pending. No workflow/default-branch decision or acceptance check may be bypassed to publish. |
+| Launcher and native source | Hosted launcher suite: 1,569 passed, 36 ignored; shared ownership tests: 8 passed. Formatting, strict Clippy, player launcher build and imports passed. Fresh production launcher/native builds are bound to source `9068477bf9`. |
+| Fresh native client | Newly rebuilt native SHA-256 `c3c8122b94b0cebef24399e38698615c1b772dcf9ffe8f32ab8ce4ccf9263335` and matching source verified; packaged aliases match. Nine actual public-native metadata/refusal cases passed. No authenticated native gameplay was tested. |
+| Trusted historical inputs | Exact pinned Preview 4 donor validation passed before bounded helper selection. The retained preparer is not rebuilt: its source API is 0.1.1, separately preserved with exact donor source/provenance; current in-process preparation source is 0.1.2. Donor provenance is not an invented helper build revision. |
+| One-application payload | New archives exclude the compatibility-provider subtree. Actual installer/portable startup remained in UGN; original licenses, credits and retained helper source are preserved. Older dormant files may remain on upgrade for data preservation. |
+| Public authorization capabilities | Actual staged launcher/native metadata passed compiled publisher-configuration, owner-required and nondevelopment checks. Public no-account/developer and missing/unusable-session negatives refused. Real owning-account and cached-owner outage acceptance remain unverified. |
+| Complete player distribution | Nine candidate outputs assembled and integrity checked, including identical setup aliases, portable ZIP, source ZIP and metadata/checksums. Thirty-six focused packaging checks passed. These are local candidate files, not a published download. |
+| Portable dependencies | All 2,212 portable files verified, PE/import closure and two signed app-local Microsoft CRT DLLs checked. No compatibility provider, account stores, worlds, game JARs or prepared licensed resources found. This development-host result is not clean-Windows proof. |
+| Ordinary first startup | Both complete portable launcher aliases passed no-argument startup, ordinary/minimum 976x608 window, welcome Continue, persistence and clean exit. Actual installed wizard Install/Done/Launch/welcome/Continue/Play/Accounts passed on the development host. Native game launch and required-file acquisition remain unverified. |
+| Privacy and recovery | Isolated quiet installation verified 2,204 files; corrupt-input refusal, modified-update refusal, unchanged update, uninstall/data preservation and owned/retargeted shortcut handling passed. Registration restored. Live account handling and interrupted authorized-download recovery still require real acceptance. |
+| Hosted candidate/publishing workflow | Canonical default-branch promotion and the cited hosted checks completed. The complete hosted candidate workflow for the final packaged source and all publication acceptance gates remain pending. Checks/default-branch settings do not authorize publication. |
 
 The portable entrypoint is `UGN-Rust-Launcher.exe`; the branded native client is
 `UGN-Rust-Launcher-Client.exe`. Technical crate names, existing data locations and
