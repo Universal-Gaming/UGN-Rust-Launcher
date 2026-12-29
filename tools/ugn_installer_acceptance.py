@@ -13,9 +13,11 @@ from ctypes import wintypes
 import json
 import os
 from pathlib import Path
+import queue
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import winreg
 
@@ -192,6 +194,42 @@ def verify_files(target, files):
     return len(files)
 
 
+def mcp_startup(exe, root, env):
+    """Cross normal startup and keep stdio open while inherited cleanup could run."""
+    check(exe.resolve().is_relative_to(root), "Refusing to start a program outside the QA directory")
+    started = time.monotonic()
+    with (root / "installed-startup.stderr.txt").open("wb") as stderr:
+        process = subprocess.Popen([str(exe), "mcp", "--stdio"], cwd=root, env=env,
+                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr,
+                                   creationflags=subprocess.CREATE_NO_WINDOW)
+        ready = queue.Queue()
+        reader = threading.Thread(target=lambda: ready.put(process.stdout.readline()), daemon=True)
+        reader.start()
+        try:
+            request = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}
+            process.stdin.write((json.dumps(request) + "\n").encode("utf-8"))
+            process.stdin.flush()
+            first = ready.get(timeout=30)
+            response = json.loads(first)
+            check(response.get("id") == 1 and "result" in response, "Installed launcher MCP initialization failed")
+            # Keep the real process alive through the historical background scan.
+            threading.Event().wait(0.5)
+            process.stdin.close()
+            code = process.wait(timeout=30)
+            (root / "installed-startup.stdout.txt").write_bytes(first + process.stdout.read())
+            check(code == 0, "Installed launcher normal startup failed")
+            return {"name": "installed-normal-startup", "exit_code": code,
+                    "seconds": round(time.monotonic() - started, 3)}
+        finally:
+            if process.poll() is None:
+                subprocess.run(["taskkill.exe", "/PID", str(process.pid), "/T", "/F"],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                               creationflags=subprocess.CREATE_NO_WINDOW, check=False)
+                process.wait(timeout=15)
+            reader.join(timeout=5)
+            process.stdout.close()
+
+
 def execute(installer, expected, output):
     check(os.name == "nt", "This acceptance test requires Windows")
     root = portable.unlinked(output)
@@ -261,6 +299,10 @@ def execute(installer, expected, output):
         unowned.write_bytes(b"unowned user file\n")
         backup.write_bytes(b"unowned launcher backup\n")
         sentinels.update({unowned: unowned.read_bytes(), backup: backup.read_bytes()})
+        for name in ["horizon-launcher.exe.old-user-backup", "horizon-launcher.exe.update-user-backup"]:
+            sentinel = target / name
+            sentinel.write_bytes(b"unowned startup-prefix backup\n")
+            sentinels[sentinel] = sentinel.read_bytes()
         modified = target / "README.txt"
         modified.write_bytes(b"modified owned notice\n")
         step = run(setup, args, root, env, "modified-update-refused")
@@ -272,6 +314,8 @@ def execute(installer, expected, output):
         report["steps"].append(step)
         check(step["exit_code"] == 0, "Updating an unchanged installation failed")
         verify_files(target, manifest["files"])
+        preserved()
+        report["steps"].append(mcp_startup(target / "horizon-launcher.exe", root, env))
         preserved()
         # Run the same verified launcher from outside the install directory. This
         # avoids MoveFileEx(DELAY_UNTIL_REBOOT) and any system pending-delete state.

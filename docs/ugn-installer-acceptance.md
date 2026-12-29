@@ -44,6 +44,9 @@ The harness verifies these actual behaviors:
 - Setup/update/uninstall retain unowned technical-prefix backups in the isolated
   temporary directory and installation parent, without assuming that a name such
   as `horizon-launcher-uninstall-*.exe` establishes ownership.
+- The installed launcher's normal MCP initialization crosses real startup while
+  remaining open briefly, retaining unowned historical `.old-*` and `.update-*`
+  backup files through the former background cleanup boundary.
 - Original application registration is restored after success or failure.
 
 For filesystem isolation, uninstall executes the same verified launcher image

@@ -208,7 +208,7 @@ fn place(src: &Path, dest: &Path) -> io::Result<()> {
     io::copy(&mut source, staged.as_file_mut())?;
     staged.as_file_mut().sync_all()?;
     drop(source);
-    let mut staged = staged.into_temp_path();
+    let staged = staged.into_temp_path();
     let mut backup = tempfile::Builder::new()
         .prefix(&format!("{name}.old-"))
         .tempfile_in(dir)?
@@ -223,7 +223,10 @@ fn place(src: &Path, dest: &Path) -> io::Result<()> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => None,
         Err(error) => return Err(error),
     };
-    if let Err(error) = fs::rename(&staged, dest) {
+    // Persist clears Windows' temporary-file attribute before placing the final image.
+    if let Err(failed) = staged.persist(dest) {
+        let error = failed.error;
+        let _staged = failed.path;
         if let Some(old) = &old {
             if let Err(rollback) = fs::rename(old, dest) {
                 return Err(io::Error::other(crate::i18n::trf(
@@ -238,7 +241,6 @@ fn place(src: &Path, dest: &Path) -> io::Result<()> {
         }
         return Err(error);
     }
-    staged.disable_cleanup(true);
     if let Some(old) = old {
         // Only the exact image moved above is ours. A running image may remain
         // until it exits; unrelated files matching historical suffixes stay put.
@@ -705,6 +707,11 @@ mod tests {
             fs::write(backup, b"unowned old backup").unwrap();
         }
         place(&source, &destination).unwrap();
+        use std::os::windows::fs::MetadataExt;
+        assert_eq!(
+            fs::metadata(&destination).unwrap().file_attributes() & 0x100,
+            0
+        );
         assert_eq!(fs::read(destination).unwrap(), b"new launcher");
         assert_eq!(fs::read(source).unwrap(), b"new launcher");
         assert_eq!(fs::read(staged).unwrap(), b"unowned staging backup");
