@@ -694,7 +694,11 @@ impl Launcher {
             foot = foot.children(self.rail_update_card(soft, cx));
             // Sculk's card (a sponsor), only where the rail is wide enough to show it.
             // When the instances already overflow the rail, the list keeps the room.
-            if !self.settings.partner_hidden && p > 0.98 && !overflows {
+            if !horizon_launcher::preview::LOCAL_ONLY
+                && !self.settings.partner_hidden
+                && p > 0.98
+                && !overflows
+            {
                 let free = f32::from(window.viewport_size().height) - 420. - 52. * rows as f32;
                 let mut side = div().relative().mb(px(6.)).child(partner::card(
                     "partner-side",
@@ -1017,7 +1021,7 @@ impl Launcher {
             .gap(px(if compact { 2. } else { 4. }))
             .min_w_0();
         for (page, label, _) in Page::in_top_bar(self.wardrobe_shown()) {
-            let mut item = ui::nav_tab(format!("nav-{label}"), tr(label), self.page == page, &t);
+            let mut item = preview_pages::navigation_tab(page, label, self.page == page, &t);
             if compact {
                 item = item.px(px(8.));
             }

@@ -35,7 +35,10 @@ impl Launcher {
                 .await;
             let counting = this.update(cx, |this, cx| {
                 let s = &mut this.settings;
-                if s.partner_hidden || s.partner_seen_secs >= partner::SEEN_BEFORE_HIDE {
+                if horizon_launcher::preview::LOCAL_ONLY
+                    || s.partner_hidden
+                    || s.partner_seen_secs >= partner::SEEN_BEFORE_HIDE
+                {
                     return false;
                 }
                 // On screen on every page: the card in the sidebar, the banner on Servers.
@@ -360,7 +363,9 @@ impl Launcher {
             this.fetch_startup_releases();
             this.mods_auto_update();
             this.fetch_links();
-            this.watch_shop(cx);
+            if !horizon_launcher::preview::LOCAL_ONLY {
+                this.watch_shop(cx);
+            }
             if home::getting_ready_preview() {
                 this.preparing = true;
                 this.play_when_prepared = this

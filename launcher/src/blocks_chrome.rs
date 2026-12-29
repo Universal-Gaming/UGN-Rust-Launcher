@@ -18,7 +18,7 @@ impl Launcher {
             .gap(px(4.));
         for (page, label, _) in Page::in_top_bar(self.wardrobe_shown()) {
             nav = nav.child(
-                shell::tab(format!("nav-{label}"), tr(label), self.page == page, &t).on_click(
+                preview_pages::navigation_tab(page, label, self.page == page, &t).on_click(
                     cx.listener(move |this, _: &ClickEvent, _, cx| {
                         this.go(page);
                         cx.notify();
@@ -83,7 +83,7 @@ impl Launcher {
             .child(account)
             .children(self.account_menu(cx));
         let settings = shell::icon_button(
-            "nav-Settings",
+            "settings-shortcut",
             "sliders",
             40.,
             self.page == Page::Settings,
@@ -312,7 +312,10 @@ impl Launcher {
         // its wide banner. Tall where the sidebar has the height for it besides the wordmark, its rows
         // (52 high each, under headings of 40) and the links, compact otherwise. After a while on
         // screen a "Hide" beside its label puts it away for good.
-        if self.page != Page::Servers && !self.settings.partner_hidden {
+        if !horizon_launcher::preview::LOCAL_ONLY
+            && self.page != Page::Servers
+            && !self.settings.partner_hidden
+        {
             let free = f32::from(window.viewport_size().height)
                 - theme::TOPBAR
                 - 40. * headings as f32

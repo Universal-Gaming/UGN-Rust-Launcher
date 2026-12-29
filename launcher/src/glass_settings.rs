@@ -618,7 +618,7 @@ impl Launcher {
             .child(index_row(
                 0,
                 tr("Preview updates"),
-                note("Install a newer UGN Worlds package manually. Preview 1 has no automatic update service; worlds stay in the separate game folder."),
+                note("The launcher checks UGN release metadata at startup. Review update notices above, or open Updates to check again. Installing an update requires your choice; worlds stay in the separate game folder."),
                 None,
                 &t,
             ));

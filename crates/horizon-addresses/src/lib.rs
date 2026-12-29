@@ -122,3 +122,7 @@ pub const UGN_AGENT_DOCS: &str = "https://github.com/Universal-Gaming/UGN-Worlds
 pub const UGN_COMMUNITY_DISCORD: &str = "https://discord.gg/t5j7dQwhzg";
 /// UGN's online compatibility server; DNS/SRV selects its current endpoint.
 pub const UGN_SERVER: &str = "play.universalgaming.us";
+/// Public UGN launcher releases, including their checksums and corresponding source.
+pub const UGN_LAUNCHER_RELEASES: &str = "https://github.com/Universal-Gaming/UGN-Launcher/releases";
+/// The launcher site's installation and troubleshooting guide.
+pub const UGN_LAUNCHER_SUPPORT: &str = "https://launcher.universalgaming.us/#support";

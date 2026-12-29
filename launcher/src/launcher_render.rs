@@ -67,6 +67,12 @@ impl Render for Launcher {
         };
         let content = match shown {
             Page::Play => self.play_page(cx),
+            Page::Installations => self.preview_installations_page(cx),
+            Page::Accounts => self.preview_accounts_page(cx),
+            Page::Updates => self.preview_updates_page(cx),
+            Page::News => self.preview_news_page(),
+            Page::Support => self.preview_support_page(),
+            Page::About => self.preview_about_page(),
             Page::Versions => self.versions_page(cx),
             Page::Mods => self.mods_page(cx),
             Page::Servers => self.servers_page(cx),
@@ -212,7 +218,7 @@ impl Render for Launcher {
             .flex_col()
             .flex_none()
             .child(topbar)
-            .child(self.ugn_launcher_update_bar(cx));
+            .children((self.page != Page::Updates).then(|| self.ugn_launcher_update_bar(cx)));
         let mut root = div()
             .id("root")
             .track_focus(&self.root_focus)

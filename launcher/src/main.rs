@@ -87,6 +87,7 @@ mod perf;
 mod picture_cache;
 mod plate;
 mod play_step;
+mod preview_pages;
 mod profile_heads;
 mod screenshots_page;
 mod scrollbar;
@@ -133,9 +134,15 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use theme::Theme;
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page {
     Play,
+    Installations,
+    Accounts,
+    Updates,
+    News,
+    Support,
+    About,
     Versions,
     /// Mods, resource packs and modpacks (imported ones and the browser's).
     Mods,
@@ -158,8 +165,20 @@ impl Page {
         let page = match std::env::var("HORIZON_LAUNCHER_PAGE").as_deref() {
             Ok("mods" | "modpacks" | "resourcepacks" | "shaders" | "datapacks") => Page::Mods,
             Ok("servers") => Page::Servers,
-            Ok("wardrobe") if horizon_cosmetics::forced() => Page::Wardrobe,
-            Ok("shop") if horizon_cosmetics::forced() => Page::Shop,
+            Ok("installations") => Page::Installations,
+            Ok("accounts") => Page::Accounts,
+            Ok("updates") => Page::Updates,
+            Ok("news") => Page::News,
+            Ok("support") => Page::Support,
+            Ok("about") => Page::About,
+            Ok("wardrobe")
+                if !horizon_launcher::preview::LOCAL_ONLY && horizon_cosmetics::forced() =>
+            {
+                Page::Wardrobe
+            }
+            Ok("shop") if !horizon_launcher::preview::LOCAL_ONLY && horizon_cosmetics::forced() => {
+                Page::Shop
+            }
             Ok("versions") => Page::Versions,
             Ok("settings") => Page::Settings,
             _ => Page::Play,
@@ -172,25 +191,31 @@ impl Page {
         )
     }
 
-    /// Every page, with its name and icon: the top bar shows all but Settings, which has its
-    /// own button.
-    const ALL: [(Page, &'static str, &'static str); 7] = [
-        (Page::Play, "Home", "home"),
-        (Page::Mods, "Mods", "package"),
+    /// All destinations, including the version and mod tools reached from installations/Home.
+    const ALL: [(Page, &'static str, &'static str); 13] = [
+        (Page::Play, "Play", "home"),
+        (Page::Installations, "Installations", "package"),
         (Page::Servers, "Servers", "server"),
+        (Page::Accounts, "Accounts", "user"),
+        (Page::Settings, "Settings", "sliders"),
+        (Page::Updates, "Updates", "reload"),
+        (Page::News, "News", "book"),
+        (Page::Support, "Support", "information-circle"),
+        (Page::About, "About", "information-circle"),
+        (Page::Mods, "Mods", "package"),
         (Page::Wardrobe, "Wardrobe", "user"),
         (Page::Shop, "Shop", "bag"),
         (Page::Versions, "Versions", "archive"),
-        (Page::Settings, "Settings", "sliders"),
     ];
 
-    /// The pages the top bar shows: all but Settings, and the Wardrobe and the Shop only when
-    /// `wardrobe` (`Launcher::wardrobe_shown`).
-    fn in_top_bar(wardrobe: bool) -> impl Iterator<Item = (Page, &'static str, &'static str)> {
-        Self::ALL.into_iter().filter(move |(page, ..)| match page {
-            Page::Settings => false,
-            Page::Wardrobe | Page::Shop => wardrobe,
-            _ => true,
+    /// UGN's nine product destinations. Existing mod/version tools remain in their workflows;
+    /// upstream commerce has no configured UGN service.
+    fn in_top_bar(_wardrobe: bool) -> impl Iterator<Item = (Page, &'static str, &'static str)> {
+        Self::ALL.into_iter().filter(|(page, ..)| {
+            !matches!(
+                page,
+                Page::Mods | Page::Versions | Page::Wardrobe | Page::Shop
+            )
         })
     }
 }
