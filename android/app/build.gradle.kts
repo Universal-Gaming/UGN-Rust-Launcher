@@ -38,7 +38,14 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    packaging { jniLibs { useLegacyPackaging = false } }
+    packaging {
+        jniLibs {
+            useLegacyPackaging = false
+            // Explicit pinned-NDK staging already strips these libraries and records
+            // both raw and packaged hashes; do not transform the recorded bytes again.
+            keepDebugSymbols += "**/libugn_worlds.so"
+        }
+    }
     buildTypes {
         getByName("release") {
             isMinifyEnabled = false

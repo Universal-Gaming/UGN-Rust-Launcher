@@ -1,4 +1,4 @@
-UGN Worlds Android dependency notices
+UGN Rust Launcher Android dependency notices
 
 Existing UGN/Horizon notices: ../LICENSES.txt
 Microsoft SDK notice: ../MSAL-NOTICE.txt
@@ -189,6 +189,11 @@ LICENSE-62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a.txt
 LICENSE-9a3aeb3f63659c4c6302d315e1d98784d1e8559858a47ff9562e091bb922d28d.txt
 LICENSE-a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499.txt
 
+core_detect@1.0.0 — MIT/Apache-2.0
+https://github.com/thomcc/core_detect
+LICENSE-769f80b5bcb42ed0af4e4d2fd74e1ac9bf843cb80c5a29219d1ef3544428a6bb.txt
+LICENSE-8569ebf6bf52937b961d9c9c934d8400a2bb6b09651a9afacbb3fc18fe5c09b1.txt
+
 cpal@0.16.0 — Apache-2.0
 https://github.com/rustaudio/cpal
 LICENSE-c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4.txt
@@ -279,6 +284,16 @@ digest@0.10.7 — MIT OR Apache-2.0
 https://github.com/RustCrypto/traits
 LICENSE-9e0dfd2dd4173a530e238cb6adb37aa78c34c6bc7444e0e10c1ab5d8881f63ba.txt
 LICENSE-a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5.txt
+
+dirs@5.0.1 — MIT OR Apache-2.0
+https://github.com/soc/dirs-rs
+LICENSE-6a2e0ade09a7d5f816f11566fee2b151b32235a7fad52b41d49cce96f833c1a9.txt
+LICENSE-d3174ad63e721d4c9dccb8ad4320848992d314369bc46319720b5802c9153fe9.txt
+
+dirs-sys@0.4.1 — MIT OR Apache-2.0
+https://github.com/dirs-dev/dirs-sys-rs
+LICENSE-6a2e0ade09a7d5f816f11566fee2b151b32235a7fad52b41d49cce96f833c1a9.txt
+LICENSE-d3174ad63e721d4c9dccb8ad4320848992d314369bc46319720b5802c9153fe9.txt
 
 displaydoc@0.2.7 — MIT OR Apache-2.0
 https://github.com/yaahc/displaydoc
@@ -891,6 +906,10 @@ https://github.com/matklad/once_cell
 LICENSE-23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3.txt
 LICENSE-a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2.txt
 
+option-ext@0.2.0 — MPL-2.0
+https://github.com/soc/option-ext
+LICENSE-66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172.txt
+
 ordered-float@5.5.1 — MIT
 https://github.com/reem/rust-ordered-float
 LICENSE-f7715d38a3fa1b4ac97c5729740752505a39cb92ee83ab5b102aeb5eaa7cdea4.txt
@@ -1330,6 +1349,10 @@ https://github.com/paholg/typenum
 LICENSE-516b24e051bf5630880ebbd55c40a25ce9552ebaf8970a53e8976eb70e522406.txt
 LICENSE-a825bd853ab71619a4923d7b4311221427848070ff44d990da39b0b274c1683f.txt
 LICENSE-db11fec9946737df39ca3898d9cd8c10ec6f6c3a884a6802b0ad0b81b4e8f23a.txt
+
+ugn-auth@0.1.0 — LGPL-3.0-or-later
+
+../LICENSES.txt
 
 ugn-worlds-android@0.1.0 — LGPL-3.0-or-later
 

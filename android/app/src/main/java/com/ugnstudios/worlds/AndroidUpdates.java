@@ -24,7 +24,7 @@ import javax.net.ssl.HttpsURLConnection;
 
 /** Public release information only. Installation always remains the player's choice. */
 public final class AndroidUpdates {
-    private static final String METADATA = "https://universal-gaming.github.io/UGN-Launcher/downloads/android.json";
+    private static final String METADATA = "https://launcher.universalgaming.us/downloads/android.json";
     private static final String REPOSITORY = "https://github.com/Universal-Gaming/UGN-Launcher";
     private static final String SOURCE = "https://github.com/Universal-Gaming/UGN-Rust-Launcher";
     private static final String FILENAME = "UGN-Rust-Launcher-Android.apk";

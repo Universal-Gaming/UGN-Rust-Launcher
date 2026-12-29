@@ -19,6 +19,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
+import android.util.Log;
 import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -54,6 +55,7 @@ public final class MainActivity extends Activity {
     private boolean gameRunning;
     private boolean preparingOnline;
     private boolean identityExpanded;
+    private boolean runtimeReady;
     private boolean resumed;
     private long launchedAt;
     private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -103,6 +105,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        runtimeReady = loadNativeRuntime();
         if (state != null) restoredScroll = state.getInt("ugn_scroll", 0);
         if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
         identity = new AndroidIdentity(this, () -> runOnUiThread(() -> {
@@ -117,6 +120,18 @@ public final class MainActivity extends Activity {
         updates = new AndroidUpdates(this, () -> runOnUiThread(() -> { if (!closed) render(); }));
         render();
         updates.check();
+    }
+
+    private boolean loadNativeRuntime() {
+        try {
+            // Loading resolves the actual packaged ELF/JNI dependencies. Only a
+            // NativeActivity lifecycle callback starts android_main or the game.
+            System.loadLibrary("ugn_worlds");
+            Log.i("UGNRuntime", "native-runtime-ready");
+            return true;
+        } catch (LinkageError | SecurityException ignored) {
+            return false;
+        }
     }
 
     @Override public void onResume() {
@@ -273,6 +288,7 @@ public final class MainActivity extends Activity {
         update.addView(check, buttonParams());
 
         LinearLayout files = card(body, R.string.resources_title);
+        if (!runtimeReady) files.addView(text(R.string.runtime_unavailable, 14, MUTED));
         statusView = text(progress == null ? getString(status) : progress, 14, resourcesReady ? CYAN : MUTED);
         statusView.setFontFeatureSettings("tnum");
         statusView.setPadding(0, dp(8), 0, dp(12));
@@ -283,10 +299,10 @@ public final class MainActivity extends Activity {
         }
         boolean accountBusy = identity.isBusy() || gameIdentity.isBusy();
         boolean gameLocked = gameRunning || waitingForGame;
-        boolean onlineReady = resourcesReady && !busy && !preparingOnline && !waitingForGame && !accountBusy && gameIdentity.canPlay();
+        boolean onlineReady = runtimeReady && resourcesReady && !busy && !preparingOnline && !waitingForGame && !accountBusy && gameIdentity.canPlay();
         Button play = button(gameRunning ? R.string.return_game : R.string.play_worlds, true,
             v -> { if (!resumeRunningGame()) launchOnline(null); });
-        boolean playAllowed = gameRunning ? GameActivity.isResumable(this) : onlineReady;
+        boolean playAllowed = runtimeReady && (gameRunning ? GameActivity.isResumable(this) : onlineReady);
         play.setEnabled(playAllowed);
         play.setAlpha(playAllowed ? 1f : .45f);
         files.addView(play, buttonParams());
@@ -451,6 +467,7 @@ public final class MainActivity extends Activity {
     }
 
     private boolean resumeRunningGame() {
+        if (!runtimeReady) { show(R.string.runtime_unavailable); return true; }
         if (!GameActivity.isRunning(this)) return false;
         gameRunning = true;
         ui.removeCallbacks(gameMonitor);
@@ -485,6 +502,7 @@ public final class MainActivity extends Activity {
     }
 
     private void startGame(String ticket) {
+        if (!runtimeReady) { show(R.string.runtime_unavailable); return; }
         if (closed || waitingForGame) return;
         if (!resourcesReady || busy) { show(R.string.game_not_ready); return; }
         if (ticket == null || ticket.isEmpty()) { show(R.string.online_launch_failed); return; }

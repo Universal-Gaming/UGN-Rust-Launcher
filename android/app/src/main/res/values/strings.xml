@@ -21,7 +21,7 @@
     <string name="online_unavailable">Minecraft service access is not verified for this experimental Android build. A Microsoft account that owns Minecraft: Java Edition is required to play.</string>
     <string name="game_not_ready">Complete resource import before starting the game.</string>
     <string name="launch_failed">The game could not start. Your imported resources and worlds are preserved.</string>
-    <string name="runtime_unavailable">The native game is unavailable for this device architecture.</string>
+    <string name="runtime_unavailable">The bundled game runtime could not load. Reinstall the complete UGN Rust Launcher APK for this device.</string>
     <string name="verify_files">Verify game files</string>
     <string name="ok">OK</string>
     <string name="source">View source &amp; license notices</string>

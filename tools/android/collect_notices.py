@@ -136,19 +136,33 @@ def local_license_files(base: Path, explicit: str | None = None) -> list[Path]:
     return sorted(set(file for file in candidates if not file.is_symlink()), key=lambda item: item.name)
 
 
+CARGO_TARGETS = ("aarch64-linux-android", "x86_64-linux-android")
+
+
+def selected_cargo_packages(execute=command):
+    packages = {}
+    for target in CARGO_TARGETS:
+        metadata = json.loads(execute(["cargo", "metadata", "--format-version", "1", "--filter-platform",
+                                       target, "--locked", "--offline"]))
+        tree = execute(["cargo", "tree", "-p", "ugn-worlds-android", "--target", target,
+                        "--edges", "normal", "--prefix", "none", "--format", "{p}", "--locked", "--offline"])
+        selected = set()
+        for line in tree.splitlines():
+            matched = re.match(r"([^\s]+) v([^\s]+)", line)
+            if matched:
+                selected.add(matched.groups())
+        require(("ugn-worlds-android", "0.1.0") in selected,
+                "Selected Android dependency closure missing for " + target)
+        incoming = [package for package in metadata["packages"]
+                    if (package["name"], package["version"]) in selected]
+        require(len({(p["name"], p["version"]) for p in incoming}) == len(selected),
+                "Cargo closure and metadata differ for " + target)
+        packages.update({package["id"]: package for package in incoming})
+    return list(packages.values())
+
+
 def cargo_notices(notices: Notices) -> tuple[list[dict], list[dict]]:
-    metadata = json.loads(command(["cargo", "metadata", "--format-version", "1", "--filter-platform",
-                                   "aarch64-linux-android", "--locked", "--offline"]))
-    tree = command(["cargo", "tree", "-p", "ugn-worlds-android", "--target", "aarch64-linux-android",
-                    "--edges", "normal", "--prefix", "none", "--format", "{p}", "--locked", "--offline"])
-    selected = set()
-    for line in tree.splitlines():
-        matched = re.match(r"([^\s]+) v([^\s]+)", line)
-        if matched:
-            selected.add(matched.groups())
-    require(selected and ("ugn-worlds-android", "0.1.0") in selected, "Selected Android dependency closure missing")
-    packages = [package for package in metadata["packages"] if (package["name"], package["version"]) in selected]
-    require(len({(p["name"], p["version"]) for p in packages}) == len(selected), "Cargo closure and metadata differ")
+    packages = selected_cargo_packages()
     result, missing = [], []
     for package in sorted(packages, key=lambda value: (value["name"], value["version"])):
         base = Path(package["manifest_path"]).parent
@@ -313,7 +327,7 @@ def main() -> int:
         return 1
     manifest = {"schema": 1, "version": (ROOT / "packaging/ugn-worlds-version.txt").read_text().strip(),
                 "cargo_lock_sha256": hashlib.sha256((ROOT / "Cargo.lock").read_bytes()).hexdigest(),
-                "cargo_target": "aarch64-linux-android", "cargo_selection": "ugn-worlds-android normal dependency closure (includes audio)",
+                "cargo_targets": list(CARGO_TARGETS), "cargo_selection": "ugn-worlds-android union of both normal dependency closures (includes audio)",
                 "cargo": cargo, "maven": maven, "missing": missing}
     notices.publish()
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf8")

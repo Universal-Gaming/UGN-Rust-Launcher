@@ -21,6 +21,12 @@ UGN ownership gate before any native mod or gameplay startup. Public packages
 have no account-free local-preview action. The nondefault private
 `ugn-dev-harness` feature is not enabled by the Android build script.
 
+Ordinary launcher startup also loads the actual packaged native library without
+calling `android_main`, authentication or resource preparation. A load failure
+keeps Play/Join/resume disabled in addition to the existing owner/resource checks
+and shows a brief reinstall error. A fixed non-PII event allows exact-APK loader
+verification; successful loading is not gameplay or ownership acceptance.
+
 The primary account card signs in for Minecraft. The separate UGN profile card is
 optional and collapsed; profile sign-in alone never grants game ownership.
 UGN uses its own public application ID, not another launcher's registration or cache.
@@ -54,13 +60,15 @@ From the repository root, with `ANDROID_SDK_ROOT` set to the existing SDK:
 ```powershell
 python tools/android/preflight.py --json
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/android/build_native.ps1 -Abi arm64-v8a -Profile fast -SdkRoot "$env:ANDROID_SDK_ROOT" -TargetDirectory .local/android-target
-New-Item -ItemType Directory -Force android/app/src/main/jniLibs/arm64-v8a | Out-Null
-Copy-Item .local/android-target/aarch64-linux-android/fast/libugn_worlds.so android/app/src/main/jniLibs/arm64-v8a/libugn_worlds.so
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/android/build_native.ps1 -Abi x86_64 -Profile fast -SdkRoot "$env:ANDROID_SDK_ROOT" -TargetDirectory .local/android-target
-New-Item -ItemType Directory -Force android/app/src/main/jniLibs/x86_64 | Out-Null
-Copy-Item .local/android-target/x86_64-linux-android/fast/libugn_worlds.so android/app/src/main/jniLibs/x86_64/libugn_worlds.so
+# Independently record each successful compiler run and its actual raw library hash.
+python tools/android/prepare_native.py --abi arm64-v8a --build-metadata "$env:UGN_ARM64_BUILD_METADATA" --sdk-root "$env:ANDROID_SDK_ROOT" --record "$env:UGN_NATIVE_BUILD_RECORD"
+python tools/android/prepare_native.py --abi x86_64 --build-metadata "$env:UGN_X86_64_BUILD_METADATA" --sdk-root "$env:ANDROID_SDK_ROOT" --record "$env:UGN_NATIVE_BUILD_RECORD"
 .\android\gradlew.bat --no-daemon --max-workers=1 :app:testReleaseUnitTest :app:lintRelease :app:writeAndroidLicenseInputs
 python tools/android/collect_notices.py --maven-input .local/ugn-auth/android-maven-license-inputs.json
+python tools/android/export_native_proof.py --record "$env:UGN_NATIVE_BUILD_RECORD" --arm64-build-metadata "$env:UGN_ARM64_BUILD_METADATA" --x86-64-build-metadata "$env:UGN_X86_64_BUILD_METADATA" --sdk-root "$env:ANDROID_SDK_ROOT" --out .local/UGN-Rust-Launcher-Android-Native-Build-Proof.json
+# Commit the reviewed package/source and complete notices before generating provenance.
+python tools/android/write_build_manifest.py --native-build-record "$env:UGN_NATIVE_BUILD_RECORD"
 .\android\gradlew.bat --no-daemon --max-workers=1 :app:assembleRelease
 ```
 
@@ -68,6 +76,18 @@ python tools/android/collect_notices.py --maven-input .local/ugn-auth/android-ma
 library directory for an optimized release build. `UGN_ANDROID_BUILD_ROOT` can
 place Gradle output in a short private build directory on Windows. The project
 refuses default packaging unless actual ARM64 and x86_64 game libraries are both present.
+The private per-ABI compiler metadata records the completed command's exit status,
+actual source, eight native input Git IDs, version, ABI/profile, public-build flags,
+target directory and raw library hash/size. It must come from the successful
+compiler run, not be inferred from a preexisting file or an APK's own claims.
+Keep the combined operational build record under `.local`.
+
+`prepare_native.py` leaves the original compiler outputs untouched. It checks those
+raw hashes and current source inputs, copies each library, and explicitly applies
+the pinned NDK r28c `llvm-strip --strip-unneeded`. It records the raw and staged
+hashes/sizes, tool version/SHA-256 and exact arguments, and rechecks required ELF
+exports, imports and 16-KiB alignment. Gradle preserves these already-stripped game
+library bytes rather than performing a second implicit transformation.
 
 Align and sign the completed APK through the owner's private signing process.
 The new experimental certificate and its MSAL callback must be verified consistently. `tools/android/verify_apk.py` requires the exact committed source revision
@@ -78,10 +98,29 @@ a debug-key or unsigned result must not be described as a release-signed APK.
 Current public certificate SHA-256:
 `7e43d04a9237037bd17e5c35b498124f1ead5387d97693dfe179e46c3a42ba43`.
 The callback is `msauth://com.ugnstudios.worlds/aOh09IYPP%2BQVd4U42dxgYvDAAD8%3D`.
-Its Entra registration and live account access remain unverified.
+Its Android platform and exact callback were saved in the existing UGN-owned
+Entra registration and verified after a fresh reload on 2026-12-29; the existing
+desktop localhost callback was preserved. This confirms configuration only.
+Live Android account access and Minecraft application approval remain unverified.
 The final filename is `UGN-Rust-Launcher-Android.apk`; update metadata uses
 `platform: android-universal`. The verifier defaults to both ABIs and records
 separate native-library hashes and dependencies for each.
+The independent native build record must come from the completed compiler runs,
+with the real source commit, per-ABI SHA-256/size and eight native input Git IDs.
+The generated `assets/ugn-build.json` is public, contains no builder paths or
+environment, and records application source separately from native-build source.
+It also declares the explicit pinned strip transformation and staged library hashes;
+raw compiler hashes remain in the independent operational record.
+A packaging-only descendant is accepted only when those native inputs match.
+The verifier requires `--native-build-record` and checks the actual APK libraries
+against that independent record; it does not relabel an older native build.
+`export_native_proof.py` independently checks both actual raw/staged outputs
+against their private completed compiler records, then exports only a closed
+path-free proof. Attach that JSON to the release; it can be passed directly as
+`--native-build-record` with a clean source clone, JDK and the matching Windows
+SDK/NDK tools. Completed/public flags and raw/staged evidence are preserved;
+operational paths and environment remain private. The package verification report
+also contains no account or device identifiers.
 Static verification does not establish Android runtime or authenticated gameplay.
 
 ## Transfer prepared files privately

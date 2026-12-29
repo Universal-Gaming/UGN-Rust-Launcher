@@ -1,9 +1,12 @@
 {
   "schema": 1,
-  "version": "0.1.0-preview.4",
-  "cargo_lock_sha256": "21dd0c4d007f3c52b7ab584f7860dda2b03e7f845304109bb20d3230df65ce49",
-  "cargo_target": "aarch64-linux-android",
-  "cargo_selection": "ugn-worlds-android normal dependency closure (includes audio)",
+  "version": "0.1.0-preview.6",
+  "cargo_lock_sha256": "781ddab4904631720dd7cc3e3577f788f6b7d89e25878ecbfa47dce200d98fca",
+  "cargo_targets": [
+    "aarch64-linux-android",
+    "x86_64-linux-android"
+  ],
+  "cargo_selection": "ugn-worlds-android union of both normal dependency closures (includes audio)",
   "cargo": [
     {
       "name": "ab_glyph",
@@ -446,6 +449,18 @@
       "source": "https://crates.io/crates/constant_time_eq/0.6.2"
     },
     {
+      "name": "core_detect",
+      "version": "1.0.0",
+      "license": "MIT/Apache-2.0",
+      "repository": "https://github.com/thomcc/core_detect",
+      "first_party": false,
+      "notice_files": [
+        "LICENSE-769f80b5bcb42ed0af4e4d2fd74e1ac9bf843cb80c5a29219d1ef3544428a6bb.txt",
+        "LICENSE-8569ebf6bf52937b961d9c9c934d8400a2bb6b09651a9afacbb3fc18fe5c09b1.txt"
+      ],
+      "source": "https://crates.io/crates/core_detect/1.0.0"
+    },
+    {
       "name": "cpal",
       "version": "0.16.0",
       "license": "Apache-2.0",
@@ -685,6 +700,30 @@
         "LICENSE-a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5.txt"
       ],
       "source": "https://crates.io/crates/digest/0.10.7"
+    },
+    {
+      "name": "dirs",
+      "version": "5.0.1",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/soc/dirs-rs",
+      "first_party": false,
+      "notice_files": [
+        "LICENSE-6a2e0ade09a7d5f816f11566fee2b151b32235a7fad52b41d49cce96f833c1a9.txt",
+        "LICENSE-d3174ad63e721d4c9dccb8ad4320848992d314369bc46319720b5802c9153fe9.txt"
+      ],
+      "source": "https://crates.io/crates/dirs/5.0.1"
+    },
+    {
+      "name": "dirs-sys",
+      "version": "0.4.1",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/dirs-dev/dirs-sys-rs",
+      "first_party": false,
+      "notice_files": [
+        "LICENSE-6a2e0ade09a7d5f816f11566fee2b151b32235a7fad52b41d49cce96f833c1a9.txt",
+        "LICENSE-d3174ad63e721d4c9dccb8ad4320848992d314369bc46319720b5802c9153fe9.txt"
+      ],
+      "source": "https://crates.io/crates/dirs-sys/0.4.1"
     },
     {
       "name": "displaydoc",
@@ -2148,6 +2187,17 @@
       "source": "https://crates.io/crates/once_cell/1.21.4"
     },
     {
+      "name": "option-ext",
+      "version": "0.2.0",
+      "license": "MPL-2.0",
+      "repository": "https://github.com/soc/option-ext",
+      "first_party": false,
+      "notice_files": [
+        "LICENSE-66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172.txt"
+      ],
+      "source": "https://crates.io/crates/option-ext/0.2.0"
+    },
+    {
       "name": "ordered-float",
       "version": "5.5.1",
       "license": "MIT",
@@ -3261,6 +3311,15 @@
         "LICENSE-db11fec9946737df39ca3898d9cd8c10ec6f6c3a884a6802b0ad0b81b4e8f23a.txt"
       ],
       "source": "https://crates.io/crates/typenum/1.20.1"
+    },
+    {
+      "name": "ugn-auth",
+      "version": "0.1.0",
+      "license": "LGPL-3.0-or-later",
+      "repository": null,
+      "first_party": true,
+      "notice_files": [],
+      "notice_reference": "../LICENSES.txt"
     },
     {
       "name": "ugn-worlds-android",

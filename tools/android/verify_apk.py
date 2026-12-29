@@ -13,6 +13,13 @@ import struct
 import subprocess
 from zipfile import ZIP_STORED, ZipFile
 
+try:
+    from .provenance import (ASSET, NDK_VERSION, current_source, native_inputs,
+                             public_transform, read_record, strip_version, verify_build_manifest)
+except ImportError:
+    from provenance import (ASSET, NDK_VERSION, current_source, native_inputs,
+                            public_transform, read_record, strip_version, verify_build_manifest)
+
 ROOT = Path(__file__).resolve().parents[2]
 APP_ID = "com.ugnstudios.worlds"
 CERTIFICATE_SHA256 = "7e43d04a9237037bd17e5c35b498124f1ead5387d97693dfe179e46c3a42ba43"
@@ -121,11 +128,12 @@ def native_libraries(archive: ZipFile, abis: tuple[str, ...], inspect=elf) -> di
     libraries = {abi: {} for abi in abis}
     for entry in archive.infolist():
         path = PurePosixPath(entry.filename)
-        if not entry.filename.startswith("lib/") or not entry.filename.endswith(".so"):
+        if not entry.filename.startswith("lib/") or entry.is_dir():
             continue
         require(len(path.parts) == 3 and path.parts[1] in libraries
                 and entry.compress_type == ZIP_STORED, "Unexpected ABI or compressed native library")
         abi = path.parts[1]
+        require(path.name == LIBRARY, "Unexpected native library: " + entry.filename)
         require(path.name not in libraries[abi], "Duplicate native library refused")
         data = archive.read(entry)
         result = inspect(data, 183 if abi == "arm64-v8a" else 62)
@@ -143,11 +151,24 @@ def native_libraries(archive: ZipFile, abis: tuple[str, ...], inspect=elf) -> di
     return libraries
 
 
-def verify(apk: Path, sdk: Path, abi: str, source_revision: str) -> dict:
-    require(abi in {"universal", "arm64-v8a", "x86_64"}, "Unsupported Android ABI selection")
-    abis = ("arm64-v8a", "x86_64") if abi == "universal" else (abi,)
+def verify(apk: Path, sdk: Path, abi: str, source_revision: str, native_build_record: Path) -> dict:
+    require(abi == "universal", "A public APK must contain both required native ABIs")
+    abis = ("arm64-v8a", "x86_64")
     version = (ROOT / "packaging/ugn-worlds-version.txt").read_text(encoding="utf8").strip()
     require(re.fullmatch(r"[a-f0-9]{40}", source_revision), "An exact source revision is required")
+    require(current_source() == source_revision, "Application source must be the checked-out commit")
+    build_record = read_record(native_build_record)
+    require(build_record.get("native_input_objects") == native_inputs(build_record.get("native_build_source_revision")),
+            "Native-build record does not match its actual Git source inputs")
+    transform = public_transform(build_record)
+    host = "windows-x86_64" if os.name == "nt" else "linux-x86_64"
+    strip = sdk / "ndk" / NDK_VERSION / "toolchains/llvm/prebuilt" / host / "bin" / ("llvm-strip.exe" if os.name == "nt" else "llvm-strip")
+    require(strip.is_file(), "Pinned native strip tool is missing")
+    with strip.open("rb") as stream:
+        require(hashlib.file_digest(stream, "sha256").hexdigest() == transform["tool_sha256"],
+                "Native strip tool differs from the independent build record")
+    require(strip_version(run([str(strip), "--version"])) == transform["tool_version"],
+            "Native strip tool version differs from the independent build record")
     require(apk.is_file() and 0 < apk.stat().st_size <= 512 * 1024 * 1024, "Missing or oversized APK")
     tool = lambda name: str(sdk / "build-tools/35.0.0" / (name + (".exe" if os.name == "nt" else "")))
     java = shutil.which("java")
@@ -196,6 +217,11 @@ def verify(apk: Path, sdk: Path, abi: str, source_revision: str) -> dict:
             require(path.suffix.lower() not in {".jks", ".keystore", ".p12", ".pfx", ".pk8", ".jar", ".exe", ".dll"}, "Private key or non-Android runtime in APK")
             require(not lower.startswith("assets/minecraft/") and ".mcassetsroot" not in lower, "Licensed game resources must be imported privately")
         libraries = native_libraries(archive, abis)
+        require(ASSET in names and archive.getinfo(ASSET).file_size <= 64 * 1024,
+                "Public APK build provenance is missing or oversized")
+        build_provenance = verify_build_manifest(
+            json.loads(archive.read(ASSET)), build_record, source_revision, version,
+            native_inputs(source_revision), libraries)
         require("assets/MSAL-NOTICE.txt" in names and "assets/LICENSES.txt" in names,
                 "Preserved UGN/Horizon and Microsoft SDK licensing notices missing")
         notice_manifest = "assets/third-party-notices/manifest.json"
@@ -204,6 +230,8 @@ def verify(apk: Path, sdk: Path, abi: str, source_revision: str) -> dict:
         notices = json.loads(archive.read(notice_manifest))
         require(notices.get("schema") == 1 and notices.get("version") == version and notices.get("missing") == [],
                 "Incomplete or stale dependency license manifest")
+        require(notices.get("cargo_targets") == ["aarch64-linux-android", "x86_64-linux-android"],
+                "Dependency notices must cover both actual Android ABIs")
         require(notices.get("cargo_lock_sha256") == hashlib.sha256((ROOT / "Cargo.lock").read_bytes()).hexdigest(),
                 "Dependency notices do not cover the current pinned Cargo graph")
         referenced_texts = set()
@@ -228,7 +256,11 @@ def verify(apk: Path, sdk: Path, abi: str, source_revision: str) -> dict:
     return {"passed": True, "platform": "android-" + abi, "version": version,
             "version_code": int(package.group(2)), "application_id": APP_ID,
             "certificate_sha256": CERTIFICATE_SHA256, "sha256": digest, "bytes": apk.stat().st_size,
-            "source_revision": source_revision, "abis": list(abis), "libraries": libraries,
+            "app_source_revision": source_revision,
+            "native_build_source_revision": build_provenance["native_build_source_revision"],
+            "native_packaging_transform": build_provenance["native_packaging_transform"],
+            "native_inputs_match_current_source": True,
+            "abis": list(abis), "libraries": libraries,
             "license_coverage": {"cargo_packages": len(notices["cargo"]), "maven_artifacts": len(notices["maven"]),
                                  "unique_license_texts": len(referenced_texts), "missing": []},
             "runtime_verified": False, "note": "Package verification only; device gameplay/authentication tests are separate."}
@@ -239,10 +271,12 @@ def main() -> int:
     parser.add_argument("--apk", type=Path, required=True)
     parser.add_argument("--sdk-root", type=Path, required=True)
     parser.add_argument("--source-revision", required=True)
-    parser.add_argument("--abi", choices=["universal", "arm64-v8a", "x86_64"], default="universal")
+    parser.add_argument("--native-build-record", type=Path, required=True)
+    parser.add_argument("--abi", choices=["universal"], default="universal")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
-    report = verify(args.apk.resolve(), args.sdk_root.resolve(), args.abi, args.source_revision)
+    report = verify(args.apk.resolve(), args.sdk_root.resolve(), args.abi, args.source_revision,
+                    args.native_build_record.resolve())
     if args.out:
         require(not args.out.exists(), "Preserve existing verification evidence")
         args.out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf8")

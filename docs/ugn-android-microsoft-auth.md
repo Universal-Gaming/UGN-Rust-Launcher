@@ -5,12 +5,14 @@
 The Android integration uses the existing UGN-owned app ID and package. The owner
 authorized a new experimental signing identity after confirming the old keystore
 is unavailable. The new public certificate/callback below is applied consistently
-to this source; Entra registration of that new Android callback remains unverified. No registration, browser consent or authentication retry was
-performed for this Preview 6 build. Historical callback confirmation is not a
-fresh live-authentication result. AppID Review submission does not establish
-Minecraft approval; real Android ownership/profile and multiplayer remain unverified.
-The signing certificate and saved Android callback must be checked together before
-claiming interactive sign-in works. Never borrow an app ID or copy desktop credentials.
+to this source. On 2026-12-29, the Android platform and exact new callback were
+saved in the existing UGN-owned Entra registration and verified after a fresh
+portal reload; the existing desktop localhost callback was preserved. This is
+configuration evidence, not a successful interactive Android sign-in. No Android
+browser consent or authentication retry was performed for this build. AppID
+Review submission does not establish Minecraft approval; real Android
+ownership/profile and multiplayer remain unverified. Never borrow an app ID or
+copy desktop credentials.
 
 The Android launcher uses Microsoft's supported MSAL Android SDK 8.7.1 with the
 UGN-owned public client ID `0e6147fc-b8bf-4c73-8c8a-49ca7aa7ddd2`. It opens an
@@ -30,11 +32,12 @@ arguments, logs, the UI or resource archives. SDK logcat and PII logging are
 disabled. The UI reads only the SDK's account/profile information. Sign-out uses
 MSAL's account-removal API and reports deletion failures so the player can retry.
 
-## Required Microsoft Entra configuration
+## Verified Microsoft Entra configuration
 
 The Android platform registration is separate from the existing desktop callback.
-An administrator of the existing UGN app registration must complete these steps
-before interactive Android sign-in can succeed:
+The following configuration was saved and verified for this experimental signing
+identity on 2026-12-29. An administrator can use these steps to review it without
+creating a duplicate registration:
 
 1. Open Microsoft Entra admin center, **App registrations**, and select the app
    whose application/client ID is `0e6147fc-b8bf-4c73-8c8a-49ca7aa7ddd2`.
@@ -113,13 +116,12 @@ only after confirmed SDK deletion; failures remain visible and retryable.
 Account identity and generation checks prevent a late authentication result
 from recreating credentials after sign-out.
 
-Interactive consent, the exact Entra registration above and a real personal
-Microsoft account test require the app administrator/player. Build and offline
-tests must not mark those actions completed without that evidence.
-The administrator historically reported saving the old Android callback on
-2026-12-15. That withdrawn APK used a different certificate. It does not establish
-registration of this newly generated Preview 6 callback or a successful live
-personal-account sign-in. Verify the new public callback in Entra before testing consent.
+The exact Preview 6 Android callback above was observed after a fresh Entra
+reload on 2026-12-29, together with the existing desktop localhost callback.
+Interactive consent and a real personal Microsoft account test still require
+separate evidence. Build and offline tests must not mark those actions completed.
+The withdrawn Preview 4 APK used a different certificate; its historical callback
+and screenshots do not establish live authentication for this new signing identity.
 
 ## Surface Duo compile-time stub
 

@@ -6,3 +6,4 @@ app/src/main/jniLibs/
 *.aab
 *.jks
 *.keystore
+app/src/main/assets/ugn-build.json
