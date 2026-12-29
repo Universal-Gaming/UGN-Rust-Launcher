@@ -191,9 +191,9 @@ fn same_path(a: &Path, b: &Path) -> bool {
         .eq_ignore_ascii_case(b.to_string_lossy().trim_end_matches('\\'))
 }
 
-/// Puts `src` at `dest`, as a self-update does (`backend::replace_binary`): a running `dest` can't
-/// be written or deleted but can be renamed, so it steps aside and `remove_replaced_binaries`
-/// clears it at the next start.
+/// Puts `src` at `dest` while retaining the exact previous image for rollback.
+/// A running image can be renamed but may remain in its owned backup path until
+/// it exits; startup never guesses ownership from that backup's filename.
 fn place(src: &Path, dest: &Path) -> io::Result<()> {
     let dir = dest
         .parent()
@@ -699,7 +699,7 @@ mod tests {
         use std::os::windows::fs::MetadataExt;
         let temp = tempfile::tempdir().unwrap();
         let source = temp.path().join("source.exe");
-        let nested = temp.path().join("a".repeat(100)).join("b".repeat(100));
+        let nested = temp.path().join("a".repeat(120)).join("b".repeat(120));
         fs::create_dir_all(&nested).unwrap();
         let destination = nested.join("public-runtime-license.txt");
         assert!(destination.as_os_str().len() > 260);
