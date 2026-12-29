@@ -9,13 +9,7 @@ impl Launcher {
     pub(crate) fn topbar(&mut self, cx: &mut Context<Self>) -> Div {
         let t = self.theme;
         let n = t.night;
-        let mut nav = div()
-            .flex()
-            .flex_1()
-            .min_w_0()
-            .flex_wrap()
-            .items_center()
-            .gap(px(4.));
+        let mut nav = preview_pages::navigation_container(&t);
         for (page, label, _) in Page::in_top_bar(self.wardrobe_shown()) {
             nav = nav.child(
                 preview_pages::navigation_tab(page, label, self.page == page, &t).on_click(

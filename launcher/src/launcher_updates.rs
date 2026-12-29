@@ -7,11 +7,10 @@ use std::io::Read;
 use std::time::Duration;
 
 pub const CURRENT_VERSION: &str = env!("UGN_WORLDS_VERSION");
-pub const METADATA_URL: &str =
-    "https://universal-gaming.github.io/UGN-Launcher/downloads/windows.json";
+pub const METADATA_URL: &str = horizon_addresses::UGN_LAUNCHER_METADATA;
 
-const REPOSITORY: &str = "https://github.com/Universal-Gaming/UGN-Launcher";
-const SOURCE_REPOSITORY: &str = "https://github.com/Universal-Gaming/UGN-Worlds";
+const REPOSITORY: &str = horizon_addresses::UGN_LAUNCHER_REPOSITORY;
+const SOURCE_REPOSITORY: &str = horizon_addresses::UGN_SOURCE;
 const INSTALLER_FILENAME: &str = "UGN-Worlds-Setup-Windows-x64.exe";
 const MAX_METADATA_BYTES: usize = 16 * 1024;
 const MAX_INSTALLER_BYTES: u64 = 8 * 1024 * 1024 * 1024;

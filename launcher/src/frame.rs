@@ -1015,11 +1015,8 @@ impl Launcher {
             .justify_center()
             .w(px(RAIL))
             .child(self.edition_switch(cx));
-        let mut tabs = div()
-            .flex()
-            .items_center()
-            .gap(px(if compact { 2. } else { 4. }))
-            .min_w_0();
+        let mut tabs =
+            preview_pages::navigation_container(&t).gap(px(if compact { 2. } else { 4. }));
         for (page, label, _) in Page::in_top_bar(self.wardrobe_shown()) {
             let mut item = preview_pages::navigation_tab(page, label, self.page == page, &t);
             if compact {

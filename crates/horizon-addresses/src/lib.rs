@@ -126,3 +126,8 @@ pub const UGN_SERVER: &str = "play.universalgaming.us";
 pub const UGN_LAUNCHER_RELEASES: &str = "https://github.com/Universal-Gaming/UGN-Launcher/releases";
 /// The launcher site's installation and troubleshooting guide.
 pub const UGN_LAUNCHER_SUPPORT: &str = "https://launcher.universalgaming.us/#support";
+pub const UGN_LAUNCHER_REPOSITORY: &str = "https://github.com/Universal-Gaming/UGN-Launcher";
+/// Canonical endpoint: the GitHub Pages alias redirects after the custom domain is configured.
+/// The updater deliberately refuses redirects, so it must request this address directly.
+pub const UGN_LAUNCHER_METADATA: &str =
+    "https://launcher.universalgaming.us/downloads/windows.json";

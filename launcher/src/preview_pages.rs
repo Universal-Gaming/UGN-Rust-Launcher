@@ -1,6 +1,17 @@
 //! UGN's product destinations reuse the existing account, installation and update controls.
 use super::*;
 
+/// Shared by the actual top bars and their layout check: glass scrolls horizontally;
+/// blocky themes wrap within the space left beside account controls.
+pub(super) fn navigation_container(theme: &Theme) -> Div {
+    div()
+        .flex()
+        .min_w_0()
+        .items_center()
+        .gap(px(4.))
+        .when(!theme.glass, |d| d.flex_1().flex_wrap())
+}
+
 pub(super) fn navigation_tab(
     _page: Page,
     label: &'static str,
@@ -202,18 +213,15 @@ mod tests {
         page: Page,
         visits: Vec<Page>,
         glass: bool,
+        strip: nav_strip::NavStrip,
     }
 
     impl Render for Navigation {
-        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
             let mut t = theme::from_settings(&Settings::default(), WindowAppearance::Dark);
             t.glass = self.glass;
-            div()
-                .w(px(920.))
-                .flex()
-                .flex_wrap()
-                .gap(px(4.))
-                .children(Page::in_top_bar(true).map(|(page, label, _)| {
+            let tabs = navigation_container(&t).children(Page::in_top_bar(true).map(
+                |(page, label, _)| {
                     navigation_tab(page, label, self.page == page, &t).on_click(cx.listener(
                         move |this, _: &ClickEvent, _, cx| {
                             this.page = page;
@@ -221,7 +229,19 @@ mod tests {
                             cx.notify();
                         },
                     ))
-                }))
+                },
+            ));
+            let navigation = if self.glass {
+                self.strip.render(tabs, &t, true, window)
+            } else {
+                tabs
+            };
+            // Conservatively reserve half the minimum 960px window for edition,
+            // search and account controls, as the production top bar does.
+            div()
+                .debug_selector(|| "ugn-nav-viewport".into())
+                .w(px(480.))
+                .child(navigation)
         }
     }
 
@@ -233,32 +253,44 @@ mod tests {
             page: Page::Play,
             visits: Vec::new(),
             glass: true,
+            strip: nav_strip::NavStrip::default(),
         });
         window.run_until_parked();
         let expected = [
-            ("Play", Page::Play),
-            ("Installations", Page::Installations),
-            ("Servers", Page::Servers),
-            ("Accounts", Page::Accounts),
-            ("Settings", Page::Settings),
-            ("Updates", Page::Updates),
-            ("News", Page::News),
-            ("Support", Page::Support),
-            ("About", Page::About),
+            ("nav-Play", Page::Play),
+            ("nav-Installations", Page::Installations),
+            ("nav-Servers", Page::Servers),
+            ("nav-Accounts", Page::Accounts),
+            ("nav-Settings", Page::Settings),
+            ("nav-Updates", Page::Updates),
+            ("nav-News", Page::News),
+            ("nav-Support", Page::Support),
+            ("nav-About", Page::About),
         ];
         for glass in [true, false] {
             view.update(window, |view, cx| {
                 view.glass = glass;
                 view.visits.clear();
+                view.strip = nav_strip::NavStrip::default();
                 cx.notify();
             });
             window.run_until_parked();
-            for (label, page) in expected {
-                let bounds = window.debug_bounds(&format!("nav-{label}")).unwrap();
+            for (selector, page) in expected {
+                reveal(window, selector, glass);
+                let bounds = window.debug_bounds(selector).unwrap();
+                let viewport = window.debug_bounds("ugn-nav-viewport").unwrap();
+                assert!(
+                    bounds.left() >= viewport.left()
+                        && bounds.right() <= viewport.right()
+                        && bounds.top() >= viewport.top()
+                        && bounds.bottom() <= viewport.bottom(),
+                    "{selector} escapes the navigation viewport"
+                );
                 window.simulate_click(bounds.center(), Default::default());
                 window.run_until_parked();
                 view.read_with(window, |view, _| assert_eq!(view.page, page));
             }
+            reveal(window, "nav-Play", glass);
             let play = window.debug_bounds("nav-Play").unwrap();
             window.simulate_click(play.center(), Default::default());
             window.run_until_parked();
@@ -276,5 +308,32 @@ mod tests {
             assert!(window.debug_bounds("nav-Shop").is_none());
             assert!(window.debug_bounds("nav-Wardrobe").is_none());
         }
+    }
+
+    fn reveal(window: &mut gpui::VisualTestContext, selector: &'static str, glass: bool) {
+        if !glass {
+            return;
+        }
+        for _ in 0..30 {
+            let tab = window.debug_bounds(selector).unwrap();
+            let viewport = window.debug_bounds("ugn-nav-viewport").unwrap();
+            let left = window
+                .debug_bounds("nav-scroll-left")
+                .map_or(viewport.left(), |a| a.right() + px(4.));
+            let right = window
+                .debug_bounds("nav-scroll-right")
+                .map_or(viewport.right(), |a| a.left() - px(4.));
+            if tab.left() >= left && tab.right() <= right {
+                return;
+            }
+            let delta = if tab.right() > right { -40. } else { 40. };
+            window.simulate_event(gpui::ScrollEvent {
+                position: viewport.center(),
+                delta: gpui::ScrollDelta::Pixels(gpui::point(px(delta), px(0.))),
+                ..Default::default()
+            });
+            window.run_until_parked();
+        }
+        panic!("{selector} could not be revealed by scrolling the production navigation strip");
     }
 }

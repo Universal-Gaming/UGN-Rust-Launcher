@@ -231,6 +231,14 @@ impl NavStrip {
             } else {
                 "nav-scroll-left"
             })
+            .debug_selector(move || {
+                if right {
+                    "nav-scroll-right"
+                } else {
+                    "nav-scroll-left"
+                }
+                .into()
+            })
             .flex_none()
             .size(px(ARROW))
             .flex()

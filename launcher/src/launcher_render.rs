@@ -218,7 +218,7 @@ impl Render for Launcher {
             .flex_col()
             .flex_none()
             .child(topbar)
-            .children((self.page != Page::Updates).then(|| self.ugn_launcher_update_bar(cx)));
+            .children((shown != Page::Updates).then(|| self.ugn_launcher_update_bar(cx)));
         let mut root = div()
             .id("root")
             .track_focus(&self.root_focus)
