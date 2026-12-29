@@ -515,6 +515,35 @@ fn remove_data_and_builds(
     }
 }
 
+/// The verified inventory alone decides ownership. A launcher's name or a backup
+/// suffix does not establish that it is ours, including older launcher-only installs.
+fn remove_installed_programs(dir: &Path, own: &Path, left: &mut Vec<String>) {
+    use std::os::windows::fs::MetadataExt;
+    if dir.ancestors().any(|path| {
+        fs::symlink_metadata(path).is_ok_and(|meta| meta.file_attributes() & 0x400 != 0)
+    }) {
+        left.push(crate::i18n::tr("The linked installation folder was preserved.").into());
+        return;
+    }
+    if payload::inventoried(dir) {
+        // A changed running image stays where the user left it. Moving it first
+        // would hide it from the inventory's preservation checks.
+        if own.starts_with(dir) && payload::unchanged(dir, BINARY) {
+            if let Err(error) = step_aside(own, dir) {
+                left.push(format!("{}: {error}", own.display()));
+            }
+        }
+        payload::uninstall(dir, left);
+    } else if dir.join(BINARY).exists() {
+        left.push(crate::i18n::tr("The legacy launcher has no verified installed-file inventory. Its program and backups were preserved; remove them manually if they are no longer needed.").into());
+    }
+    if let Err(error) = fs::remove_dir(dir) {
+        if dir.exists() && left.is_empty() {
+            left.push(format!("{}: {error}", dir.display()));
+        }
+    }
+}
+
 /// Takes the install away. Returns what could not be removed (a file in use, say).
 pub fn uninstall(remove_data: bool, progress: impl Fn(Step, f32)) -> Result<Vec<String>, String> {
     let dir = registered()
@@ -565,28 +594,7 @@ pub fn uninstall(remove_data: bool, progress: impl Fn(Step, f32)) -> Result<Vec<
     }
 
     progress(Step::Removing, 0.55);
-    // The running file can be renamed but not deleted: it steps out of the folder ([`step_aside`]).
-    if own.starts_with(&dir) {
-        if let Err(e) = step_aside(&own, &dir) {
-            left.push(format!("{}: {e}", own.display()));
-        }
-    }
-    payload::uninstall(&dir, &mut left);
-    // Only what setup and self-updates put there: the launcher and what they moved aside.
-    for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
-        let name = entry.file_name().to_string_lossy().to_lowercase();
-        if name == BINARY || name.starts_with("horizon-launcher.exe.") {
-            remove_file(&entry.path(), &mut left);
-        }
-    }
-    if let Err(e) = fs::remove_dir(&dir) {
-        // Something else lives there now (a file the launcher didn't make): say so.
-        if !dir.exists() || !left.is_empty() {
-            // Gone already, or what stayed is listed above.
-        } else {
-            left.push(format!("{}: {e}", dir.display()));
-        }
-    }
+    remove_installed_programs(&dir, &own, &mut left);
 
     if remove_data {
         progress(Step::Data, 0.8);
@@ -667,6 +675,54 @@ pub fn run_quiet() -> Option<i32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn complete_uninstall_preserves_a_changed_launcher_and_unowned_backup() {
+        use sha2::{Digest, Sha256};
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        fs::write(dir.join(BINARY), b"modified launcher").unwrap();
+        fs::write(dir.join("horizon-launcher.exe.user-backup"), b"user backup").unwrap();
+        fs::write(dir.join("horizon-prepare.exe"), b"owned helper").unwrap();
+        let manifest = serde_json::json!({
+            "version": 1,
+            "source_revision": "1234567890123456789012345678901234567890",
+            "files": {
+                BINARY: format!("{:x}", Sha256::digest(b"original launcher")),
+                "horizon-prepare.exe": format!("{:x}", Sha256::digest(b"owned helper")),
+            }
+        });
+        fs::write(
+            dir.join("UGN-Installed-Files.json"),
+            serde_json::to_vec(&manifest).unwrap(),
+        )
+        .unwrap();
+        let mut left = Vec::new();
+        remove_installed_programs(dir, &dir.join(BINARY), &mut left);
+        assert_eq!(fs::read(dir.join(BINARY)).unwrap(), b"modified launcher");
+        assert_eq!(
+            fs::read(dir.join("horizon-launcher.exe.user-backup")).unwrap(),
+            b"user backup"
+        );
+        assert!(!dir.join("horizon-prepare.exe").exists());
+        assert!(!left.is_empty());
+    }
+
+    #[test]
+    fn legacy_uninstall_preserves_programs_without_an_ownership_inventory() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        fs::write(dir.join(BINARY), b"legacy program").unwrap();
+        fs::write(dir.join("horizon-launcher.exe.backup"), b"user backup").unwrap();
+        let mut left = Vec::new();
+        remove_installed_programs(dir, &dir.join(BINARY), &mut left);
+        assert_eq!(fs::read(dir.join(BINARY)).unwrap(), b"legacy program");
+        assert_eq!(
+            fs::read(dir.join("horizon-launcher.exe.backup")).unwrap(),
+            b"user backup"
+        );
+        assert!(!left.is_empty());
+    }
 
     #[test]
     fn the_install_folder_is_always_ours() {

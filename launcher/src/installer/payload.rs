@@ -188,6 +188,24 @@ pub(super) fn available() -> bool {
         .is_some_and(|root| root.join(INVENTORY).is_file() && root.join("payload").is_dir())
 }
 
+/// An invalid inventory still prevents legacy cleanup from guessing ownership.
+pub(super) fn inventoried(dir: &Path) -> bool {
+    fs::symlink_metadata(dir.join(OWNED)).is_ok()
+}
+
+/// The running launcher may step aside only while its exact owned bytes match.
+pub(super) fn unchanged(dir: &Path, name: &str) -> bool {
+    let Ok(manifest) = read_manifest(&dir.join(OWNED)) else {
+        return false;
+    };
+    let Some(expected) = manifest.files.get(name) else {
+        return false;
+    };
+    regular_beneath(dir, name, false)
+        .and_then(|path| digest(&path))
+        .is_ok_and(|actual| actual == expected.to_ascii_lowercase())
+}
+
 /// Validate all source bytes and destination ownership before changing any program.
 pub(super) fn install(dir: &Path, progress: impl Fn(f32)) -> Result<(), String> {
     let own = std::env::current_exe()
