@@ -1,13 +1,20 @@
 # UGN Studios Microsoft/Minecraft application setup — owner only
 
-Checked December 28, 2026 (Pacific; December 29 UTC). UGN's existing public
-registration `0e6147fc-b8bf-4c73-8c8a-49ca7aa7ddd2` was verified in the owner's
-authenticated Entra session. Its saved display name is **UGN Rust Launcher**,
-its audience is **Personal Microsoft account users**, and **Allow public client
-flows** is **On**, verified again after a browser reload. The existing desktop
-callback was preserved. The UGN logo and `https://launcher.universalgaming.us/`
-homepage were saved and verified after reload. No duplicate registration,
-secret, owner assignment or API-permission change was made.
+Rechecked December 29, 2026 UTC in the owner's authenticated Entra session.
+UGN's existing public registration `0e6147fc-b8bf-4c73-8c8a-49ca7aa7ddd2`
+still has display name **UGN Rust Launcher**, audience **Personal Microsoft
+account users**, and **Allow public client flows: On**. Its existing desktop
+callback `http://localhost/ugn-worlds/microsoft/callback` is present. The API
+permissions view also contains Microsoft Graph / User.Read entries; this was
+not an exhaustive inventory of permission rows. These observed audience and
+public-client settings match the implemented game device-code flow. No
+registration, setting, permission, consent, owner or secret was changed during
+this read-only audit.
+
+The Live SDK switch's state and raw manifest flags were not reverified in this
+audit. The UGN logo and `https://launcher.universalgaming.us/` homepage were saved
+and verified after reload on December 28 (Pacific; December 29 UTC), and were
+not rechecked in the December 29 audit. No duplicate registration was created.
 
 **Review submission is not approval.** The user submitted AppID Review and
 observed a Mojang thank-you confirmation. The final submitted values were not
@@ -15,12 +22,17 @@ re-read; this document does not attest their final contents, EULA acceptance,
 legal compliance or a review timetable.
 
 **Minecraft Services access and live owning-account acceptance remain unverified.**
-The first official auth-only probe completed Microsoft, Xbox Live and XSTS, then
-Minecraft Services returned HTTP 403 before entitlement/profile checks. Its exact
-reason was not captured. A fresh diagnostic stopped at Microsoft HTTP 400 before
-Xbox, so it did not resolve the earlier 403. Neither result proves that the
-account lacks the game, that approval was refused, or that Minecraft ownership,
-profile, refresh or gameplay succeeded.
+The latest completed auth-only probe of the packaged Preview 5 candidate
+(launcher SHA-256
+`dfe748fbf4d052abe30b371b66f248af7841d78e52579a2d021df6d97d5aebcd`)
+reached Minecraft Services after Microsoft, Xbox Live and XSTS. Minecraft
+Services returned HTTP 403 before entitlement/profile checks. No game resources
+were downloaded, and the probe's private scratch files were removed. Its
+specific refusal reason was not retained; the Entra audit does not establish
+that cause. Earlier probes had also stopped at Minecraft HTTP 403 or Microsoft
+HTTP 400. These results do not prove that the account lacks the game, that
+approval was refused, or that Minecraft ownership, profile, refresh or gameplay
+succeeded.
 
 This is publisher setup, performed once for UGN Studios and maintained for its
 releases. Ordinary players install UGN Rust Launcher, choose **Sign in with Microsoft**,
