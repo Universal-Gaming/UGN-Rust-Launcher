@@ -284,6 +284,7 @@ impl Setup {
     fn card(&self, cx: &mut Context<Self>) -> Div {
         let (t, n) = (self.theme, self.theme.night);
         let mut body = div().flex().flex_col().gap(px(16.));
+        let mut actions = None;
         match &self.stage {
             Stage::Welcome if self.mode == Mode::Install => {
                 body = body
@@ -317,20 +318,30 @@ impl Setup {
                         None,
                         |o| o.desktop = !o.desktop,
                         cx,
-                    ))
-                    .child(div().flex().justify_end().child(
-                        crate::button(
-                            "go",
-                            if self.update {
-                                tr("Update").to_string()
-                            } else {
-                                tr("Install").to_string()
-                            },
-                            Kind::Primary,
-                            &t,
-                        )
-                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.start(cx))),
                     ));
+                actions = Some(
+                    div()
+                        .flex()
+                        .justify_end()
+                        .gap(px(12.))
+                        .child(
+                            crate::button("cancel", tr("Cancel"), Kind::Secondary, &t)
+                                .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.quit())),
+                        )
+                        .child(
+                            crate::button(
+                                "go",
+                                if self.update {
+                                    tr("Update").to_string()
+                                } else {
+                                    tr("Install").to_string()
+                                },
+                                Kind::Primary,
+                                &t,
+                            )
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.start(cx))),
+                        ),
+                );
             }
             Stage::Welcome => {
                 body = body
@@ -348,24 +359,23 @@ impl Setup {
                         ),
                         |o| o.remove_data = !o.remove_data,
                         cx,
-                    ))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_end()
-                            .gap(px(12.))
-                            .child(
-                                crate::button("cancel", tr("Cancel"), Kind::Secondary, &t)
-                                    .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.quit())),
-                            )
-                            .child(
-                                crate::button("go", tr("Uninstall"), Kind::Primary, &t)
-                                    .on_click(
-                                        cx.listener(|this, _: &ClickEvent, _, cx| this.start(cx)),
-                                    ),
+                    ));
+                actions = Some(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_end()
+                        .gap(px(12.))
+                        .child(
+                            crate::button("cancel", tr("Cancel"), Kind::Secondary, &t)
+                                .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.quit())),
+                        )
+                        .child(
+                            crate::button("go", tr("Uninstall"), Kind::Primary, &t).on_click(
+                                cx.listener(|this, _: &ClickEvent, _, cx| this.start(cx)),
                             ),
-                    );
+                        ),
+                );
             }
             Stage::Working { step, fraction } => {
                 body = body
@@ -394,7 +404,7 @@ impl Setup {
                 // The window's own close control is in the title bar, so the last screen has only
                 // the action worth taking; an uninstall just says so and is closed there.
                 if self.mode == Mode::Install {
-                    body = body.child(
+                    actions = Some(
                         div().flex().items_center().justify_end().child(
                             crate::button("launch", tr("Launch UGN Worlds"), Kind::Primary, &t)
                                 .on_click(
@@ -409,24 +419,115 @@ impl Setup {
                     .child(
                         text(night::TITLE, c(n.ink)).child(tr("Something went wrong.").to_string()),
                     )
-                    .child(text(night::CAPTION, c(n.danger)).child(error.clone()))
-                    .child(
-                        div().flex().justify_end().child(
-                            crate::button("close", tr("Close"), Kind::Secondary, &t)
-                                .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.quit())),
-                        ),
-                    );
+                    .child(text(night::CAPTION, c(n.danger)).child(error.clone()));
+                actions = Some(
+                    div().flex().justify_end().child(
+                        crate::button("close", tr("Close"), Kind::Secondary, &t)
+                            .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.quit())),
+                    ),
+                );
             }
         }
-        glass_ui::dialog_plate(horizon_theme::glass::radius::MODAL)
-            .w(px(560.))
-            .p(px(32.))
-            .flex()
-            .flex_col()
-            .gap(px(18.))
-            .child(text(night::DISPLAY, c(n.ink)).child(tr("UGN Worlds Launcher")))
-            .child(body)
+        setup_card(&t, body, actions)
     }
+}
+
+// Debug selectors are recorded by GPUI only with debug assertions, as in the
+// server dialog layout tests. This uses the same card layout as the real wizard.
+#[cfg(all(test, debug_assertions))]
+mod card_layout {
+    use super::*;
+    use gpui::TestAppContext;
+
+    struct LongSetup;
+
+    impl Render for LongSetup {
+        fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let theme = crate::theme::from_settings(&Settings::default(), window.appearance());
+            let body = div()
+                .h(px(1200.))
+                .debug_selector(|| "long-setup-content".into());
+            let actions = div()
+                .flex()
+                .justify_end()
+                .gap(px(12.))
+                .child(crate::button(
+                    "cancel",
+                    tr("Cancel"),
+                    Kind::Secondary,
+                    &theme,
+                ))
+                .child(crate::button("go", tr("Install"), Kind::Primary, &theme));
+            // The actual 760x520 wizard reserves 32px for its native titlebar.
+            div()
+                .flex()
+                .w(px(760.))
+                .h(px(488.))
+                .p(px(16.))
+                .items_center()
+                .justify_center()
+                .child(setup_card(&theme, body, Some(actions)))
+        }
+    }
+
+    #[gpui::test]
+    async fn long_content_scrolls_without_pushing_heading_or_actions_offscreen(
+        cx: &mut TestAppContext,
+    ) {
+        let (_, cx) = cx.add_window_view(|_, _| LongSetup);
+        cx.run_until_parked();
+        let card = cx.debug_bounds("setup-card").unwrap();
+        let heading = cx.debug_bounds("setup-heading").unwrap();
+        let scroll = cx.debug_bounds("setup-body-scroll").unwrap();
+        let content = cx.debug_bounds("long-setup-content").unwrap();
+        let actions = cx.debug_bounds("setup-actions").unwrap();
+        assert!(heading.top() >= card.top());
+        assert!(heading.bottom() <= scroll.top());
+        assert!(scroll.size.height > px(0.));
+        assert!(content.size.height > scroll.size.height);
+        assert!(scroll.bottom() <= actions.top());
+        assert!(actions.bottom() <= card.bottom());
+        assert!(card.top() >= px(0.));
+        assert!(card.bottom() <= px(488.));
+    }
+}
+
+/// Keep the heading and actions inside the window while long paths, translated
+/// descriptions and error lists scroll in the middle of the setup card.
+fn setup_card(theme: &Theme, body: Div, actions: Option<Div>) -> Div {
+    glass_ui::dialog_plate(horizon_theme::glass::radius::MODAL)
+        .w(px(640.))
+        .max_w_full()
+        .h_full()
+        .max_h(px(640.))
+        .min_h_0()
+        .overflow_hidden()
+        .p(px(24.))
+        .flex()
+        .flex_col()
+        .gap(px(16.))
+        .debug_selector(|| "setup-card".into())
+        .child(
+            text(night::TITLE, c(theme.night.ink))
+                .flex_none()
+                .line_clamp(2)
+                .debug_selector(|| "setup-heading".into())
+                .child(tr("UGN Worlds Launcher")),
+        )
+        .child(
+            div()
+                .id("setup-body-scroll")
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .debug_selector(|| "setup-body-scroll".into())
+                .child(body.flex_none().w_full()),
+        )
+        .children(actions.map(|actions| {
+            actions
+                .flex_none()
+                .debug_selector(|| "setup-actions".into())
+        }))
 }
 
 impl Render for Setup {
@@ -500,6 +601,8 @@ impl Render for Setup {
                     .flex()
                     .flex_1()
                     .min_h_0()
+                    .p(px(16.))
+                    .overflow_hidden()
                     .items_center()
                     .justify_center()
                     .child(card),
