@@ -335,14 +335,26 @@ mod tests {
             if tab.left() >= left && tab.right() <= right {
                 return;
             }
-            let delta = if tab.right() > right { -40. } else { 40. };
-            window.simulate_event(gpui::ScrollEvent {
-                position: viewport.center(),
-                delta: gpui::ScrollDelta::Pixels(gpui::point(px(delta), px(0.))),
-                ..Default::default()
+            // Exercise the controls offered to mouse users: synthetic wheel
+            // events do not establish that the visible chevrons can reveal a tab.
+            let arrow_selector = if tab.right() > right {
+                "nav-scroll-right"
+            } else {
+                "nav-scroll-left"
+            };
+            let arrow = window.debug_bounds(arrow_selector).unwrap_or_else(|| {
+                panic!("{selector} is clipped without a {arrow_selector} control")
             });
+            assert!(
+                arrow.left() >= viewport.left()
+                    && arrow.right() <= viewport.right()
+                    && arrow.top() >= viewport.top()
+                    && arrow.bottom() <= viewport.bottom(),
+                "{arrow_selector} escapes the navigation viewport"
+            );
+            window.simulate_click(arrow.center(), Default::default());
             window.run_until_parked();
         }
-        panic!("{selector} could not be revealed by scrolling the production navigation strip");
+        panic!("{selector} could not be revealed by the production navigation chevrons");
     }
 }
