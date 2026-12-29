@@ -7,17 +7,23 @@ files and subfolders together. No Rust, Visual Studio, manual compilation or
 separately installed Java is required.
 
 The package includes the launcher, native game, preparer and server/control
-helpers, graphics libraries, original compiled exporters, unchanged compatibility
-provider and license notices. Signed x64 Microsoft C/C++ runtime libraries are
-placed beside the programs that require them, including the provider, so those
+helpers, graphics libraries, original compiled exporters and license notices.
+New single-application candidates exclude the separate compatibility launcher.
+Signed x64 Microsoft C/C++ runtime libraries are placed beside the native programs that require them, so those
 programs can start without installing the VC prerequisite system-wide.
 
-First-run account setup still requires internet access and an account that owns
-Minecraft: Java Edition. Choose **Set up UGN Worlds**, sign in through the
-unchanged compatibility provider, close its window, then choose **Finish online
-setup**. The provider obtains licensed game data and managed Java privately on
-the player's PC. No prepared proprietary game data, credentials or worlds are
-redistributed. UGN profile identity does not establish Minecraft ownership.
+The current path keeps Microsoft game-account authentication, ownership checks,
+required-file preparation and native Play in UGN. No second Horizon launcher is
+included or opened. Normal Microsoft browser/device-code authentication still
+requires internet access and an owning Minecraft: Java Edition account.
+
+No approved UGN Minecraft application ID has been supplied. Game sign-in and
+ownership-gated preparation/normal Play remain unavailable until that
+configuration is provided; the separate optional UGN identity does not grant
+ownership. Once authorized, missing licensed resources and managed Java are
+obtained privately on the player's PC through UGN's own preparation controls.
+No proprietary prepared data, credentials or worlds are redistributed. See
+[the single-application acceptance checklist](ugn-native-flow-testing.md).
 
 Settings, protected account data and saves use the Windows user profile. This
 portable program archive does not transfer them to a different PC or Windows
@@ -57,9 +63,11 @@ The script reads only the specified installer and required signed runtime DLLs.
 It checks the complete installer hash, bounded payload footer, archive hash,
 closed public inventory, every public file's SHA-256, Windows path safety, native
 game alias consistency, PE architecture and transitive app-local dependencies.
-The payload's original version and full source revision are retained. Packaging
-an existing Preview 4 installer remains Preview 4; it does not become a newly
-built or newly tested release.
+The payload's original version and full source revision are retained. Historical
+Preview 4/provider-bearing inventories remain readable and keep their original
+files and per-directory runtime closure. Reconstructing such an old portable
+package remains that historical version; it is not a new provider-free release.
+New candidate assembly rejects the provider subtree before producing its setup.
 
 The output is `UGN-Worlds-Portable.zip`, `SHA256SUMS.txt` and `portable.json`.
 Inside the ZIP, `UGN-Public-Payload.json` retains the original installer inventory,

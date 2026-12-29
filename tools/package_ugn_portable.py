@@ -30,9 +30,9 @@ FILENAME = "UGN-Worlds-Portable.zip"
 REQUIRED = {
     "horizon-launcher.exe", "UGN-Worlds.exe", "horizon-client.exe",
     "horizon-prepare.exe", "research-lock.json", "LICENSE",
-    "compatibility-provider/horizon-launcher.exe",
-    "compatibility-provider/SOURCE.txt", "UGN-LAUNCHER-VERSION.txt",
+    "UGN-LAUNCHER-VERSION.txt",
 }
+LEGACY_PROVIDER = {"compatibility-provider/horizon-launcher.exe", "compatibility-provider/SOURCE.txt"}
 PRIVATE = {
     ".local", ".git", ".aws", ".secrets", ".env", ".msa-client-id",
     "accounts.json", "secrets.json", "credentials.json", "tokens.json",
@@ -134,6 +134,8 @@ def verify_payload(archive):
     require(isinstance(manifest["source_revision"], str) and re.fullmatch(r"[0-9a-f]{40}", manifest["source_revision"]), "Missing exact payload source revision")
     files = manifest["files"]
     require(isinstance(files, dict) and REQUIRED <= files.keys(), "Public payload is incomplete")
+    if any(name.split('/')[0].lower() == 'compatibility-provider' for name in files):
+        require(LEGACY_PROVIDER <= files.keys(), "Historical provider inventory is incomplete")
     require(all(isinstance(v, str) and re.fullmatch(r"[0-9a-f]{64}", v) for v in files.values()), "Invalid public inventory checksum")
     require(len(files) + 1 == len(entries), "Public inventory and ZIP counts differ")
     normalized = set()
@@ -245,16 +247,26 @@ def build(installer, expected_sha256, out, runtime_directory=None):
             "Deployment documentation:\n"
             "https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files\n"
         ).encode("utf-8")
+        if LEGACY_PROVIDER <= manifest["files"].keys():
+            setup_guidance = (
+                "This is a historical installer-derived distribution. Its unchanged compatibility\n"
+                "provider remains in the exact original public inventory. Follow this version's\n"
+                "bundled installer guide; this is not the newer single-UGN application candidate.\n"
+            )
+        else:
+            setup_guidance = (
+                "UGN's game-account, required-file preparation and native Play flow stays in UGN.\n"
+                "An approved UGN Minecraft application ID is required for game sign-in and\n"
+                "ownership-gated setup/Play. None has been supplied for this development candidate;\n"
+                "these actions remain unavailable until configured. UGN identity grants no ownership.\n"
+            )
         additions["README-PORTABLE.txt"] = (
             "UGN Worlds Windows x64 " + version + " - portable development preview\n\n"
             "Extract the complete UGN-Worlds folder to a writable local folder, then open\n"
             "UGN-Worlds-Launcher.exe. Keep every file and subfolder together.\n"
             "Signed Microsoft C/C++ runtime DLLs are included beside programs that need them.\n"
             "You do not need Rust, Visual Studio or a separately installed Java runtime.\n"
-            "On a new PC choose Set up UGN Worlds, sign in through the unchanged compatibility\n"
-            "provider with a Minecraft: Java Edition owner account, close the provider window,\n"
-            "then choose Finish online setup. Internet access is required to obtain licensed\n"
-            "game resources and managed Java privately. UGN identity alone grants no ownership.\n"
+            + setup_guidance +
             "Application settings, account credentials and worlds are stored in your Windows\n"
             "user profile, separately from this portable program folder. Moving this folder\n"
             "does not transfer protected accounts or save data to another Windows account.\n"

@@ -12,7 +12,7 @@ Preview 4 is the latest published release. Preview 5 changes in this branch are 
 
 <p align="center"><img src="docs/media/ugn-preview5-launcher.png" width="960" alt="Actual UGN Worlds Preview 5 candidate launcher showing the Updates page on Windows"></p>
 
-*Actual Preview 5 revision 2 candidate launcher, captured on Windows on December 28, 2026. This candidate is not yet published. See [GUI verification and scope](docs/ugn-preview5-gui-verification.md).*
+*Earlier Preview 5 revision 2 candidate, captured on Windows on December 28, 2026. Its [GUI evidence](docs/ugn-preview5-gui-verification.md) predates the current single-application flow; it does not verify the new build. Preview 5 remains unpublished.*
 
 A native Rust Minecraft-compatible client and dedicated server developed from Horizon. Minecraft Java Edition ownership is required. No Minecraft files are distributed here.
 
@@ -22,9 +22,11 @@ The UGN launcher selects this fork's locally compiled client and preserves Micro
 
 The pinned game is **Minecraft Java Edition 26.3**, native protocol **777**, with **Java 25** for preparation. A JDK 25 is needed for the original exporters when no precompiled bundle is available. Builds require Rust 1.95+ and Windows x64 MSVC tools.
 
-For Minecraft access, the complete Windows package includes the unchanged official Horizon 0.2.110 compatibility provider. Choose **Set up UGN Worlds**, sign in through that provider with an owning account, close its window, then choose **Finish online setup**. It verifies ownership, downloads missing authorized resources and managed Java, and prepares the bundled UGN game. Existing compatible files can be detected and reused without changing the original installation. **Play UGN Worlds** opens the normal title; **Join UGN server** connects to the optional `play.universalgaming.us` server.
+The current development path uses one UGN application for game-account sign-in, ownership checks, required-file preparation and the bundled native client. New packages omit the separate Horizon compatibility launcher. Microsoft authentication still uses Microsoft's normal browser/device-code page; it does not open a second game launcher. Once configured and authorized, UGN prepares matching licensed resources and starts its native client. The optional featured server is `play.universalgaming.us`.
 
-UGN Microsoft profile sign-in is a separate identity feature and grants no Minecraft ownership or service entitlement. Direct Minecraft sign-in through a UGN application remains unavailable until a Minecraft-approved public client ID is supplied; no provider registration is copied or substituted. Never send passwords, tokens or client secrets to developers.
+**An approved UGN Minecraft public client ID has not been supplied.** Game sign-in and ownership-gated preparation/normal Play therefore remain unavailable in this candidate. UGN's optional profile identity does not establish Minecraft ownership or grant game access. No other launcher's registration or credentials are copied. Existing compatible files can be detected without changing their original installation, but finding files does not establish ownership. A separate explicit local test mode requires already prepared resources and remains single-player only.
+
+See [the single-application acceptance checklist](docs/ugn-native-flow-testing.md) for the pending authorized-account and clean-Windows checks. Never send passwords, tokens or client secrets to developers.
 
 Build the client, resource preparer, dedicated server, control tool and launcher:
 
@@ -43,7 +45,7 @@ python tools/ugn_preview_smoke.py --game target/fast/horizon-client.exe --scenar
 
 JSON results, executable hashes, transcripts, logs and real renderer screenshots stay in ignored `.local/ugn-qa/`. Tests cover mining, inventory crafting, building, movement, save/reload, and two intentionally offline local LAN clients. These checks do not establish Microsoft authentication, live Velocity/Paper gameplay, audio, complete parity or manual playthrough verification.
 
-The complete installer uses [tools/package_ugn_windows_installer.py](tools/package_ugn_windows_installer.py) and explicit public inventories. It includes the launcher, pinned native game, unchanged provider, resource exporters, graphics support, dependency notices and the signed Microsoft runtime prerequisite. The portable packager derives the same public payload and verifies every file. Licensed resources, accounts, credentials and worlds are excluded. Runtime helper pins and corresponding sources are recorded in the package; source builds alone are not a complete player distribution.
+The complete installer uses [tools/package_ugn_windows_installer.py](tools/package_ugn_windows_installer.py) and explicit public inventories. It includes the UGN launcher, pinned native game, resource exporters, graphics support, dependency notices and the signed Microsoft runtime prerequisite. The exact published Preview 4 donor is fully verified before selecting the retained native files; its second launcher is excluded. The portable packager derives the same public payload and verifies every file. Licensed resources, accounts, credentials and worlds are excluded. Runtime helper pins and corresponding sources are recorded in the package; source builds alone are not a complete player distribution.
 
 The older Preview 1 workflow remains historical baseline tooling. See [the release acceptance record](docs/ugn-release-acceptance.md) for current test scope, dependency findings and outstanding gates. A successful compile or an uploaded diagnostic artifact does not establish a verified release.
 

@@ -10,48 +10,55 @@ for that prerequisite. Existing unowned or modified files are preserved. Close
 the game before updating.
 
 The installer contains the UGN launcher, native UGN game, preparer, control and
-server helpers, graphics runtime, original compiled resource exporters, unchanged
-Horizon 0.2.110 compatibility provider, and license notices. It does not contain
+server helpers, graphics runtime, original compiled resource exporters and license
+notices. New candidate packages contain no separate Horizon launcher. They do not contain
 Mojang game data, prepared licensed resources, credentials, account stores, worlds
 or one particular user's paths. Internet access is needed for first-run setup.
 This remains an unsigned development preview.
 
 ## First run
 
-1. Open **UGN Worlds Launcher** from the Start menu or desktop.
-2. Choose **Set up UGN Worlds**. Sign in through the unchanged compatibility
-   provider using an account that owns Minecraft: Java Edition, then close that
-   provider window. The inherited compatible runtime requires this separate
-   account; UGN's own Microsoft profile is not an ownership entitlement.
-3. Existing compatible game files are detected automatically. **Detect game files**
-   checks again; **Browse game folder** selects a custom location. The status shows
-   what was found and whether files are incomplete. Finding files does not prove
-   ownership. Compatible prepared UGN resources and hash-verified Minecraft Java
-   26.3 files can be reused; other versions are not treated as ready.
-4. Choose **Finish online setup**. The provider validates ownership, reuses verified
-   local files, obtains missing resources and any required managed Java runtime,
-   and prepares the pinned UGN game. Downloads can take time; failures can be retried.
-5. Choose **Play UGN Worlds** to open the normal title with Singleplayer and
-   Multiplayer. **Join UGN server** connects directly to `play.universalgaming.us`.
+Open **UGN Worlds Launcher** from the Start menu or desktop and complete its
+appearance welcome. The current flow keeps game-account controls, required-file
+preparation and native game launching in UGN. No second Horizon application is
+opened for setup or Play.
 
-**Play local preview** remains a separate, optional single-player development
-path. It deliberately disables Multiplayer. Save and quit a running local
-preview before opening the online game. A nonzero online-game/provider exit is
-reported by sanitized exit code; it is not automatically classified as an
-expired sign-in. Provider output and authentication tokens are never logged by
-this integration.
+**Current blocking configuration:** no Minecraft-approved UGN public application
+ID has been supplied. The game-account panel therefore reports that Microsoft
+sign-in for Minecraft is not enabled. Normal game sign-in, ownership-gated
+resource preparation and Play cannot complete until that application is approved
+and configured. Optional **UGN identity (optional)** does not grant game access.
+Do not use another launcher's client ID or import its account credentials.
 
-The provider handles normal Microsoft account sign-in, refresh and ownership
-checks. No provider application ID or credentials are copied into UGN. UGN's
-independent Microsoft PKCE identity remains separate. No game-server access
-controls are weakened or changed.
+After that configuration is supplied, the intended acceptance path is:
+
+1. In **Accounts**, use **Sign in to play UGN Worlds** and **Sign in with Microsoft**
+   for the account that owns Minecraft: Java Edition. Complete Microsoft's normal
+   browser/device-code authentication yourself. No password is entered into UGN.
+2. UGN verifies the selected Minecraft profile and ownership. Detect existing
+   compatible files or select their folder. Detection does not prove ownership;
+   only matching verified Minecraft Java 26.3 resources are reusable.
+3. Prepare required files inside UGN. Downloads, managed Java and the native
+   resource preparer use the launcher's progress/error/retry controls. Existing
+   installations remain unchanged; private licensed data stays on the player's PC.
+4. Start **Play UGN Worlds** after ownership and preparation succeed. It launches
+   the bundled UGN native client. Optional **Join UGN server** uses the same
+   authenticated native session for `play.universalgaming.us`.
+5. Refresh, switch or sign out of the Minecraft account in UGN's account controls.
+   Optional UGN identity has its own independent sign-out state.
+
+These are acceptance steps, not a claim that real-account or clean-PC testing has
+passed. Follow [the current testing checklist](ugn-native-flow-testing.md).
+The separate explicit local preview is a single-player development test requiring
+existing prepared resources. It does not authenticate, download missing game
+resources or replace the normal ownership gate. Close it before a normal session.
 
 Detection reads known installation locations and validated custom folders. It
 does not scan entire drives, run programs from discovered folders, or copy accounts
 or worlds. Original installations remain unchanged. Compatible partial installs
 can supply verified files while missing or damaged ones are obtained normally.
 Prepared-resource reuse excludes the cache bound to an older installation path.
-Only public folder-selection metadata is saved in the online profile.
+Only public folder-selection metadata is retained by game-file detection.
 
 For read-only diagnostics, run `horizon-launcher.exe --json game-files`.
 `game-files --folder PATH` validates and remembers a custom folder. Neither
@@ -98,9 +105,13 @@ release version when a functioning, tested Android port becomes available.
 Build the launcher with the existing x64 MSVC build and static CRT. Run the strict
 compiler checks and targeted launcher tests, then commit the verified source.
 `tools/package_ugn_windows_installer.py` stages only explicit public inventories
-and verifies binary architecture, dependency names, game/provider pins, original
+and verifies binary architecture, dependency names, native game pins, original
 exporter classes, every file SHA-256 and the payload ZIP CRCs. A full 40-character
-source revision and a clean tracked working tree are required.
+source revision and a clean tracked working tree are required. Candidate assembly
+first verifies the entire exact Preview 4 donor, including its historical provider
+pin, before selecting native runtime files. No `compatibility-provider/` file is
+allowed in a newly assembled candidate. App-local portable CRT files are resolved
+beside the native programs that actually need them.
 
 The payload layout is `payload/` plus `UGN-Public-Payload.json`, whose schema is
 `{version:1, source_revision:COMMIT, files:{RELATIVE_PATH:SHA256}}`. The installer
@@ -116,8 +127,23 @@ installation. World and account data are preserved by default. Runtime/profile
 configuration is public metadata generated separately on each PC; it never
 belongs in the release payload.
 
+An upgrade may retain dormant older files from an earlier installation to protect
+modified or unowned data. Their presence is not a setup/Play handoff: the new
+application does not invoke the former compatibility launcher. No old provider
+account profile is imported into UGN.
+
 Publish the verified installer, checksum list, release metadata and corresponding
 source archive as UGN-Launcher release assets. Keep its website's download URL,
 byte count, SHA-256 and source revision synchronized with those exact artifacts.
-Keep existing workflows unchanged. The unchanged provider's source and notices
-remain linked in `compatibility-provider/SOURCE.txt`.
+Retain Horizon authorship, LGPL/MIT grants and all required native/helper notices.
+
+## Owner-only application configuration
+
+UGN needs its own approved Microsoft public desktop application for Xbox and
+Minecraft services. The existing technical configuration key is
+`HORIZON_MSA_CLIENT_ID` at build time or in the process environment. A public
+application ID is not a client secret; a desktop client must not embed a secret.
+UGN's separate profile-only OIDC registration does not authorize Minecraft
+services. No approved game application ID is included in this candidate, and
+setting an arbitrary ID is not approval. Keep this configuration out of the
+ordinary player setup flow.

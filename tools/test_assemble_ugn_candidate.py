@@ -83,6 +83,19 @@ class CandidateTests(unittest.TestCase):
                 candidate.canonical_installer(setup, launcher, root / "out.exe")
             self.assertFalse((root / "out.exe").exists())
 
+    def test_new_candidate_refuses_a_second_launcher_despite_valid_inventory_hashes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            launcher = root / "launcher.exe"
+            launcher.write_bytes(pe_x64())
+            setup, _ = fixture(root, extra={
+                "compatibility-provider/horizon-launcher.exe": pe_x64(),
+                "compatibility-provider/SOURCE.txt": b"Historical provider provenance",
+            })
+            with self.assertRaisesRegex(ValueError, "must not contain a compatibility provider"):
+                candidate.canonical_installer(setup, launcher, root / "out.exe")
+            self.assertFalse((root / "out.exe").exists())
+
     def test_fresh_launcher_requires_the_recorded_hash_and_x64_architecture(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "launcher.exe"

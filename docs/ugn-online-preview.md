@@ -1,5 +1,13 @@
 # UGN Worlds online preview
 
+**Historical provider integration, superseded by the single-application flow.**
+The instructions and verification below describe earlier candidates. New UGN
+packages omit this second launcher and do not hand setup or Play to it. Use the
+[current installer guide](ugn-windows-installer.md) and
+[acceptance checklist](ugn-native-flow-testing.md). Direct game sign-in remains
+blocked until an approved UGN Minecraft application ID is supplied. Historical
+provider success is not evidence that the new direct path has authenticated.
+
 UGN Worlds Microsoft identity and the inherited runtime's game-service account are separate.
 The purple Microsoft profile button identifies a UGN user; it does not grant game ownership
 or authenticate a Java-compatible server connection. The **Join UGN server** action delegates

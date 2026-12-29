@@ -6,6 +6,7 @@ from pathlib import Path
 import struct
 import tempfile
 import unittest
+from unittest.mock import patch
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 import package_ugn_portable as portable
@@ -57,12 +58,48 @@ class PortableTests(unittest.TestCase):
             with ZipFile(root / "first" / portable.FILENAME) as archive:
                 prefix = portable.FOLDER + "/"
                 self.assertEqual(archive.read(prefix + "UGN-Worlds-Launcher.exe"), pe_x64())
-                self.assertIn(prefix + "compatibility-provider/horizon-launcher.exe", archive.namelist())
+                self.assertFalse(any(name.startswith(prefix + "compatibility-provider/") for name in archive.namelist()))
                 for line in archive.read(prefix + "SHA256SUMS.txt").decode().splitlines():
                     expected, name = line.split("  ", 1)
                     self.assertEqual(portable.digest(archive.read(prefix + name)), expected)
             with self.assertRaisesRegex(ValueError, "fresh"):
                 portable.build(installer, checksum, root / "first")
+
+    def test_native_only_and_historical_provider_imports_receive_their_own_crt(self):
+        native, legacy, crt = pe_x64() + b"native", pe_x64() + b"legacy", pe_x64() + b"crt"
+        for historical in [False, True]:
+            with self.subTest(historical=historical), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                extra = {"UGN-Worlds.exe": native, "horizon-client.exe": native}
+                if historical:
+                    extra.update({"compatibility-provider/horizon-launcher.exe": legacy,
+                                  "compatibility-provider/SOURCE.txt": b"Historical provider provenance"})
+                installer, checksum = fixture(root, extra=extra)
+                runtime = root / "redist"
+                runtime.mkdir()
+                (runtime / "vcruntime140.dll").write_bytes(crt)
+                imports = lambda data: ["vcruntime140.dll"] if data in [native, legacy] else []
+                with patch.object(portable, "pe_imports", side_effect=imports), patch.object(
+                    portable, "microsoft_runtime", return_value={"status": "Valid", "version": "14.51.36231.0"}
+                ):
+                    portable.build(installer, checksum, root / "out", runtime)
+                with ZipFile(root / "out" / portable.FILENAME) as archive:
+                    prefix = portable.FOLDER + "/"
+                    self.assertEqual(archive.read(prefix + "vcruntime140.dll"), crt)
+                    provider_crt = prefix + "compatibility-provider/vcruntime140.dll"
+                    self.assertEqual(provider_crt in archive.namelist(), historical)
+                    if historical:
+                        self.assertEqual(archive.read(provider_crt), crt)
+                    else:
+                        self.assertFalse(any("compatibility-provider/" in name for name in archive.namelist()))
+
+    def test_incomplete_historical_provider_inventory_is_refused(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            installer, checksum = fixture(root, extra={"compatibility-provider/horizon-launcher.exe": pe_x64()})
+            with self.assertRaisesRegex(ValueError, "Historical provider inventory is incomplete"):
+                portable.build(installer, checksum, root / "out")
+            self.assertFalse((root / "out").exists())
 
     def test_corrupt_installer_or_footer_never_creates_output(self):
         with tempfile.TemporaryDirectory() as temporary:

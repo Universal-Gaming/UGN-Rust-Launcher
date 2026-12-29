@@ -72,6 +72,8 @@ def canonical_installer(original, launcher, target):
     require(not physical(target).exists(), "Select a fresh canonical installer filename")
     with portable.public_archive(original, portable.file_digest(original)) as archive:
         manifest, _, _ = portable.verify_payload(archive)
+        require(not any(name.split('/')[0].lower() == 'compatibility-provider' for name in manifest['files']),
+                "New UGN candidates must not contain a compatibility provider launcher")
         require(manifest["files"]["horizon-launcher.exe"] == portable.file_digest(launcher),
                 "Installer payload does not contain the selected new launcher")
         payload = physical(target.with_suffix(".payload.zip"))
@@ -162,7 +164,6 @@ def assemble(args):
         binaries = {
             "horizon-launcher.exe": {"sha256": args.launcher_sha256, "source_revision": args.source_revision, "rebuilt": True},
             "horizon-client.exe": {"sha256": GAME_HASH, "source_revision": "9baefb5aecdc54175063ed35007d05df8f38a7e2", "rebuilt": False},
-            "compatibility-provider/horizon-launcher.exe": {"sha256": PROVIDER_HASH, "source_revision": "8ac3dd0a8323ec54f484df08bb8affe2a60e5b4c", "rebuilt": False},
         }
         report = {"schema_version": 1, "version": version, "release_tag": tag,
                   "source_revision": args.source_revision, "publication_ready": False,

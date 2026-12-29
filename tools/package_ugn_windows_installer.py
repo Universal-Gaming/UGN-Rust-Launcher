@@ -14,12 +14,22 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from check_imports import pe_imports, windows_allowed
 from check_pe_arch import pe_machine
-from package_ugn_complete_private import physical, digest, inventory, copy_verified, GAME_HASH, PROVIDER_HASH
+from package_ugn_complete_private import physical, digest, inventory, copy_verified, GAME_HASH
+from package_ugn_portable import safe_name, unlinked
 
 ROOT = Path(__file__).resolve().parents[1]
 MAGIC = b'UGN-WORLDS-SETUP-V1\0'
 FILENAME = 'UGN-Worlds-Setup-Windows-x64.exe'
 PARITY = 'mods/horizon/src/test/java/dev/horizonlab/parity'
+CURRENT_DOCS = {
+    'docs/ugn-windows-installer.md', 'docs/ugn-portable.md',
+    'docs/ugn-online-preview.md', 'docs/ugn-local-preview.md', 'docs/ugn-native-flow-testing.md',
+}
+REPLACED = {
+    'UGN-Worlds-Launcher.exe', 'horizon-launcher.exe', 'README.md', 'README.txt',
+    'SOURCE-REVISION.txt', 'UGN-LAUNCHER-VERSION.txt', 'UGN-Worlds.exe',
+    'horizon-client.exe', 'research-lock.json', *CURRENT_DOCS,
+}
 
 
 def require(condition, message):
@@ -36,6 +46,43 @@ def exporter_key(root):
         h.update((path.relative_to(physical(root)).as_posix() + '\0' + str(len(data)) + '\0').encode())
         h.update(data)
     return h.hexdigest()
+
+
+def retained_public_file(name):
+    safe_name(name)
+    return name not in REPLACED and name.split('/')[0].lower() != 'compatibility-provider'
+
+
+def stage_runtime_files(public_root, gui, runtime_root, sdk, payload):
+    """Validate both complete input inventories before copying the retained native payload."""
+    for base, records in [(public_root, gui), (runtime_root, sdk)]:
+        normalized = set()
+        for name, checksum in records.items():
+            safe_name(name)
+            require(name.lower() not in normalized, 'Case-aliased public inventory entry')
+            normalized.add(name.lower())
+            source = unlinked(base / name)
+            require(digest(source) == checksum, 'Public donor checksum mismatch: ' + name)
+    for name, checksum in gui.items():
+        if retained_public_file(name):
+            copy_verified(public_root / name, payload / name, checksum)
+    for name, checksum in sdk.items():
+        if not retained_public_file(name):
+            continue
+        # Exporters are rebuilt from their matching tracked public source, never a cached jar.
+        if name.startswith(PARITY + '/') or name.startswith('crates/horizon-prepare/'):
+            source = ROOT / name
+            require(subprocess.run(['git', 'ls-files', '--error-unmatch', name], cwd=ROOT,
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0,
+                    'Exporter source is not in the public repository')
+            checksum = digest(source)
+        else:
+            source = runtime_root / name
+            checksum = gui.get(name, checksum)
+        if physical(payload / name).exists():
+            require(digest(payload / name) == checksum, 'Overlapping public inventories differ: ' + name)
+        else:
+            copy_verified(source, payload / name, checksum)
 
 
 def main():
@@ -72,35 +119,15 @@ def main():
     physical(payload).mkdir(parents=True)
     gui = inventory(args.public_launcher_root / 'SHA256SUMS.txt')
     sdk = inventory(args.runtime_manifest)
-    skip = {'UGN-Worlds-Launcher.exe', 'horizon-launcher.exe', 'README.md', 'README.txt', 'SOURCE-REVISION.txt',
-            'UGN-Worlds.exe', 'horizon-client.exe', 'research-lock.json'}
-    for name, checksum in gui.items():
-        if name not in skip:
-            copy_verified(args.public_launcher_root / name, payload / name, checksum)
-    for name, checksum in sdk.items():
-        if name in skip:
-            continue
-        # Compile helpers from the corresponding public sources, never a cached jar.
-        if name.startswith(PARITY + '/') or name.startswith('crates/horizon-prepare/'):
-            source = ROOT / name
-            require(subprocess.run(['git', 'ls-files', '--error-unmatch', name], cwd=ROOT,
-                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0,
-                    'Exporter source is not in the public repository')
-            checksum = digest(source)
-        else:
-            source = args.runtime_root / name
-            checksum = gui.get(name, checksum)
-        if physical(payload / name).exists():
-            require(digest(payload / name) == checksum, 'Overlapping public inventories differ: ' + name)
-        else:
-            copy_verified(source, payload / name, checksum)
+    stage_runtime_files(args.public_launcher_root, gui, args.runtime_root, sdk, payload)
     copy_verified(args.launcher, payload / 'horizon-launcher.exe', digest(args.launcher))
     for name in ['UGN-Worlds.exe', 'horizon-client.exe']:
         copy_verified(args.runtime_root / name, payload / name, GAME_HASH)
     copy_verified(ROOT / 'research-lock.json', payload / 'research-lock.json', digest(ROOT / 'research-lock.json'))
     physical(payload / 'SOURCE-REVISION.txt').write_text(revision + '\n', encoding='utf-8')
     physical(payload / 'UGN-LAUNCHER-VERSION.txt').write_text(version + '\n', encoding='utf-8')
-    copy_verified(ROOT / 'docs/ugn-windows-installer.md', payload / 'docs/ugn-windows-installer.md', digest(ROOT / 'docs/ugn-windows-installer.md'))
+    for name in sorted(CURRENT_DOCS):
+        copy_verified(ROOT / name, payload / name, digest(ROOT / name))
     require(os.name == 'nt', 'Verify the Microsoft runtime signature on Windows')
     vc = payload / 'prerequisites/VC_redist.x64.exe'
     vc_env = dict(os.environ, UGN_VC_PACKAGE_FILE=str(vc), UGN_LAUNCHER_FILE=str(args.launcher.resolve()))
@@ -114,15 +141,6 @@ def main():
     require(signature['status'] == 'Valid' and 'CN=Microsoft Corporation,' in signature['subject']
             and signature['version'] == '14.51.36247.0', 'Approved Microsoft runtime installer signature/version failed')
     require(signature['launcher_version'] == version, 'Compiled launcher version does not match the release version')
-    provider = args.runtime_root / 'compatibility-provider/horizon-launcher.exe'
-    copy_verified(provider, payload / 'compatibility-provider/horizon-launcher.exe', PROVIDER_HASH)
-    for name in ['LICENSE', 'THIRD_PARTY_NOTICES.md', 'dxcompiler.dll', 'DXC-LICENSE-MS.txt', 'DXC-LICENSE-LLVM.txt', 'DXC-NOTICE.txt']:
-        copy_verified(payload / name, payload / 'compatibility-provider' / name, digest(payload / name))
-    physical(payload / 'compatibility-provider/SOURCE.txt').write_text(
-        'Unchanged official Horizon 0.2.110, LGPL-3.0-or-later.\n'
-        'https://github.com/horizon-rust/horizon/tree/8ac3dd0a8323ec54f484df08bb8affe2a60e5b4c\n'
-        'https://github.com/horizon-rust/horizon/releases/tag/launcher%400.2.110\n'
-        'SHA256: ' + PROVIDER_HASH + '\n', encoding='utf-8')
     bundle = json.loads(physical(args.exporters / 'manifest.json').read_text(encoding='utf-8'))
     require(bundle['key'] == exporter_key(payload), 'Original exporter bundle source key mismatch')
     expected = {'manifest.json'}
@@ -144,28 +162,27 @@ def main():
         'Startup checks the official UGN release and shows Up to date or offers an update.\n'
         'Update launcher opens the full installer in your default browser; save your game\n'
         'and close the launcher before running setup. Existing worlds and sign-in are preserved.\n'
-        'On a new PC, choose Set up UGN Worlds, sign in through the unchanged compatibility\n'
-        'provider, close its window, then choose Finish online setup.\n'
-        'Existing compatible game files are detected automatically. Use Detect game files\n'
-        'or Browse game folder for custom installs. Verified local files are reused;\n'
-        'the provider obtains missing files without changing the original installation.\n'
-        'Minecraft: Java Edition ownership is required by the inherited compatible runtime.\n'
-        'Internet access is needed for account setup and any missing files.\n'
-        'Licensed resources and managed Java are obtained privately on your PC.\n'
-        'Play UGN Worlds opens the normal authenticated title with Multiplayer enabled.\n'
-        'Join UGN server connects to play.universalgaming.us. Local preview is separately\n'
-        'restricted to single-player and needs existing local prepared resources.\n'
-        'UGN Microsoft identity alone grants no game ownership or UGN service entitlement.\n'
+        'UGN handles game sign-in, ownership checks, required-file preparation and native\n'
+        'game launching in this launcher. No separate Horizon launcher is included or opened.\n'
+        'Microsoft authentication uses the normal browser/device-code flow. An approved\n'
+        'UGN Minecraft application ID is required; none has been supplied for this candidate.\n'
+        'Game sign-in, ownership-gated downloads and normal Play remain unavailable until\n'
+        'that registration is configured. Optional UGN identity does not grant game access.\n'
+        'Compatible files from your licensed installation can be detected and verified.\n'
+        'Do not copy account files, tokens or proprietary game resources into this package.\n'
+        'The separate explicit local test mode needs existing prepared resources and is\n'
+        'single-player only. It never supplies online authentication or game ownership.\n'
         'Unsigned development preview; not production-ready. Windows x64 only.\n'
         'Source: https://github.com/Universal-Gaming/UGN-Worlds/tree/' + revision + '\n'
         'Unchanged native game build: 9baefb5aecdc54175063ed35007d05df8f38a7e2.\n'
         'Not an official Minecraft product. Not affiliated with Mojang or Microsoft.\n'
-        'See LICENSE, LICENSES, dependency notices and compatibility-provider/SOURCE.txt.\n', encoding='utf-8')
+        'See LICENSE, LICENSES and THIRD_PARTY_NOTICES.md for retained Horizon credits.\n', encoding='utf-8')
     files = {}
     for file in physical(payload).rglob('*'):
         if not file.is_file():
             continue
         name = file.relative_to(physical(payload)).as_posix()
+        require(name.split('/')[0].lower() != 'compatibility-provider', 'Second launcher refused from new UGN payload')
         require(not any(part.lower() in {'.local', '.git', 'accounts.json', 'secrets.json', 'saves', 'worlds',
                                         'ugn-online-provider.json', 'ugn-online-provider.template.json'}
                         for part in PurePosixPath(name).parts), 'Private data refused from public installer')

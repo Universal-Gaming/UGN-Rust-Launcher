@@ -1,5 +1,12 @@
 # UGN Worlds local preview
 
+This records the earlier Preview 1 launcher-only local-test package. Current
+complete candidates use the [single UGN application flow](ugn-windows-installer.md);
+the old package/folder names below are historical. Local testing remains an
+explicit single-player mode, not a fallback granting normal game ownership or
+online access. Its old process-wide opt-in description does not establish the
+current normal Play behavior.
+
 Local preview runs the bundled UGN Worlds Preview 1 client for single-player
 testing with resources already prepared on your computer. Microsoft sign-in is
 separate: it does not establish game ownership or grant UGN service access, and
