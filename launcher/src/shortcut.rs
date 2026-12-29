@@ -246,11 +246,23 @@ pub fn lnk(exe: &str, args: &str, comment: &str) -> Vec<u8> {
     out
 }
 
-/// A Windows shortcut written by the shell itself (`IShellLinkW`), as Explorer and every installer
-/// make one. `lnk` above lays the bytes out from the format's specification, which tests can check
-/// anywhere, but it has no target ID list, and the shell reads the target from that list: Explorer
-/// shows an empty target and starts nothing. So on Windows this writes the shortcuts that are used.
-/// The icon is the program's own, which is also how an uninstall finds shortcuts made for it.
+#[cfg(windows)]
+struct ShellPidl(*mut windows::Win32::UI::Shell::Common::ITEMIDLIST);
+
+#[cfg(windows)]
+impl Drop for ShellPidl {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            // SAFETY: both Shell parsing and GetIDList return task-allocator
+            // ownership; this guard never borrows another object's PIDL.
+            unsafe { windows::Win32::System::Com::CoTaskMemFree(Some(self.0.cast())) };
+        }
+    }
+}
+
+/// A shortcut written by the Windows Shell itself, including its target item ID.
+/// The program supplies its icon; the target's default icon is retained when the
+/// Shell cannot store the complete optional icon path.
 #[cfg(windows)]
 pub fn write_windows_link(
     path: &Path,
@@ -258,12 +270,14 @@ pub fn write_windows_link(
     args: &str,
     comment: &str,
 ) -> Result<(), String> {
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
     use windows::core::{Interface, HSTRING};
+    use windows::Win32::Foundation::E_FAIL;
     use windows::Win32::System::Com::{
-        CoCreateInstance, CoInitializeEx, CoUninitialize, IPersistFile, CLSCTX_INPROC_SERVER,
-        COINIT_APARTMENTTHREADED,
+        CoCreateInstance, CoInitializeEx, CoUninitialize, IBindCtx, IPersistFile,
+        CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, STGM_READ,
     };
-    use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
+    use windows::Win32::UI::Shell::{IShellLinkW, SHParseDisplayName, ShellLink};
 
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -274,15 +288,106 @@ pub fn write_windows_link(
         let init = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         let made = (|| -> windows::core::Result<()> {
             let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
-            link.SetPath(&HSTRING::from(exe.as_os_str()))?;
-            link.SetArguments(&HSTRING::from(args))?;
-            if let Some(dir) = exe.parent() {
-                link.SetWorkingDirectory(&HSTRING::from(dir.as_os_str()))?;
+            let plain = crate::backend::plain(exe.to_path_buf());
+            let long_target = plain.as_os_str().encode_wide().count() >= 260;
+            if let Err(error) = link.SetPath(&HSTRING::from(exe.as_os_str())) {
+                if !long_target {
+                    return Err(error);
+                }
+                // SetPath is limited by the legacy Shell path accessor. A
+                // parsed item ID identifies the same file without requiring
+                // an 8.3 alias or opting the user's volume into short names.
+                let mut id = ShellPidl(std::ptr::null_mut());
+                SHParseDisplayName(
+                    &HSTRING::from(plain.as_os_str()),
+                    None::<&IBindCtx>,
+                    &mut id.0,
+                    0,
+                    None,
+                )?;
+                if id.0.is_null() {
+                    return Err(E_FAIL.into());
+                }
+                link.SetIDList(id.0)?;
             }
-            link.SetIconLocation(&HSTRING::from(exe.as_os_str()), 0)?;
+            link.SetArguments(&HSTRING::from(args))?;
+            let long_directory = exe.parent().is_some_and(|dir| {
+                crate::backend::plain(dir.to_path_buf())
+                    .as_os_str()
+                    .encode_wide()
+                    .count()
+                    >= 260
+            });
+            let explicit_directory = if let Some(dir) = exe.parent() {
+                match link.SetWorkingDirectory(&HSTRING::from(dir.as_os_str())) {
+                    Ok(()) => true,
+                    Err(_) if long_directory => {
+                        link.SetWorkingDirectory(&HSTRING::new())?;
+                        false
+                    }
+                    Err(error) => return Err(error),
+                }
+            } else {
+                false
+            };
+            let explicit_icon = match link.SetIconLocation(&HSTRING::from(exe.as_os_str()), 0) {
+                Ok(()) => true,
+                Err(_) if long_target => {
+                    link.SetIconLocation(&HSTRING::new(), 0)?;
+                    false
+                }
+                Err(error) => return Err(error),
+            };
             link.SetDescription(&HSTRING::from(comment))?;
             let file: IPersistFile = link.cast()?;
-            file.Save(&HSTRING::from(path.as_os_str()), true)
+            file.Save(&HSTRING::from(path.as_os_str()), true)?;
+            if (long_target && explicit_icon) || (long_directory && explicit_directory) {
+                // Initial setters/getters can report complete paths even when
+                // Save clips these optional fields. Check a fresh persisted
+                // instance; a bad field falls back to the Shell's default.
+                let saved_link: IShellLinkW =
+                    CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
+                let saved_file: IPersistFile = saved_link.cast()?;
+                saved_file.Load(&HSTRING::from(path.as_os_str()), STGM_READ)?;
+                let matches_path = |buffer: &[u16], expected: &Path| {
+                    buffer
+                        .iter()
+                        .position(|&unit| unit == 0)
+                        .is_some_and(|end| {
+                            let saved =
+                                PathBuf::from(std::ffi::OsString::from_wide(&buffer[..end]));
+                            saved
+                                .canonicalize()
+                                .ok()
+                                .zip(expected.canonicalize().ok())
+                                .is_some_and(|(saved, expected)| saved == expected)
+                        })
+                };
+                let mut buffer = vec![0u16; 32768];
+                let mut index = 0;
+                let valid_icon = !long_target
+                    || !explicit_icon
+                    || (saved_link.GetIconLocation(&mut buffer, &mut index).is_ok()
+                        && index == 0
+                        && matches_path(&buffer, exe));
+                buffer.fill(0);
+                let valid_directory = !long_directory
+                    || !explicit_directory
+                    || (saved_link.GetWorkingDirectory(&mut buffer).is_ok()
+                        && exe.parent().is_some_and(|dir| matches_path(&buffer, dir)));
+                drop(saved_file);
+                drop(saved_link);
+                if !valid_icon {
+                    link.SetIconLocation(&HSTRING::new(), 0)?;
+                }
+                if !valid_directory {
+                    link.SetWorkingDirectory(&HSTRING::new())?;
+                }
+                if !valid_icon || !valid_directory {
+                    file.Save(&HSTRING::from(path.as_os_str()), true)?;
+                }
+            }
+            Ok(())
         })();
         if init.is_ok() {
             CoUninitialize();
@@ -301,7 +406,9 @@ pub(crate) fn windows_target(path: &Path) -> Option<PathBuf> {
         CoCreateInstance, CoInitializeEx, CoUninitialize, IPersistFile, CLSCTX_INPROC_SERVER,
         COINIT_APARTMENTTHREADED, STGM_READ,
     };
-    use windows::Win32::UI::Shell::{IShellLinkW, ShellLink, SLGP_RAWPATH};
+    use windows::Win32::UI::Shell::{
+        IShellLinkW, SHGetPathFromIDListEx, ShellLink, GPFIDL_DEFAULT, SLGP_RAWPATH,
+    };
 
     // SAFETY: interfaces are confined to this thread and dropped before its
     // successful COM initialization is balanced. An existing apartment is kept.
@@ -312,7 +419,14 @@ pub(crate) fn windows_target(path: &Path) -> Option<PathBuf> {
             let file: IPersistFile = link.cast()?;
             file.Load(&HSTRING::from(path.as_os_str()), STGM_READ)?;
             let mut buffer = vec![0u16; 32768];
-            link.GetPath(&mut buffer, std::ptr::null_mut(), SLGP_RAWPATH.0 as u32)?;
+            // The PIDL is what the Shell launches. Its modern accessor also
+            // handles targets that GetPath can only shorten or truncate.
+            let id = ShellPidl(link.GetIDList()?);
+            if id.0.is_null() {
+                link.GetPath(&mut buffer, std::ptr::null_mut(), SLGP_RAWPATH.0 as u32)?;
+            } else if !SHGetPathFromIDListEx(id.0, &mut buffer, GPFIDL_DEFAULT).as_bool() {
+                return Ok(None);
+            }
             let end = buffer.iter().position(|&c| c == 0).unwrap_or(buffer.len());
             if end == 0 || end == buffer.len() {
                 return Ok(None);

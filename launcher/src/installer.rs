@@ -1034,6 +1034,111 @@ mod tests {
     }
 
     #[test]
+    fn long_shell_targets_keep_their_identity_and_complete_metadata() {
+        use std::os::windows::ffi::{OsStrExt, OsStringExt};
+        use windows::core::{Interface, HSTRING};
+        use windows::Win32::System::Com::{
+            CoCreateInstance, CoInitializeEx, CoUninitialize, IPersistFile, CLSCTX_INPROC_SERVER,
+            COINIT_APARTMENTTHREADED, STGM_READ,
+        };
+        use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
+
+        let root = tempfile::tempdir().unwrap();
+        let base = backend::plain(root.path().canonicalize().unwrap());
+        for minimum_units in [241, 280] {
+            let stem = format!("installed-{minimum_units}");
+            let mut directory = base.join(&stem);
+            loop {
+                let length = directory.as_os_str().encode_wide().count();
+                if length >= minimum_units {
+                    break;
+                }
+                let gap = minimum_units - length;
+                if gap == 1 {
+                    let mut leaf = directory.file_name().unwrap().to_os_string();
+                    leaf.push("x");
+                    directory.set_file_name(leaf);
+                } else {
+                    // Leave one unit available if the final gap needs to be
+                    // appended: every generated component stays within 64.
+                    directory.push("x".repeat((gap - 1).min(63)));
+                }
+            }
+            fs::create_dir_all(&directory).unwrap();
+            let exe = directory.join(BINARY);
+            assert!(exe.as_os_str().encode_wide().count() > 260);
+            fs::write(&exe, b"Private shortcut fixture; never executed").unwrap();
+            let link = base.join(format!("long-target-{minimum_units}.lnk"));
+            let args = "play --instance \"two words\"";
+            let description = "UGN Rust Launcher long-path fixture";
+            shortcut::write_windows_link(&link, &exe, args, description).unwrap();
+            let target = shortcut::windows_target(&link).unwrap();
+            assert_eq!(target.canonicalize().unwrap(), exe.canonicalize().unwrap());
+            assert!(points_to(&link, &exe));
+
+            // SAFETY: this thread owns all interfaces. Each is dropped before the
+            // successful apartment initialization is balanced; no link is resolved.
+            let (metadata, icon_index) = unsafe {
+                let init = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+                let read = (|| -> windows::core::Result<([Vec<u16>; 4], i32)> {
+                    let shell: IShellLinkW =
+                        CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
+                    let file: IPersistFile = shell.cast()?;
+                    file.Load(&HSTRING::from(link.as_os_str()), STGM_READ)?;
+                    let mut values = std::array::from_fn(|_| vec![0u16; 32768]);
+                    shell.GetArguments(&mut values[0])?;
+                    shell.GetWorkingDirectory(&mut values[1])?;
+                    shell.GetDescription(&mut values[2])?;
+                    let mut index = -1;
+                    shell.GetIconLocation(&mut values[3], &mut index)?;
+                    Ok((values, index))
+                })();
+                if init.is_ok() {
+                    CoUninitialize();
+                }
+                read.unwrap()
+            };
+            let text = |value: &[u16]| {
+                let end = value.iter().position(|&unit| unit == 0).unwrap();
+                std::ffi::OsString::from_wide(&value[..end])
+            };
+            assert_eq!(text(&metadata[0]), args);
+            let saved_directory = PathBuf::from(text(&metadata[1]));
+            if directory.as_os_str().encode_wide().count() < 260 {
+                assert_eq!(saved_directory, directory);
+            } else {
+                assert!(
+                    saved_directory.as_os_str().is_empty()
+                        || saved_directory.canonicalize().unwrap()
+                            == directory.canonicalize().unwrap(),
+                    "A truncated explicit working directory must not be retained"
+                );
+            }
+            assert_eq!(text(&metadata[2]), description);
+            let icon = PathBuf::from(text(&metadata[3]));
+            assert!(
+                icon.as_os_str().is_empty()
+                    || icon.canonicalize().unwrap() == exe.canonicalize().unwrap(),
+                "A truncated explicit icon must not be retained"
+            );
+            assert_eq!(icon_index, 0);
+
+            let backup = directory.join(format!("{BINARY}.user-backup"));
+            fs::write(&backup, b"Unowned backup; never executed").unwrap();
+            let retargeted = base.join(format!("retargeted-long-target-{minimum_units}.lnk"));
+            shortcut::write_windows_link(&retargeted, &backup, args, &exe.to_string_lossy())
+                .unwrap();
+            let before = fs::read(&retargeted).unwrap();
+            assert!(!points_to(&retargeted, &exe));
+            assert_eq!(fs::read(&retargeted).unwrap(), before);
+            assert_eq!(
+                fs::read(&exe).unwrap(),
+                b"Private shortcut fixture; never executed"
+            );
+        }
+    }
+
+    #[test]
     fn the_shell_reads_the_target_of_the_shortcut_it_gets() {
         // GitHub's Windows runners give TEMP as an 8.3 short path (C:\Users\RUNNER~1\...), which the
         // shell hands back expanded: start from the long path, as an install folder is.
