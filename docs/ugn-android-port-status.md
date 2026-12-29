@@ -1,123 +1,100 @@
-# UGN Worlds Android port status
+# UGN Rust Launcher Android port status
 
-Status on 2026-12-15: Android port preparation has started. There is no tested UGN
-Worlds APK to download. Windows Preview 4 and its installer remain Windows builds;
-renaming or wrapping that installer would not make the game run on Android.
+Preview 6 integration, 2026-12-29. The Android port is being merged with the
+current UGN native engine and production ownership gate. There is no newly
+verified APK download at this source checkpoint. Build, package and emulator
+results must identify their actual committed source and hashes before publication.
 
-The existing game is a native Rust client using wgpu and winit. It reads resources
-prepared from the player's licensed Minecraft: Java Edition 26.3 installation.
-Its Java compatibility does not mean the Windows program is an Android Java app.
-The resource exporter currently runs desktop Java tools; Android's application
-runtime is not a substitute for that preparation pipeline.
+## Implemented current source
 
-## Work completed
+- The actual Android framework launcher enters the Rust `android_main(AndroidApp)`
+  bridge and existing wgpu/winit game; it is not a WebView or Windows-EXE wrapper.
+- Existing touch/menu, Back, AAudio, window/surface lifecycle and dedicated
+  `:game` process integration are retained. Device correctness remains a runtime test.
+- Java signs in through UGN's own Microsoft registration and verifies Xbox/XSTS,
+  Minecraft entitlement and the selected profile. Its one-use encrypted ticket
+  supplies a bounded memory-only native session. The native entry independently
+  applies the current official ownership/profile gate before mods or game state.
+- The public Java local-preview action is removed. Native account-free diagnostics
+  require the nondefault private `ugn-dev-harness` feature; public builds do not enable it.
+- Visible branding is UGN Rust Launcher. The existing application ID
+  `com.ugnstudios.worlds` is retained. The owner authorized a new experimental
+  signing identity after confirming the old keystore is unavailable. Its public
+  certificate/callback now replace the old pin consistently in this source.
+  Version is `0.1.0-preview.6` / `10006`.
+- The primary Minecraft account UI is separate from the collapsed optional UGN
+  profile. A profile, resource folder, unavailable service or invented token grants no ownership.
+- Resource support is private SAF import of compatible prepared desktop files.
+  Automatic resource preparation/download on Android is not implemented. Imports
+  validate pinned metadata/checksums and do not replace worlds or account storage.
 
-- Audited the actual game, launcher, input, preparation and identity code.
-- Installed the Rust `aarch64-linux-android` standard-library target on the
-  development PC.
-- Compiled the actual `horizon-guest-stack` library for Android ARM64 with the
-  pinned workspace dependencies, offline. This passed with an existing
-  Android-only unused-constant warning; it is a library check, not a game or APK.
-- Started the actual `horizon-game` Android ARM64 check with normal dependency
-  downloads, the pinned lockfile, an isolated target directory and one build job.
-  Android activity/JNI/NDK bindings were fetched and real dependency compilation
-  progressed to the workspace's `horizon-mod-api-gen` build. This check was
-  bounded to four minutes and only its own Cargo/compiler processes were stopped
-  after 239 seconds. No native-toolchain error was reached within that bound;
-  the complete game check, APK linking and runtime tests remain unfinished.
-- Added a read-only, executable Android build preflight. It uses the shared
-  `packaging/ugn-worlds-version.txt` release version and returns a failure status
-  with actionable missing prerequisites. It never creates a placeholder APK.
+## Current verification
 
-Run from the repository root with Python 3.11 or newer:
+| Check | Result for current integration |
+| --- | --- |
+| Java release unit tests | 13 passed: 7 identity/ticket/error, 3 updater, 3 resource/recovery |
+| Android release lint | 0 errors; 11 warnings requiring the documented scope review |
+| Public-source boundary | 3 tests passed |
+| Rust formatting | Passed for explicitly changed Android/native integration files |
+| ARM64 current native compilation/link | Pending serialized build |
+| x86_64 current native emulator library | Pending serialized build |
+| Signed APK/certificate/package inspection | Pending current native/APK build, signing and inspection |
+| Fresh ordinary-app install/startup and lifecycle | Pending exact universal APK/emulator run; ARM64 hardware untested |
+| Real authorized Microsoft/Minecraft sign-in and selected profile | Unverified; external application access remains unresolved |
+| Resource import, title/world rendering and gameplay | Unverified for this rebuilt candidate |
+| Multiplayer, refresh, account switching/logout | Unverified |
+| Physical Galaxy Z Fold7 and update preserving data | Unverified |
 
-```powershell
-python tools/android/preflight.py
-python tools/android/preflight.py --json
-```
+The current PC already has JDK 21, both Android Rust targets, SDK API 35/36,
+build-tools 35.0.0, NDK r28c `28.2.13676358`, Gradle 8.13 and isolated emulator
+images/caches. No new game assets or credentials were downloaded for these checks.
+Java tests use controlled protocol fixtures, not a real account or approval proof.
 
-The preflight reads only build-tool locations and project configuration. It does
-not scan game/account folders, install tools, contact authentication services,
-read credentials, modify worlds or change the desktop build.
+The owner authorized and generated a new experimental signing identity; its
+private key/password remain outside Git. The application ID remains unchanged.
+Current certificate SHA-256: `7e43d04a9237037bd17e5c35b498124f1ead5387d97693dfe179e46c3a42ba43`.
+The corresponding new callback is applied in config, manifest, verifier and docs;
+its registration in Entra and live consent remain unverified.
+The old Android callback was historically reported saved;
+its current presence was not conclusively verified by the latest bounded portal
+inspection. Check the actual retained certificate and callback together before
+claiming sign-in works. AppID Review submission is not approval.
 
-Development evidence stays outside public payloads in the ignored
-`.local/ugn-auth/android-preflight.json`, `android-game-check.log` and
-`android-game-check-result.json`. The final record identifies the owned Cargo
-process, elapsed time and partial compilation status; it does not report a
-successful Android game or APK build.
+## Historical Preview 4 ? withdrawn
 
-## Confirmed gaps
+The old signed APK SHA-256
+`4e3f78fbebd5ed86a792fa04f71410bf9f2e4f9355c55d90e8b85fd30774dc4d`
+was withdrawn after actual Android native startup rejected an unsupported
+`--distance` argument and teardown caused a restart loop. Later Android source
+uses `--render-distance`, consumes launch requests once and returns through the
+normal NativeActivity cleanup path. Those fixes need fresh runtime proof in this build.
+Old Java/package checks and old screenshots must not be presented as Preview 6 evidence.
 
-| Area | Evidence in this checkout | Work needed |
-| --- | --- | --- |
-| Native app entry | `crates/horizon-game/src/main.rs` defines a desktop `fn main`; no Android `android_main` or shared-library app crate is present. | Add a real Android activity/native-library entry that calls the existing game/platform. |
-| Event loop and lifecycle | `crates/horizon-client/Cargo.toml` enables winit's `android-native-activity` feature, but `resource_loader.rs:310`, `loading_screen.rs:39` and `no_resources.rs:45` construct `EventLoop::new()` without an `AndroidApp`. | Supply the activity to every game event-loop path; handle pause/resume, surface loss, Back, keyboard and process restoration. |
-| Mobile input | Portable touch, keypad, gamepad selection and layout code exists in `crates/horizon-client-render/src/touch*`, `android_gamepad.rs` and `android_runtime.rs`. | Connect Android's real input events and device IDs, text input, safe insets and controller rumble; test them on a device. Pure state support alone is not a working Android runtime. |
-| Launcher UI | The pinned `gpui-fast-platform 0.1.15` platform selector has Windows, macOS, iOS, Linux/FreeBSD and web branches, with no Android branch. | Provide a mobile UI/Android platform integration using the same UGN services and branding; compiling the desktop launcher unchanged is insufficient. |
-| Secure identity | `launcher/src/microsoft_identity.rs:191` implements the production `NativeStore` only for Windows. Other platforms fail closed with secure storage unavailable. | Add Android-native browser callback and Keystore-backed persistence with a registered package/signing-certificate redirect. Preserve separate sign-out and expired-session handling. |
-| Online game identity | The current authorized compatibility provider is an unchanged Windows executable. | Establish a supported Android-compatible ownership/session provider. UGN Microsoft sign-in alone still does not grant compatible server access. Do not reuse another app's client ID or bypass ownership checks. |
-| Game resources | `crates/horizon-prepare/src/lib.rs` prepares pinned files through Java exporters. Existing Windows file detection uses filesystem roots. | Add a validated, permission-scoped Android resource import/preparation path and app-owned storage. Do not bundle licensed jars/prepared resources or copy account stores. |
-| Toolchain | The PC has JDK 21 and the Rust ARM64 target. Android SDK, NDK, platform/build tools, Gradle wrapper/project and adb were absent at audit time. | Pin and install the Android build tools, then compile and link a native ARM64 library into a real Android app. |
-| Distribution and tests | No Android manifest, Gradle project, signing identity, APK, emulator/device test run or update-install test exists. | Build, sign, inspect and test the actual app before enabling a website download. |
+The withdrawn APK's historical signing-certificate SHA-256 is
+`fe5b4f66dd85fe87e30650b7f64f0a3a0267cdd5f14990004f8d60c992c332b2`.
+This is public certificate metadata, not private signing material.
 
-The native input code credits its upstream contributors. Preserve those notices,
-the UGN branding and all project/third-party licensing during the port.
+## Build and acceptance path
 
-## Next executable port task
+Use the [Android build/sign/verify instructions](../android/README.md) with one
+native Cargo job at a time and the existing pinned toolchain. Build a genuine
+ARM64 and x86_64 libraries sequentially, then one universal APK. The exact
+signed download can then be tested in the existing x86_64 emulator; that does not
+establish ARM64 hardware runtime compatibility.
+The package verifier checks native entry/JNI symbols, ABI/dependencies, 16-KiB
+alignment, permissions/backup, notices and exclusion of private/licensed content.
+These are package checks, not gameplay acceptance.
 
-Create an Android app project in `android/` with a pinned Gradle wrapper and a
-native `cdylib` crate in `android/native/`. Its `android_main(AndroidApp)` must
-enter the existing UGN game, and the existing renderer's startup paths must build
-their event loop with that same app. Use winit's re-exported activity API so its
-`android-activity` version remains consistent. The first milestone is the actual
-UGN title rendering and responding to touch, pause/resume and surface recreation
-on an ARM64 device, with a validated resource import. A disconnected splash
-screen or website wrapper does not satisfy this milestone.
+Install the current app normally in an isolated emulator, capture its actual
+launcher and missing-owner/resource behavior, and check pause/resume, rotation,
+Back and clean shutdown. Once authorized account access and a private compatible
+resource import are available, separately test title/world rendering, touch/text/
+controller input, audio, saves, real multiplayer and same-certificate upgrades.
+Do not bypass ownership to obtain a screenshot or treat development diagnostics
+as an authenticated public-client pass. Keep original Horizon/Starling and all
+third-party licensing notices in source and APK.
 
-The checked-in preflight describes these project paths and fails until their
-build inputs exist. Once the native bridge and Android SDK/NDK are present, repeat
-the genuine game cross-check in an isolated target directory:
-
-```powershell
-$env:CARGO_TARGET_DIR = Join-Path $env:TEMP 'ugn-worlds-android-target'
-cargo check -p horizon-game --bin horizon-client --target aarch64-linux-android --no-default-features --locked
-```
-
-That command checks code, not APK linking or runtime. An NDK Clang linker must be
-configured for the later native shared-library build, and audio/controller
-features must be added and exercised before claiming full compatibility.
-
-After the native milestone, finish secure Android identity and separate game
-ownership/session authentication, resource recovery/download, multiplayer joining
-`play.universalgaming.us`, save/load, audio and controls. Verify interrupted
-network operations and an upgrade preserving app data. Only then build the
-release APK with the stable app signing identity and publish its version, ABI,
-minimum OS, size, checksum and source commit alongside Windows metadata.
-
-`versionName` must read `packaging/ugn-worlds-version.txt`, matching the Windows
-release only when the Android build actually passes its release checks.
-`versionCode` must increase monotonically. Keep private signing keys/passwords
-and authentication tokens outside Git and public build payloads. Future Android
-updates require the same application identity and compatible signing identity;
-Windows Credential Manager data and executable files cannot be reused there.
-
-## Platform references verified during this audit
-
-- [Rust Android target requirements](https://doc.rust-lang.org/rustc/platform-support/android.html):
-  cross-compilation uses the Android NDK and produces native ELF code.
-- [Android NDK introduction](https://developer.android.com/ndk/guides):
-  native libraries and activity integration are packaged into an Android app.
-- [winit 0.30.13 Android implementation](https://github.com/rust-windowing/winit/blob/v0.30.13/src/platform/android.rs):
-  the native app needs a `cdylib`, `android_main` and the matching `AndroidApp`
-  passed into the event-loop builder.
-- [Android Storage Access Framework](https://developer.android.com/training/data-storage/shared/documents-files):
-  a system picker gives access to user-selected files/directories without
-  unrestricted filesystem access.
-- [Microsoft's Android identity overview](https://learn.microsoft.com/en-us/entra/msal/android/):
-  Android registration uses the application's package and signing-certificate
-  redirect, rather than reusing a desktop callback configuration.
-- [Android Keystore](https://developer.android.com/privacy-and-security/keystore):
-  protects keys used by app-specific encrypted credential storage.
-- [Android app signing](https://developer.android.com/studio/publish/app-signing):
-  installable and updated APKs require signing; retain the release signing
-  identity for future player updates.
+Official build references: [NDK cross-compilation](https://developer.android.com/ndk/guides/other_build_systems),
+[16-KiB pages](https://developer.android.com/guide/practices/page-sizes),
+[app signing](https://developer.android.com/studio/publish/app-signing),
+and [Android Microsoft configuration](ugn-android-microsoft-auth.md).

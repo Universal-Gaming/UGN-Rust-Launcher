@@ -165,8 +165,6 @@ dependencies = [
 [[package]]
 name = "android-activity"
 version = "0.6.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0f2a1bb052857d5dd49572219344a7332b31b76405648eabac5bc68978251bcd"
 dependencies = [
  "android-properties",
  "bitflags 2.13.2",
@@ -7586,6 +7584,15 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "ureq",
+]
+
+[[package]]
+name = "ugn-worlds-android"
+version = "0.1.0"
+dependencies = [
+ "horizon-game",
+ "jni 0.21.1",
+ "serde_json",
 ]
 
 [[package]]

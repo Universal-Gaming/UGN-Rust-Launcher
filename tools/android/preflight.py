@@ -86,6 +86,8 @@ def inspect(project: Path) -> dict:
         TARGET,
         "Run rustup target add aarch64-linux-android.",
     )
+    record("rust_x86_64_target", status == 0 and "x86_64-linux-android" in targets.splitlines(),
+           "x86_64-linux-android", "Run rustup target add x86_64-linux-android for the universal APK.")
     for command in ("cargo", "java", "javac"):
         record(command, bool(shutil.which(command)), "Available on PATH" if shutil.which(command) else "Missing", "Install Rust and a supported JDK for the pinned Android build tools.")
 
@@ -128,7 +130,7 @@ def inspect(project: Path) -> dict:
 
     return {
         "schema": 1,
-        "product": "UGN Worlds",
+        "product": "UGN Rust Launcher",
         "version": version,
         "target": TARGET,
         "passed": all(check["passed"] for check in checks),
@@ -147,7 +149,7 @@ def main() -> int:
     if args.json:
         print(json.dumps(report, indent=2))
     else:
-        print(f"UGN Worlds {report['version']} Android build preflight")
+        print(f"UGN Rust Launcher {report['version']} Android build preflight")
         for check in report["checks"]:
             print(f"{'PASS' if check['passed'] else 'BLOCKED'} {check['check']}: {check['detail']}")
             if not check["passed"]:

@@ -167,7 +167,16 @@ impl Options {
             o.authorized = true;
             return Ok(o);
         }
-        let session = if o.session_stdin {
+        #[cfg(target_os = "android")]
+        let memory_session = crate::android::take_session();
+        #[cfg(not(target_os = "android"))]
+        let memory_session: Option<horizon_client::auth::AuthSession> = None;
+        if memory_session.is_some() && (o.session_stdin || o.session_file.is_some()) {
+            return Err(launch_api::UsageError(horizon_client::auth::required_message()).into());
+        }
+        let session = if let Some(session) = memory_session {
+            Ok(session)
+        } else if o.session_stdin {
             let mut text = String::new();
             std::io::Read::read_to_string(
                 &mut std::io::Read::take(std::io::stdin(), 64 * 1024 + 1),
@@ -533,6 +542,52 @@ mod tests {
         options.session_file = Some(file.to_string_lossy().into_owned());
         assert!(Options::authorize(options).is_err());
         assert_eq!(std::fs::read(&file).unwrap(), b"session sentinel");
+    }
+
+    #[test]
+    fn android_generated_launches_keep_mobile_defaults_and_require_an_owner() {
+        let root = tempfile::tempdir().unwrap();
+        let resources = root.path().join("resources/26.3");
+        let game = root.path().join("uncreated-game");
+        let home = root.path().join("home");
+        for server in [None, Some("play.universalgaming.us:25565")] {
+            let launch = crate::entry::android_arguments::launch(
+                root.path(),
+                &resources,
+                &game,
+                &home,
+                false,
+                server,
+            )
+            .unwrap();
+            assert_eq!(launch.context.home, home);
+            let options = Options::from_launch(launch).unwrap().unwrap();
+            assert_eq!(options.resources, resources);
+            assert_eq!(options.game_dir.as_ref(), Some(&game));
+            assert_eq!(options.distance, 4);
+            assert_eq!(options.distance_override, Some(4));
+            assert!(options.fullscreen);
+            assert!(!options.developer_single_player);
+            assert_eq!(options.server.as_deref(), server);
+            assert!(Options::read(options).is_err());
+            assert!(
+                !game.exists(),
+                "a refused Android client created game files"
+            );
+        }
+        if !cfg!(feature = "ugn-dev-harness") {
+            assert!(
+                crate::entry::android_arguments::launch(
+                    root.path(),
+                    &resources,
+                    &game,
+                    &home,
+                    true,
+                    None,
+                )
+                .is_err()
+            );
+        }
     }
 
     fn limit(args: &[&str]) -> Option<Duration> {
