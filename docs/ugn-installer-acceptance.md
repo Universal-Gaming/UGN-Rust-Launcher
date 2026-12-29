@@ -41,6 +41,9 @@ The harness verifies these actual behaviors:
 - Uninstall removes unchanged owned runtime files while retaining modified
   program/notice files, an unowned launcher backup, unrelated files and isolated
   saved-settings/world sentinels.
+- Setup/update/uninstall retain unowned technical-prefix backups in the isolated
+  temporary directory and installation parent, without assuming that a name such
+  as `horizon-launcher-uninstall-*.exe` establishes ownership.
 - Original application registration is restored after success or failure.
 
 For filesystem isolation, uninstall executes the same verified launcher image
@@ -48,6 +51,12 @@ from a separate scratch `bin/` folder. This exercises the registered installatio
 real removal path without the running executable's `MoveFileEx` delayed-delete
 handoff or changes to system pending-delete state. Self-moving uninstall and
 fresh-machine system-runtime installation remain separate tests.
+
+Self-uninstall may move its exact verified running launcher to a temporary
+`horizon-launcher-uninstall-*.exe` image. Windows can remove that image at restart
+when the account has permission. Otherwise that exact temporary file can remain
+until it is manually removed after the process exits. Later setup does not scan
+temporary directories and delete files by a matching prefix.
 
 ## December 28, 2026: existing Preview 4 regression
 
@@ -65,10 +74,20 @@ Private evidence: `.local/release-audit/installer-qa/preview4-native/report.json
 The earlier sandboxed attempt reached denied HKCU writes and was retained
 separately; its unchanged registration was also verified afterward.
 
+A second Preview 4 scratch run placed unowned
+`horizon-launcher-uninstall-user-backup.exe` files in both the isolated temporary
+folder and installation parent. Fresh setup installed all 1,771 hashes but
+deleted both backups during its prefix-based orphan scan. This separate failure
+is recorded at `.local/release-audit/installer-qa/preview4-orphan/report.json`;
+original registration was restored again.
+
 The correction makes the installed-file inventory the sole authority for a
 complete installation. A changed running launcher stays in place for checksum
 preservation, and arbitrary launcher backup suffixes are not deleted. Older
 launcher-only installations without a trustworthy file inventory retain their
 programs with an explicit manual-removal notice. Separate Rust regressions cover
-both ownership cases. Rebuilt installer acceptance results must be recorded
+both ownership cases. Filename-based orphan scans are removed, and repeated
+self-uninstall handoffs reserve different exclusively created temporary paths
+so earlier images and user backups cannot be replaced by a recycled process ID.
+Rebuilt installer acceptance results must be recorded
 separately after running this harness against the new artifact.

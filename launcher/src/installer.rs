@@ -264,36 +264,17 @@ fn register(dir: &Path, exe: &Path, version: &str) -> io::Result<()> {
     Ok(())
 }
 
-/// Uninstall copies that stepped aside in earlier runs and are no longer in use: in %TEMP%, and
-/// beside `install` (the install folder) when %TEMP% was on another drive.
-fn clean_aside(install: &Path) {
-    let own = format!("{ASIDE_PREFIX}{}.exe", std::process::id());
-    let temp = std::env::temp_dir();
-    let places =
-        crate::uninstall_aside::aside_dirs(&install.to_string_lossy(), &temp.to_string_lossy());
-    for place in std::iter::once(temp).chain(places.into_iter().map(PathBuf::from)) {
-        for entry in fs::read_dir(&place).into_iter().flatten().flatten() {
-            let name = entry.file_name().to_string_lossy().to_string();
-            if name.starts_with(ASIDE_PREFIX) && name.ends_with(".exe") && name != own {
-                let _ = fs::remove_file(entry.path());
-            }
-        }
-    }
-}
-
 /// Moves the running launcher out of `dir` so the folder can go: into %TEMP% when it is on the
 /// same drive, else beside `dir` as a hidden file (a rename never crosses volumes: os error 17).
-/// Windows deletes it at the next restart when the account may ask that (administrators), and
-/// the next setup or uninstall clears it anyway ([`clean_aside`]).
+/// Windows deletes it at restart when allowed. Otherwise this exact temporary image may remain
+/// for manual removal after exit; later setup never guesses ownership from a filename prefix.
 fn step_aside(own: &Path, dir: &Path) -> io::Result<()> {
-    let name = format!("{ASIDE_PREFIX}{}.exe", std::process::id());
     let temp = std::env::temp_dir();
     let mut last = io::Error::new(io::ErrorKind::NotFound, "no folder to step aside to");
     for place in crate::uninstall_aside::aside_dirs(&dir.to_string_lossy(), &temp.to_string_lossy())
     {
-        let aside = Path::new(&place).join(&name);
-        match fs::rename(own, &aside) {
-            Ok(()) => {
+        match move_aside_in(own, Path::new(&place)) {
+            Ok(aside) => {
                 if !same_path(Path::new(&place), &temp) {
                     hide(&aside);
                 }
@@ -304,6 +285,21 @@ fn step_aside(own: &Path, dir: &Path) -> io::Result<()> {
         }
     }
     Err(last)
+}
+
+/// Reserve an unpredictable, exclusively created placeholder on the chosen volume.
+/// Only that owned placeholder is replaced; earlier handoffs and user backups stay intact.
+fn move_aside_in(own: &Path, place: &Path) -> io::Result<PathBuf> {
+    let mut aside = tempfile::Builder::new()
+        .prefix(ASIDE_PREFIX)
+        .suffix(".exe")
+        .tempfile_in(place)?
+        .into_temp_path();
+    fs::rename(own, &aside)?;
+    // Keep the moved running image after TempPath drops. Windows handles the
+    // requested reboot deletion; this process cannot delete its running image.
+    aside.disable_cleanup(true);
+    Ok(aside.to_path_buf())
 }
 
 fn wide(path: &Path) -> Vec<u16> {
@@ -318,7 +314,8 @@ fn hide(path: &Path) {
     unsafe { SetFileAttributesW(path.as_ptr(), FILE_ATTRIBUTE_HIDDEN) };
 }
 
-/// Best effort: without administrator rights Windows refuses, and [`clean_aside`] does it later.
+/// Best effort: without administrator rights Windows refuses. The image is retained then;
+/// subsequent setup/uninstall does not delete potential user files by a matching prefix.
 fn delete_at_restart(path: &Path) {
     use windows_sys::Win32::Storage::FileSystem::{MoveFileExW, MOVEFILE_DELAY_UNTIL_REBOOT};
     let path = wide(path);
@@ -332,7 +329,6 @@ pub fn install(options: &Options, progress: impl Fn(Step, f32)) -> Result<PathBu
         return Err(crate::i18n::tr("This launcher copy does not contain the complete Windows setup payload. Use the complete UGN Worlds setup program, or extract the entire portable package and open UGN-Worlds-Launcher.exe there.").into());
     }
     let dir = options.dir.clone();
-    clean_aside(&dir);
     if dir.file_name().is_none() {
         return Err(format!("{} is not a folder to install in.", dir.display()));
     }
@@ -550,7 +546,6 @@ pub fn uninstall(remove_data: bool, progress: impl Fn(Step, f32)) -> Result<Vec<
         .ok_or("UGN Worlds Launcher is not installed for this account.")?
         .dir;
     close_running_launchers(&dir.join(BINARY), &progress);
-    clean_aside(&dir);
     let exe = dir.join(BINARY);
     let own = backend::exe_path().to_path_buf();
     let mut left = Vec::new();
@@ -675,6 +670,24 @@ pub fn run_quiet() -> Option<i32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repeated_handoffs_preserve_earlier_images_and_unowned_prefix_backups() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let own = dir.join(BINARY);
+        let unowned = dir.join(format!("{ASIDE_PREFIX}{}.exe", std::process::id()));
+        fs::write(&unowned, b"unowned backup").unwrap();
+        fs::write(&own, b"first launcher").unwrap();
+        let first = move_aside_in(&own, dir).unwrap();
+        fs::write(&own, b"second launcher").unwrap();
+        let second = move_aside_in(&own, dir).unwrap();
+        assert_ne!(first, second);
+        assert_eq!(fs::read(first).unwrap(), b"first launcher");
+        assert_eq!(fs::read(second).unwrap(), b"second launcher");
+        assert_eq!(fs::read(unowned).unwrap(), b"unowned backup");
+        assert!(!own.exists());
+    }
 
     #[test]
     fn complete_uninstall_preserves_a_changed_launcher_and_unowned_backup() {

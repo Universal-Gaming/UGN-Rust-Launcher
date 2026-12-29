@@ -231,9 +231,17 @@ def execute(installer, expected, output):
         settings.write_bytes(b'{"preserve":"qa-only"}\n')
         saved.write_bytes(b"QA scratch save sentinel\n")
         sentinels = {settings: settings.read_bytes(), saved: saved.read_bytes()}
+        # A technical-looking filename never proves that setup owns a file.
+        # Cover both directories formerly scanned for orphaned uninstall images.
+        for directory in [root / "tmp", root / "install"]:
+            orphan = directory / "horizon-launcher-uninstall-user-backup.exe"
+            orphan.write_bytes(b"unowned technical-prefix backup\n")
+            sentinels[orphan] = orphan.read_bytes()
         def preserved():
-            for path, value in sentinels.items():
-                check(path.read_bytes() == value, "An isolated settings/save sentinel changed")
+            missing = [str(path.relative_to(root)) for path, value in sentinels.items()
+                       if not path.is_file() or path.read_bytes() != value]
+            report["preservation_failures"] = missing
+            check(not missing, "A scratch preservation sentinel changed: " + ", ".join(missing))
         step = run(corrupt, ["setup", "--quiet", "--dir", str(root / "install")], root, env, "corrupt-refused")
         report["steps"].append(step)
         check(step["exit_code"] != 0 and not target.exists(), "Corrupt installer was not refused before installation")
