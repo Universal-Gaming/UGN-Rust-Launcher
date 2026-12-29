@@ -6,8 +6,8 @@
 //! reads once (`--session-file`), never on its command line. Tokens never reach logs, errors or
 //! output.
 //!
-//! The owner gate ([`launch`]): the launcher starts the game only while an account in it owns
-//! Minecraft: Java Edition, as other launchers do, and the game plays as the selected account.
+//! The owner gate ([`launch_for_game`]): the launcher starts the game only while the account
+//! that plays owns Minecraft: Java Edition. Another account's ownership never permits it.
 //! The game binary itself, its harnesses and the servers don't go through the launcher's gate.
 //!
 //! UGN Studios must supply its own Minecraft-approved Microsoft application client ID through
@@ -2368,19 +2368,31 @@ fn require_selected_owner_for_download_with(
     }
 }
 
-/// The owner gate: the game starts only while an account in the launcher owns Minecraft: Java
-/// Edition. The accounts are asked again, the selected one first, until one owns it; each keeps
-/// the answer in the keychain. An account that gets no answer (no network) keeps its last one, so
-/// being offline never blocks a player who passed before, while "doesn't own" blocks at once.
-/// The caller saves `accounts` (renewed names and skins).
+/// Compatibility ownership lookup: ask the selected account first, until one owns the game.
+/// Game launches use [`launch_for_game`], which restricts this lookup to the playing account.
+/// An account that gets no answer keeps its last ownership answer for offline play; a fresh
+/// "doesn't own" answer blocks at once. The caller saves renewed names and skins in `accounts`.
 pub fn launch(
     ep: &Endpoints,
     client_id: Option<&str>,
     store: &dyn SecretStore,
     accounts: &mut Accounts,
 ) -> Result<Launch, NoOwner> {
+    launch_with_selection(ep, client_id, store, accounts, false)
+}
+
+fn launch_with_selection(
+    ep: &Endpoints,
+    client_id: Option<&str>,
+    store: &dyn SecretStore,
+    accounts: &mut Accounts,
+    selected_only: bool,
+) -> Result<Launch, NoOwner> {
     let selected = accounts.selected.clone();
     let mut order = accounts.accounts.clone();
+    if selected_only {
+        order.retain(|a| Some(&a.uuid) == selected.as_ref());
+    }
     order.sort_by_key(|a| Some(&a.uuid) != selected.as_ref());
     let mut pass = Launch::default();
     let mut owned = false;
@@ -2458,7 +2470,12 @@ pub fn launch(
         Ok(pass)
     } else {
         Err(NoOwner {
-            keyring: unreadable,
+            keyring: unreadable.or_else(|| {
+                selected_only
+                    .then_some(pass.offline)
+                    .flatten()
+                    .filter(|said| said != DOES_NOT_OWN)
+            }),
         })
     }
 }
@@ -2475,19 +2492,9 @@ pub fn launch_for_game(
     if accounts.selected().is_none() {
         accounts.selected = accounts.accounts.first().map(|a| a.uuid.clone());
     }
-    let pass = launch(ep, client_id, store, accounts)?;
-    let owns = accounts
-        .selected()
-        .and_then(|a| secrets_in(store, &a.uuid))
-        .is_some_and(|s| s.owns);
-    if owns {
-        Ok(pass)
-    } else {
-        // Why that account can't play (it doesn't own the game, signed out, an unread keyring).
-        Err(NoOwner {
-            keyring: pass.offline,
-        })
-    }
+    // The result uses the fresh in-memory ownership answer. Re-reading the store here could
+    // revive an old `owns=true` answer when saving a fresh refusal failed.
+    launch_with_selection(ep, client_id, store, accounts, true)
 }
 
 /// Write the session for the game, readable by this user only, in a fresh file it deletes

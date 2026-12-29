@@ -725,6 +725,9 @@ fn the_game_plays_only_as_an_account_that_owns_it() {
     let pass = launch_for_game(&ep, Some("test-client"), &store, &mut accounts).unwrap();
     assert_eq!(pass.session.unwrap().0.name, "Notch");
     assert_eq!(accounts.selected.as_deref(), Some(UUID));
+    let offline_pass =
+        launch_for_game(&offline(), Some("test-client"), &store, &mut accounts).unwrap();
+    assert!(offline_pass.session.is_none() && offline_pass.offline.is_some());
     // Another account plays: Notch owning the game doesn't let it play under a name of its own.
     accounts.accounts.push(Account {
         uuid: "other".into(),
@@ -742,6 +745,38 @@ fn the_game_plays_only_as_an_account_that_owns_it() {
     let mut accounts = signed_in(&store, &secrets("mc-token", true));
     let refused = launch_for_game(&ep, Some("test-client"), &store, &mut accounts);
     assert_eq!(refused.unwrap_err(), NoOwner::default());
+}
+
+#[test]
+fn a_revoked_selected_owner_cannot_use_another_owner_when_persistence_fails() {
+    let store = MemoryStore::default();
+    let mut accounts = signed_in(&store, &secrets("mc-token", true));
+    let other = Account {
+        uuid: "other".into(),
+        name: "OtherPlayer".into(),
+        skin: None,
+        cape: None,
+    };
+    accounts
+        .add(
+            &store,
+            other,
+            &Secrets {
+                sign_in_required: true,
+                ..secrets("other-cached-owner", true)
+            },
+        )
+        .unwrap();
+    accounts.selected = Some(UUID.into());
+    let refusing = Refusing(store);
+    let (m, ep) = mock(|m| m.owns_game = false);
+    assert!(launch_for_game(&ep, Some("test-client"), &refusing, &mut accounts).is_err());
+    assert!(
+        secrets_in(&refusing, UUID).unwrap().owns,
+        "the old private-store answer remains because saving was refused"
+    );
+    assert_eq!(m.lock().unwrap().log.len(), 1);
+    assert_eq!(accounts.selected.as_deref(), Some(UUID));
 }
 
 #[test]
