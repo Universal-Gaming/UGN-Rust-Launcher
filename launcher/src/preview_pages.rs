@@ -220,6 +220,15 @@ mod tests {
         fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
             let mut t = theme::from_settings(&Settings::default(), WindowAppearance::Dark);
             t.glass = self.glass;
+            // Match Launcher::render's frame lifecycle: hover-back identities are
+            // numbered within each frame, so failing to reset them creates new
+            // hovered elements on every redraw and prevents the test from parking.
+            glass_ui::set_on(t.glass);
+            glass_ui::set_light(!t.dark);
+            glass_ui::set_look(t.look);
+            // Layout and activation are checked in the supported reduced-motion
+            // mode; motion itself has separate tests and must not drive this clock.
+            cx.set_reduce_motion(true);
             let tabs = navigation_container(&t).children(Page::in_top_bar(true).map(
                 |(page, label, _)| {
                     navigation_tab(page, label, self.page == page, &t).on_click(cx.listener(

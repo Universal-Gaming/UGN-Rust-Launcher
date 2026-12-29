@@ -417,13 +417,14 @@ mod tests {
 
     #[test]
     fn network_failures_remain_recoverable_without_an_update_offer() {
+        let baseline = "0.1.0-preview.4";
         assert_eq!(
-            check_using(CURRENT_VERSION, || Err(CheckError::Network)),
+            check_using(baseline, || Err(CheckError::Network)),
             Err(CheckError::Network)
         );
         let later = manifest("0.1.0-preview.5", "ugn-worlds-preview-5-20261215");
         assert!(matches!(
-            check_manifest(CURRENT_VERSION, &later),
+            check_manifest(baseline, &later),
             Ok(UpdateStatus::Available(_))
         ));
     }
