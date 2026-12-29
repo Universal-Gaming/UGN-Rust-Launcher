@@ -12,6 +12,7 @@
 //!
 //! The Azure app (client ID) is Horizon's own and is configuration: `HORIZON_MSA_CLIENT_ID` at
 //! build time, or at run time to override it. Without one, sign-in says it is not configured.
+mod private_file;
 pub mod session;
 
 use serde_json::{json, Value};
@@ -1286,11 +1287,7 @@ impl FileStore {
             .with_extension(format!("json.{}.{n}.tmp", std::process::id()));
         let json = serde_json::to_vec(secrets).map_err(|e| e.to_string())?;
         let sealed = self.seal(&json)?;
-        let mut options = std::fs::OpenOptions::new();
-        options.write(true).create_new(true);
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        let written = options.open(&tmp).and_then(|mut file| {
+        let written = private_file::create(&tmp).and_then(|mut file| {
             std::io::Write::write_all(&mut file, &sealed)?;
             file.sync_all()
         });
@@ -1361,11 +1358,7 @@ impl FileStore {
                 getrandom::fill(&mut secret).map_err(|e| e.to_string())?;
                 // Whole or not at all, as the secrets file: a temporary file, then a rename.
                 let tmp = path.with_extension(format!("key.{}.tmp", std::process::id()));
-                let mut options = std::fs::OpenOptions::new();
-                options.write(true).create_new(true);
-                #[cfg(unix)]
-                std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-                let written = options.open(&tmp).and_then(|mut file| {
+                let written = private_file::create(&tmp).and_then(|mut file| {
                     std::io::Write::write_all(&mut file, &secret)?;
                     file.sync_all()
                 });
@@ -2494,11 +2487,7 @@ pub fn write_session_file(
         "session-{}.json",
         name.iter().map(|b| format!("{b:02x}")).collect::<String>()
     ));
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let mut file = options.open(&path).map_err(|e| e.to_string())?;
+    let mut file = private_file::create(&path).map_err(|e| e.to_string())?;
     let body = json!({
         "name": account.name,
         "uuid": account.uuid,
