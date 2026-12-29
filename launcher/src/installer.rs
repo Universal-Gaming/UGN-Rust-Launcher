@@ -198,12 +198,17 @@ fn place(src: &Path, dest: &Path) -> io::Result<()> {
     let dir = dest
         .parent()
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no folder"))?;
+    // tempfile's Windows persistence calls Win32 directly. Canonicalisation
+    // supplies the verbatim prefix required when random staging names exceed MAX_PATH.
+    let dir = fs::canonicalize(dir)?;
+    let dest = dir.join(dest.file_name().unwrap_or_default());
     let name = dest.file_name().unwrap_or_default().to_string_lossy();
     // The same lock as a self-update: the startup cleanup leaves this one's files alone.
-    let _lock = backend::lock_update(&backend::update_lock_file(dest)).map_err(io::Error::other)?;
+    let _lock =
+        backend::lock_update(&backend::update_lock_file(&dest)).map_err(io::Error::other)?;
     let mut staged = tempfile::Builder::new()
         .prefix(&format!("{name}.update-"))
-        .tempfile_in(dir)?;
+        .tempfile_in(&dir)?;
     let mut source = fs::File::open(src)?;
     io::copy(&mut source, staged.as_file_mut())?;
     staged.as_file_mut().sync_all()?;
@@ -211,9 +216,9 @@ fn place(src: &Path, dest: &Path) -> io::Result<()> {
     let staged = staged.into_temp_path();
     let mut backup = tempfile::Builder::new()
         .prefix(&format!("{name}.old-"))
-        .tempfile_in(dir)?
+        .tempfile_in(&dir)?
         .into_temp_path();
-    let old = match fs::rename(dest, &backup) {
+    let old = match fs::rename(&dest, &backup) {
         Ok(()) => {
             // A rollback failure must retain the previous image, including a
             // running one, rather than letting TempPath try to delete it.
@@ -224,11 +229,11 @@ fn place(src: &Path, dest: &Path) -> io::Result<()> {
         Err(error) => return Err(error),
     };
     // Persist clears Windows' temporary-file attribute before placing the final image.
-    if let Err(failed) = staged.persist(dest) {
+    if let Err(failed) = staged.persist(&dest) {
         let error = failed.error;
         let _staged = failed.path;
         if let Some(old) = &old {
-            if let Err(rollback) = fs::rename(old, dest) {
+            if let Err(rollback) = fs::rename(old, &dest) {
                 return Err(io::Error::other(crate::i18n::trf(
                     "{error}; restoring the previous image failed: {rollback}. Preserved at {path}",
                     &[
@@ -688,6 +693,31 @@ pub fn run_quiet() -> Option<i32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn installing_and_updating_long_windows_paths_keeps_final_bytes_and_attributes() {
+        use std::os::windows::fs::MetadataExt;
+        let temp = tempfile::tempdir().unwrap();
+        let source = temp.path().join("source.exe");
+        let nested = temp.path().join("a".repeat(100)).join("b".repeat(100));
+        fs::create_dir_all(&nested).unwrap();
+        let destination = nested.join("public-runtime-license.txt");
+        assert!(destination.as_os_str().len() > 260);
+        fs::write(&source, b"first installed bytes").unwrap();
+        place(&source, &destination).unwrap();
+        assert_eq!(fs::read(&destination).unwrap(), b"first installed bytes");
+        assert_eq!(
+            fs::metadata(&destination).unwrap().file_attributes() & 0x100,
+            0
+        );
+        fs::write(&source, b"updated installed bytes").unwrap();
+        place(&source, &destination).unwrap();
+        assert_eq!(fs::read(&destination).unwrap(), b"updated installed bytes");
+        assert_eq!(
+            fs::metadata(&destination).unwrap().file_attributes() & 0x100,
+            0
+        );
+    }
 
     #[test]
     fn updating_preserves_unowned_legacy_staging_and_backup_names() {
