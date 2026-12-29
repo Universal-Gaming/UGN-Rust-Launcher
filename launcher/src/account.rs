@@ -2250,6 +2250,15 @@ impl Accounts {
             .any(|a| secrets_in(store, &a.uuid).is_some_and(|s| s.owns))
     }
 
+    /// Cached ownership for the account a native game would use. Another account never
+    /// supplies its entitlement; callers do keychain access on a worker thread.
+    pub fn has_selected_owner(&self, store: &dyn SecretStore) -> bool {
+        self.selected()
+            .or_else(|| self.accounts.first())
+            .and_then(|a| secrets_in(store, &a.uuid))
+            .is_some_and(|s| s.owns)
+    }
+
     /// Plays as the signed-in account `uuid`.
     pub fn play_as(&mut self, uuid: &str) -> Result<(), String> {
         if !self.accounts.iter().any(|a| a.uuid == uuid) {

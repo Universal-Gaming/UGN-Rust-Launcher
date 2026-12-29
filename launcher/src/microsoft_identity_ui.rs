@@ -16,6 +16,10 @@ pub(super) fn background_enabled() -> bool {
 }
 
 impl Launcher {
+    pub(crate) fn selected_owner_from_status(&self) -> Option<bool> {
+        selected_owner_status(&self.accounts, &self.auth_status)
+    }
+
     pub(crate) fn legacy_accounts_disclosure(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
         let label = if self.legacy_accounts_expanded {
             tr("Hide UGN identity")
@@ -119,9 +123,59 @@ fn completed_browser_sign_in(previous: &Status, next: &Status) -> bool {
     matches!(previous, Status::WaitingForBrowser) && matches!(next, Status::SignedIn(_))
 }
 
+fn selected_owner_status(
+    accounts: &Accounts,
+    statuses: &HashMap<String, account::session::Status>,
+) -> Option<bool> {
+    let Some(selected) = accounts.selected().or_else(|| accounts.accounts.first()) else {
+        return Some(false);
+    };
+    match statuses.get(&selected.uuid)?.state {
+        account::session::State::Ready | account::session::State::NeedsRefresh => Some(true),
+        account::session::State::OwnershipRequired | account::session::State::SignInRequired => {
+            Some(false)
+        }
+        account::session::State::Retry => None,
+    }
+}
+
 #[cfg(test)]
 mod focus_tests {
     use super::*;
+
+    #[test]
+    fn game_ownership_status_follows_account_switching_without_other_account_fallback() {
+        let mut accounts = Accounts::default();
+        for uuid in ["owner", "other"] {
+            accounts.accounts.push(account::Account {
+                uuid: uuid.into(),
+                name: uuid.into(),
+                skin: None,
+                cape: None,
+            });
+        }
+        let status = |state| account::session::Status {
+            state,
+            expires_at: None,
+            message: String::new(),
+        };
+        let mut statuses = HashMap::from([
+            ("owner".into(), status(account::session::State::Ready)),
+            (
+                "other".into(),
+                status(account::session::State::OwnershipRequired),
+            ),
+        ]);
+        accounts.selected = Some("other".into());
+        assert_eq!(selected_owner_status(&accounts, &statuses), Some(false));
+        accounts.selected = Some("owner".into());
+        assert_eq!(selected_owner_status(&accounts, &statuses), Some(true));
+        accounts.selected = Some("other".into());
+        statuses.insert("other".into(), status(account::session::State::Retry));
+        assert_eq!(selected_owner_status(&accounts, &statuses), None);
+        statuses.insert("other".into(), status(account::session::State::Ready));
+        assert_eq!(selected_owner_status(&accounts, &statuses), Some(true));
+    }
 
     #[test]
     fn only_successful_interactive_browser_sign_in_requests_foreground_focus() {

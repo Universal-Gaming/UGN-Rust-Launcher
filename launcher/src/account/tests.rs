@@ -1237,6 +1237,35 @@ fn credential_manager_error_8_says_the_store_is_full() {
 }
 
 #[test]
+fn selected_owner_cache_never_uses_another_accounts_entitlement() {
+    let store = MemoryStore::default();
+    let mut accounts = signed_in(&store, &secrets("owner", true));
+    accounts
+        .add(
+            &store,
+            Account {
+                uuid: "other".into(),
+                name: "OtherPlayer".into(),
+                skin: None,
+                cape: None,
+            },
+            &secrets("non-owner", false),
+        )
+        .unwrap();
+    let reading = Reading(&store, Mutex::default());
+    assert!(!accounts.has_selected_owner(&reading));
+    assert_eq!(*reading.1.lock().unwrap(), ["other"]);
+    assert!(
+        accounts.has_owner(&store),
+        "the separate account owns the game"
+    );
+    reading.1.lock().unwrap().clear();
+    accounts.play_as(UUID).unwrap();
+    assert!(accounts.has_selected_owner(&reading));
+    assert_eq!(*reading.1.lock().unwrap(), [UUID]);
+}
+
+#[test]
 fn macos_removed_executable_error_requests_a_restart_and_new_sign_in() {
     let said = macos_keychain_says(100002).unwrap();
     assert_eq!(said, MACOS_LAUNCHER_RESTART);

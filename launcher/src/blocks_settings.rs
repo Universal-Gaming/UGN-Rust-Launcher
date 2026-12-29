@@ -667,6 +667,8 @@ impl Launcher {
                             accounts.selected = None;
                             if accounts.save().is_ok() {
                                 this.accounts = accounts;
+                                this.owner = this.selected_owner_from_status();
+                                this.load_auth_statuses(false);
                             }
                             cx.notify();
                         }),
@@ -743,7 +745,7 @@ impl Launcher {
                         let result = accounts
                             .remove(account::store(), &uuid)
                             .and_then(|()| accounts.save())
-                            .map(|()| accounts.has_owner(account::store()));
+                            .map(|()| accounts.has_selected_owner(account::store()));
                         let _ = tx.send(Msg::AccountRemoved(uuid, generation, result));
                     });
                     cx.notify();
