@@ -1409,7 +1409,7 @@ pub(crate) use installation::{install_as, version_lock, version_lock_in};
 /// between cannot lose the base it started from.
 pub(crate) fn remove(tag: &str) -> Result<(), String> {
     if tag == crate::preview::TAG {
-        return Err(crate::i18n::tr("The bundled UGN Worlds preview cannot be removed here. Manage the portable package in its installation folder.").into());
+        return Err(crate::i18n::tr("The bundled UGN Worlds client cannot be removed separately. Uninstall the complete package through your operating system, or manage its portable program folder. Keep your separate worlds and account data.").into());
     }
     // Hold the instance store lock through the deletion so a pin cannot land after the check.
     let _store_lock = crate::instances::lock_store(&data_dir())?;

@@ -67,7 +67,7 @@ pub fn releases() -> Vec<crate::backend::Release> {
 }
 
 pub fn missing_build() -> String {
-    crate::i18n::tr("The UGN Worlds client is missing. Extract the complete Preview 1 package, or build horizon-game in this checkout. The launcher needs research-lock.json and the client together. It will not replace this fork with an upstream download.").into()
+    crate::i18n::tr("The UGN Worlds client is missing. Use the complete UGN Worlds setup program or extract the entire portable package. The launcher needs research-lock.json and the client together. It will not download an upstream replacement.").into()
 }
 
 #[cfg(test)]

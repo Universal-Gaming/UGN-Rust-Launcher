@@ -21,7 +21,7 @@ const STALE_DAYS: u64 = 14;
 pub fn built_in_bases() -> Result<Vec<String>, String> {
     if crate::preview::LOCAL_ONLY {
         // This fork deliberately inherits no Horizon distribution authority.
-        return Err(crate::i18n::tr("Preview 1 updates are supplied as UGN Worlds packages. Automatic update downloads are unavailable.").into());
+        return Err(crate::i18n::tr("Use the complete UGN Worlds setup program or portable package to update. Automatic upstream update downloads are disabled.").into());
     }
     bases_from(std::env::var_os(DIST_VAR).as_deref())
 }

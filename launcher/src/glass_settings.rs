@@ -656,7 +656,7 @@ impl Launcher {
             .child(index_row(
                 0,
                 tr("Developed by UGN Studios"),
-                note("UGN Worlds Preview 1. Based on Horizon, by the Horizon Team and contributors. LGPL-3.0-or-later; earlier MIT code and third-party licenses remain included."),
+                note("UGN Worlds. Based on Horizon, by the Horizon Team and contributors. LGPL-3.0-or-later; earlier MIT code and third-party licenses remain included."),
                 Some(button("ugn-source-credits", "Source and credits", Kind::Secondary, &t)
                     .on_click(|_, _, cx| cx.open_url(horizon_addresses::UGN_PREVIEW_SOURCE))
                     .into_any_element()),

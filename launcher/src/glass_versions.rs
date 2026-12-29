@@ -124,12 +124,12 @@ impl Launcher {
         let wide = self.window_width >= crate::glass_home::SIDE_BY_SIDE;
         let page_title = ui::page_head(
             tr("Versions"),
-            tr("The UGN Worlds client supplied with this preview. Worlds live in the separate game folder. Install a newer UGN package manually to update."),
+            tr("The native client supplied with this package. Worlds live in the separate game folder. Open Updates to check for a complete UGN Worlds package."),
         )
         .mb_0();
         let auto_switch = div().child(
             ui::text(13., FontWeight::NORMAL, ink::QUIET)
-                .child(tr("Preview 1 - manual package updates")),
+                .child(tr("Bundled client - complete package updates")),
         );
         let head = if wide {
             div()

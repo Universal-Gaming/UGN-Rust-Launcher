@@ -329,7 +329,7 @@ fn delete_at_restart(path: &Path) {
 /// Installs the launcher this process is into `options.dir`. Returns the installed `.exe`.
 pub fn install(options: &Options, progress: impl Fn(Step, f32)) -> Result<PathBuf, String> {
     if !payload::available() {
-        return Err(crate::i18n::tr("UGN Worlds Preview 1 is portable. Keep the complete extracted folder together and open UGN-Worlds-Launcher.exe there. A Windows installer for the complete preview is not available yet.").into());
+        return Err(crate::i18n::tr("This launcher copy does not contain the complete Windows setup payload. Use the complete UGN Worlds setup program, or extract the entire portable package and open UGN-Worlds-Launcher.exe there.").into());
     }
     let dir = options.dir.clone();
     clean_aside(&dir);
