@@ -201,33 +201,45 @@ fn place(src: &Path, dest: &Path) -> io::Result<()> {
     let name = dest.file_name().unwrap_or_default().to_string_lossy();
     // The same lock as a self-update: the startup cleanup leaves this one's files alone.
     let _lock = backend::lock_update(&backend::update_lock_file(dest)).map_err(io::Error::other)?;
-    let pid = std::process::id();
-    let temp = dir.join(format!("{name}.update-{pid}"));
-    // A leftover from an earlier run (the same pid, a crash) must not stop the rename.
-    let mut old = dir.join(format!("{name}.old-{pid}-0"));
-    for n in 1..100 {
-        if !old.exists() {
-            break;
+    let mut staged = tempfile::Builder::new()
+        .prefix(&format!("{name}.update-"))
+        .tempfile_in(dir)?;
+    let mut source = fs::File::open(src)?;
+    io::copy(&mut source, staged.as_file_mut())?;
+    staged.as_file_mut().sync_all()?;
+    drop(source);
+    let mut staged = staged.into_temp_path();
+    let mut backup = tempfile::Builder::new()
+        .prefix(&format!("{name}.old-"))
+        .tempfile_in(dir)?
+        .into_temp_path();
+    let old = match fs::rename(dest, &backup) {
+        Ok(()) => {
+            // A rollback failure must retain the previous image, including a
+            // running one, rather than letting TempPath try to delete it.
+            backup.disable_cleanup(true);
+            Some(backup)
         }
-        old = dir.join(format!("{name}.old-{pid}-{n}"));
-    }
-    if let Err(e) = fs::copy(src, &temp) {
-        let _ = fs::remove_file(&temp);
-        return Err(e);
-    }
-    match fs::rename(dest, &old) {
-        Err(e) if e.kind() != io::ErrorKind::NotFound => {
-            let _ = fs::remove_file(&temp);
-            return Err(e);
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error),
+    };
+    if let Err(error) = fs::rename(&staged, dest) {
+        if let Some(old) = &old {
+            if let Err(rollback) = fs::rename(old, dest) {
+                return Err(io::Error::other(format!(
+                    "{error}; restoring the previous image failed: {rollback}. Preserved at {}",
+                    old.display()
+                )));
+            }
         }
-        _ => {}
+        return Err(error);
     }
-    if let Err(e) = fs::rename(&temp, dest) {
-        let _ = fs::rename(&old, dest);
-        let _ = fs::remove_file(&temp);
-        return Err(e);
+    staged.disable_cleanup(true);
+    if let Some(old) = old {
+        // Only the exact image moved above is ours. A running image may remain
+        // until it exits; unrelated files matching historical suffixes stay put.
+        let _ = fs::remove_file(&old);
     }
-    let _ = fs::remove_file(&old);
     Ok(())
 }
 
@@ -670,6 +682,32 @@ pub fn run_quiet() -> Option<i32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn updating_preserves_unowned_legacy_staging_and_backup_names() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let source = dir.join("next.exe");
+        let destination = dir.join(BINARY);
+        let pid = std::process::id();
+        let staged = dir.join(format!("{BINARY}.update-{pid}"));
+        fs::write(&source, b"new launcher").unwrap();
+        fs::write(&destination, b"old launcher").unwrap();
+        fs::write(&staged, b"unowned staging backup").unwrap();
+        let backups: Vec<_> = (0..100)
+            .map(|index| dir.join(format!("{BINARY}.old-{pid}-{index}")))
+            .collect();
+        for backup in &backups {
+            fs::write(backup, b"unowned old backup").unwrap();
+        }
+        place(&source, &destination).unwrap();
+        assert_eq!(fs::read(destination).unwrap(), b"new launcher");
+        assert_eq!(fs::read(source).unwrap(), b"new launcher");
+        assert_eq!(fs::read(staged).unwrap(), b"unowned staging backup");
+        for backup in backups {
+            assert_eq!(fs::read(backup).unwrap(), b"unowned old backup");
+        }
+    }
 
     #[test]
     fn repeated_handoffs_preserve_earlier_images_and_unowned_prefix_backups() {

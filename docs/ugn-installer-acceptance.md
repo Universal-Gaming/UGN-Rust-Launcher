@@ -89,5 +89,10 @@ programs with an explicit manual-removal notice. Separate Rust regressions cover
 both ownership cases. Filename-based orphan scans are removed, and repeated
 self-uninstall handoffs reserve different exclusively created temporary paths
 so earlier images and user backups cannot be replaced by a recycled process ID.
+Update staging and rollback backups also use exclusively created same-volume
+temporary files, preserving existing legacy staging/backup names. The exact
+previous program image is restored on a failed placement; if rollback itself
+fails, the error identifies its retained backup path. A running previous image
+can remain until it exits and may require manual removal afterward.
 Rebuilt installer acceptance results must be recorded
 separately after running this harness against the new artifact.
