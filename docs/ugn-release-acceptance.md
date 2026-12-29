@@ -54,4 +54,10 @@ Evidence is retained in `.local/release-gameplay-qa/20261229T022405.466537Z/repo
 
 The portable builder's seven corruption/inventory/entry-type/reproducibility checks and four isolated actual executable startup probes passed. The Preview 4 portable ZIP is 272,606,849 bytes, SHA-256 `f0346ef4beecc6454ee3dc95d48264c2254ff6e913f770b0827123ae77156303`, with 1,779 files. See [portable verification](ugn-portable-verification-2026-12-28.md). It includes unmodified Microsoft-signed app-local runtime DLLs from the licensed Visual Studio redistributables.
 
-Fresh launcher compilation, integration and candidate installer checks remain in progress. Prior December 15 reports remain historical evidence for their exact binary hashes. No pending check is counted as a pass.
+The final changed-launcher suites pass: **1,270 library tests, 251 UI/CLI tests and 27 integration tests**, with 36 explicitly ignored tests. The UI suite exercises all nine product destinations through visible navigation controls, including bounded narrow-width navigation and both themes. The integration suite crosses normal startup and preserves unowned update/backup files. The Windows private-file ACL, exclusive update staging, rollback and uninstall ownership regressions pass. Twenty-two portable, candidate-assembly and publication-gate tests also pass.
+
+Strict launcher Clippy with warnings denied, formatting and the production static-CRT Windows x64 build pass. The production executable imports only allowed Windows system libraries. Compilation and dependency inspection on this development PC do not establish clean-Windows acceptance. Actual packaged Preview 5 installer, portable and final GUI checks are recorded separately after assembly; they are pending at this source snapshot. The unchanged native client tested above remains pinned separately.
+
+The tested source is available on `codex/public-preview-5-20261228`. GitHub launcher checks have started; no hosted pass is claimed here. The new manual candidate workflow cannot be dispatched until its definition is reviewed onto the repository's default branch: GitHub returned HTTP 404 for a branch-only workflow. No default branch or release has been changed to bypass that requirement.
+
+Prior December 15 reports remain historical evidence for their exact binary hashes. No pending check is counted as a pass.
