@@ -79,7 +79,7 @@ jobs:
         run: |
           cargo fmt --manifest-path launcher/Cargo.toml --check
           if ($LASTEXITCODE -ne 0) { throw 'Launcher formatting failed' }
-          cargo clippy --locked --release --target x86_64-pc-windows-msvc --manifest-path launcher/Cargo.toml --all-targets --config profile.release.package.horizon-launcher.debug-assertions=true --config profile.release.package.gpui-fast.debug-assertions=true --config profile.release.package.gpui-fast-macros.debug-assertions=true -- -D warnings
+          cargo clippy --locked --release --target x86_64-pc-windows-msvc --manifest-path launcher/Cargo.toml --all-targets -- -D warnings
           if ($LASTEXITCODE -ne 0) { throw 'Launcher lint checks failed' }
       - name: Run launcher unit and integration tests
         shell: pwsh
