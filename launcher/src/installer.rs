@@ -528,7 +528,7 @@ fn remove_installed_programs(dir: &Path, own: &Path, left: &mut Vec<String>) {
     if payload::inventoried(dir) {
         // A changed running image stays where the user left it. Moving it first
         // would hide it from the inventory's preservation checks.
-        if own.starts_with(dir) && payload::unchanged(dir, BINARY) {
+        if same_path(own, &dir.join(BINARY)) && payload::unchanged(dir, BINARY) {
             if let Err(error) = step_aside(own, dir) {
                 left.push(format!("{}: {error}", own.display()));
             }
@@ -679,33 +679,52 @@ mod tests {
     #[test]
     fn complete_uninstall_preserves_a_changed_launcher_and_unowned_backup() {
         use sha2::{Digest, Sha256};
-        let temp = tempfile::tempdir().unwrap();
-        let dir = temp.path();
-        fs::write(dir.join(BINARY), b"modified launcher").unwrap();
-        fs::write(dir.join("horizon-launcher.exe.user-backup"), b"user backup").unwrap();
-        fs::write(dir.join("horizon-prepare.exe"), b"owned helper").unwrap();
-        let manifest = serde_json::json!({
-            "version": 1,
-            "source_revision": "1234567890123456789012345678901234567890",
-            "files": {
-                BINARY: format!("{:x}", Sha256::digest(b"original launcher")),
-                "horizon-prepare.exe": format!("{:x}", Sha256::digest(b"owned helper")),
+        for modified_launcher in [true, false] {
+            let temp = tempfile::tempdir().unwrap();
+            let dir = temp.path();
+            fs::write(
+                dir.join(BINARY),
+                if modified_launcher {
+                    b"modified launcher"
+                } else {
+                    b"original launcher"
+                },
+            )
+            .unwrap();
+            fs::write(dir.join("horizon-launcher.exe.user-backup"), b"user backup").unwrap();
+            fs::write(dir.join("horizon-prepare.exe"), b"owned helper").unwrap();
+            let manifest = serde_json::json!({
+                "version": 1,
+                "source_revision": "1234567890123456789012345678901234567890",
+                "files": {
+                    BINARY: format!("{:x}", Sha256::digest(b"original launcher")),
+                    "horizon-prepare.exe": format!("{:x}", Sha256::digest(b"owned helper")),
+                }
+            });
+            fs::write(
+                dir.join("UGN-Installed-Files.json"),
+                serde_json::to_vec(&manifest).unwrap(),
+            )
+            .unwrap();
+            let own = dir.join(if modified_launcher {
+                BINARY
+            } else {
+                "horizon-launcher.exe.user-backup"
+            });
+            let mut left = Vec::new();
+            remove_installed_programs(dir, &own, &mut left);
+            if modified_launcher {
+                assert_eq!(fs::read(dir.join(BINARY)).unwrap(), b"modified launcher");
+            } else {
+                assert!(!dir.join(BINARY).exists());
             }
-        });
-        fs::write(
-            dir.join("UGN-Installed-Files.json"),
-            serde_json::to_vec(&manifest).unwrap(),
-        )
-        .unwrap();
-        let mut left = Vec::new();
-        remove_installed_programs(dir, &dir.join(BINARY), &mut left);
-        assert_eq!(fs::read(dir.join(BINARY)).unwrap(), b"modified launcher");
-        assert_eq!(
-            fs::read(dir.join("horizon-launcher.exe.user-backup")).unwrap(),
-            b"user backup"
-        );
-        assert!(!dir.join("horizon-prepare.exe").exists());
-        assert!(!left.is_empty());
+            assert_eq!(
+                fs::read(dir.join("horizon-launcher.exe.user-backup")).unwrap(),
+                b"user backup"
+            );
+            assert!(!dir.join("horizon-prepare.exe").exists());
+            assert!(!left.is_empty());
+        }
     }
 
     #[test]
