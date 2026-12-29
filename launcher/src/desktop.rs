@@ -330,7 +330,7 @@ mod tests {
             Some("/home/u/Downloads/Horizon%20Launcher.AppImage")
         );
 
-        // An old Horizon entry with a valid TryExec but broken % Exec is flagged for repair,
+        // An owned UGN entry with a valid TryExec but broken % Exec is flagged for repair,
         // whereas a custom third-party entry is left alone.
         let data = std::env::temp_dir().join(format!(
             "horizon-desktop-percent-repair-{}",
@@ -343,7 +343,7 @@ mod tests {
         fs::write(&target_bin, b"").unwrap();
         let target_unix = target_bin.to_string_lossy().replace('\\', "/");
         let broken_entry = format!(
-            "[Desktop Entry]\nName=Horizon\nExec=\"{}\"\nTryExec={target_unix}\n",
+            "[Desktop Entry]\nName=UGN Worlds\nExec=\"{}\"\nTryExec={target_unix}\n",
             target_unix.replace('%', "%%"),
         );
         fs::write(apps.join(LAUNCHER_ENTRY), broken_entry).unwrap();

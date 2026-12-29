@@ -8074,9 +8074,9 @@ pub fn {f}("
     #[test]
     fn links_fall_back_to_the_built_in_ones() {
         let defaults = Links::default();
-        assert_eq!(defaults.discord, "https://discord.gg/playhorizon");
-        assert_eq!(defaults.sponsor, "https://opencollective.com/horizonrust");
-        assert_eq!(defaults.website, "https://playhorizon.dev");
+        assert_eq!(defaults.discord, "https://discord.gg/t5j7dQwhzg");
+        assert_eq!(defaults.sponsor, "");
+        assert_eq!(defaults.website, "https://universalgaming.us");
         assert_eq!(
             Links::parse(r#"{"roadmap":"https://example.org/tasks","docs":" "}"#),
             Links {
@@ -9024,6 +9024,12 @@ pub fn {f}("
                 .status().unwrap().success());
             return;
         }
+        // Pruning is an explicit preview opt-in. This isolated fixture exercises
+        // installation selection while pruning is enabled by the player.
+        let mut settings = Settings::load();
+        assert!(!settings.auto_prune());
+        settings.prune_old_versions = Some(true);
+        settings.save().unwrap();
         let (old, newer, newest) = ("v0.2.90", "v0.2.97", "v0.3.0");
         let marker = |tag: &str| -> std::io::Result<()> {
             let dir = version_dir(tag);
