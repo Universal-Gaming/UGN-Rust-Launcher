@@ -139,9 +139,9 @@ impl Launcher {
         if self.online_provider.setup_finishing {
             tr("Preparing UGN Worlds…")
         } else if self.online_provider.opening {
-            tr("Opening UGN Worlds…")
+            tr("Opening online provider…")
         } else if self.online_provider.running {
-            tr("UGN Worlds is running")
+            tr("Online provider is open")
         } else if self.online_provider.checking || self.online_provider.configuration.is_none() {
             tr("Checking online setup…")
         } else if self.online_provider.files_picking
@@ -521,9 +521,9 @@ fn controls(
     let play_label = if state.setup_finishing {
         "Preparing UGN Worlds…"
     } else if state.running {
-        "UGN Worlds is running"
+        "Online provider is open"
     } else if state.opening {
-        "Opening UGN Worlds…"
+        "Opening online provider…"
     } else if setup && state.setup_ready {
         "Finish online setup"
     } else if setup {

@@ -311,7 +311,7 @@ impl Launcher {
         let line = match (running_since, self.selected_instance()) {
             (None, _) if local_preview => {
                 if self.online_provider_active() {
-                    tr("UGN Worlds is running with the online provider.").into()
+                    self.online_play_label().into()
                 } else {
                     tr("Start UGN Worlds with your online account for Singleplayer and Multiplayer.").into()
                 }
