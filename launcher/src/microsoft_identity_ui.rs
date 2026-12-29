@@ -139,69 +139,6 @@ fn selected_owner_status(
     }
 }
 
-#[cfg(test)]
-mod focus_tests {
-    use super::*;
-
-    #[test]
-    fn game_ownership_status_follows_account_switching_without_other_account_fallback() {
-        let mut accounts = Accounts::default();
-        for uuid in ["owner", "other"] {
-            accounts.accounts.push(account::Account {
-                uuid: uuid.into(),
-                name: uuid.into(),
-                skin: None,
-                cape: None,
-            });
-        }
-        let status = |state| account::session::Status {
-            state,
-            expires_at: None,
-            message: String::new(),
-        };
-        let mut statuses = HashMap::from([
-            ("owner".into(), status(account::session::State::Ready)),
-            (
-                "other".into(),
-                status(account::session::State::OwnershipRequired),
-            ),
-        ]);
-        accounts.selected = Some("other".into());
-        assert_eq!(selected_owner_status(&accounts, &statuses), Some(false));
-        accounts.selected = Some("owner".into());
-        assert_eq!(selected_owner_status(&accounts, &statuses), Some(true));
-        accounts.selected = Some("other".into());
-        statuses.insert("other".into(), status(account::session::State::Retry));
-        assert_eq!(selected_owner_status(&accounts, &statuses), None);
-        statuses.insert("other".into(), status(account::session::State::Ready));
-        assert_eq!(selected_owner_status(&accounts, &statuses), Some(true));
-    }
-
-    #[test]
-    fn only_successful_interactive_browser_sign_in_requests_foreground_focus() {
-        let signed_in = Status::SignedIn(Profile {
-            subject: "isolated-test-subject".into(),
-            name: None,
-            email: None,
-            username: None,
-        });
-        assert!(completed_browser_sign_in(
-            &Status::WaitingForBrowser,
-            &signed_in
-        ));
-        assert!(!completed_browser_sign_in(&Status::Checking, &signed_in));
-        assert!(!completed_browser_sign_in(&Status::SignedOut, &signed_in));
-        assert!(!completed_browser_sign_in(
-            &Status::WaitingForBrowser,
-            &Status::Cancelled
-        ));
-        assert!(!completed_browser_sign_in(
-            &Status::WaitingForBrowser,
-            &Status::Error(Failure::Network)
-        ));
-    }
-}
-
 /// The same registered controls are used by the real window and no-network UI fixtures.
 fn controls(status: &Status, t: &Theme) -> Vec<(Action, Stateful<Div>)> {
     let cancel = || {
@@ -482,5 +419,68 @@ mod tests {
             sign_out.top() >= sign_in.bottom() || sign_out.left() >= sign_in.right(),
             "account actions must remain separate when the panel is narrow"
         );
+    }
+}
+
+#[cfg(test)]
+mod focus_tests {
+    use super::*;
+
+    #[test]
+    fn game_ownership_status_follows_account_switching_without_other_account_fallback() {
+        let mut accounts = Accounts::default();
+        for uuid in ["owner", "other"] {
+            accounts.accounts.push(account::Account {
+                uuid: uuid.into(),
+                name: uuid.into(),
+                skin: None,
+                cape: None,
+            });
+        }
+        let status = |state| account::session::Status {
+            state,
+            expires_at: None,
+            message: String::new(),
+        };
+        let mut statuses = HashMap::from([
+            ("owner".into(), status(account::session::State::Ready)),
+            (
+                "other".into(),
+                status(account::session::State::OwnershipRequired),
+            ),
+        ]);
+        accounts.selected = Some("other".into());
+        assert_eq!(selected_owner_status(&accounts, &statuses), Some(false));
+        accounts.selected = Some("owner".into());
+        assert_eq!(selected_owner_status(&accounts, &statuses), Some(true));
+        accounts.selected = Some("other".into());
+        statuses.insert("other".into(), status(account::session::State::Retry));
+        assert_eq!(selected_owner_status(&accounts, &statuses), None);
+        statuses.insert("other".into(), status(account::session::State::Ready));
+        assert_eq!(selected_owner_status(&accounts, &statuses), Some(true));
+    }
+
+    #[test]
+    fn only_successful_interactive_browser_sign_in_requests_foreground_focus() {
+        let signed_in = Status::SignedIn(Profile {
+            subject: "isolated-test-subject".into(),
+            name: None,
+            email: None,
+            username: None,
+        });
+        assert!(completed_browser_sign_in(
+            &Status::WaitingForBrowser,
+            &signed_in
+        ));
+        assert!(!completed_browser_sign_in(&Status::Checking, &signed_in));
+        assert!(!completed_browser_sign_in(&Status::SignedOut, &signed_in));
+        assert!(!completed_browser_sign_in(
+            &Status::WaitingForBrowser,
+            &Status::Cancelled
+        ));
+        assert!(!completed_browser_sign_in(
+            &Status::WaitingForBrowser,
+            &Status::Error(Failure::Network)
+        ));
     }
 }
