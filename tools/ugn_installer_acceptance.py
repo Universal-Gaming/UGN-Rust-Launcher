@@ -164,7 +164,7 @@ def environment(root):
         if key != "HORIZON_LAUNCHER_LOCATION_FILE":
             path.mkdir(parents=True, exist_ok=True)
         result[key] = str(path)
-    result.update(HORIZON_LAUNCHER_NO_SELF_UPDATE="1", UGN_LAUNCHER_NO_UPDATE_CHECK="1",
+    result.update(HORIZON_LAUNCHER_NO_SELF_UPDATE="1", UGN_LAUNCHER_NO_UPDATE_CHECK="1", HORIZON_NO_KEYCHAIN="1",
                   HORIZON_NO_AUDIO="1", HORIZON_TELEMETRY_URL="off", HORIZON_NO_HEARTBEAT="1")
     return result
 
@@ -199,7 +199,7 @@ def mcp_startup(exe, root, env):
     check(exe.resolve().is_relative_to(root), "Refusing to start a program outside the QA directory")
     started = time.monotonic()
     with (root / "installed-startup.stderr.txt").open("wb") as stderr:
-        process = subprocess.Popen([str(exe), "mcp", "--stdio"], cwd=root, env=env,
+        process = subprocess.Popen([str(exe), "mcp"], cwd=root, env=env,
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr,
                                    creationflags=subprocess.CREATE_NO_WINDOW)
         ready = queue.Queue()
