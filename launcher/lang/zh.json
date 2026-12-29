@@ -2218,5 +2218,6 @@
   "UGN Worlds. Based on Horizon, by the Horizon Team and contributors. LGPL-3.0-or-later; earlier MIT code and third-party licenses remain included.": "UGN Worlds 基于 Horizon，由 Horizon 团队及贡献者开发。保留 LGPL-3.0-or-later、早期 MIT 代码和第三方许可证。",
   "UGN Worlds keeps diagnostics on this computer. Automatic telemetry uploads and the upstream player-count service are disabled.": "UGN Worlds 将诊断信息保存在此电脑上。已禁用自动遥测上传和上游玩家统计服务。",
   "Disabled in this UGN Worlds preview.": "此 UGN Worlds 预览版已禁用。",
-  "UGN Worlds does not send the upstream player-count ping. Diagnostic logs stay on this computer.": "UGN Worlds 不会发送上游玩家统计请求。诊断日志保存在此电脑上。"
+  "UGN Worlds does not send the upstream player-count ping. Diagnostic logs stay on this computer.": "UGN Worlds 不会发送上游玩家统计请求。诊断日志保存在此电脑上。",
+  "{error}; restoring the previous image failed: {rollback}. Preserved at {path}": "{error}；恢复原有程序文件失败：{rollback}。文件已保留在 {path}"
 }
