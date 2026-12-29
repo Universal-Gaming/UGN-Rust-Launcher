@@ -1,0 +1,16 @@
+name: Feature request
+description: Suggest an improvement within UGN Worlds' supported capabilities
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What player problem should this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Suggested behavior
+      description: Include the platform and any relevant alternatives.
+    validations:
+      required: true

@@ -1,16 +1,24 @@
 # UGN Worlds
 
-**Developed by UGN Studios · Preview 1 · v0.1.0**
+<p align="center"><img src="crates/horizon-theme/art/ugn-worlds-wordmark.png" width="540" alt="UGN Worlds by UGN Studios"></p>
+
+**UGN Studios · Windows x64 · Preview 5 development candidate**
+
+[Website and downloads](https://launcher.universalgaming.us/) · [Published Windows previews](https://github.com/Universal-Gaming/UGN-Launcher/releases) · [Installation and troubleshooting](docs/ugn-windows-installer.md) · [Security](SECURITY.md)
+
+Preview 4 is the latest published release. Preview 5 changes in this branch are under verification and have not been published. Download only artifacts attached to the official UGN-Launcher releases and compare their SHA-256 checksums. Players do not need Rust or a development environment.
 
 A native Rust Minecraft-compatible client and dedicated server developed from Horizon. Minecraft Java Edition ownership is required. No Minecraft files are distributed here.
 
-Development branch: [`development/preview-1`](https://github.com/Universal-Gaming/UGN-Worlds/tree/development/preview-1). The original `main` branch is preserved.
+This checkout continues the published Windows launcher source `bc71cb6d40a50dfc771f8c91b190cedaab5922f6` in an isolated release worktree. The older `development/preview-1` checkout and its uncommitted work remain preserved. Android development has a separate branch; no verified Android download is available.
 
 The UGN launcher selects this fork's locally compiled client and preserves Microsoft authentication and ownership checks. UGN menu identity, cosmic purple/cyan colors, window titles, icons, Windows metadata, credits and diagnostic branding are implemented. Existing technical crate names and resource formats remain compatible. Remote upstream game, launcher and server updates are disabled for this preview.
 
 The pinned game is **Minecraft Java Edition 26.3**, native protocol **777**, with **Java 25** for preparation. A JDK 25 is needed for the original exporters when no precompiled bundle is available. Builds require Rust 1.95+ and Windows x64 MSVC tools.
 
-**Microsoft sign-in is not configured in this checkout.** UGN needs its own Azure public client ID approved for Minecraft authentication, configured as `HORIZON_MSA_CLIENT_ID` at build time or in the launcher's environment. No passwords or tokens should be sent to developers. The ownership gate remains active.
+For Minecraft access, the complete Windows package includes the unchanged official Horizon 0.2.110 compatibility provider. Choose **Set up UGN Worlds**, sign in through that provider with an owning account, close its window, then choose **Finish online setup**. It verifies ownership, downloads missing authorized resources and managed Java, and prepares the bundled UGN game. Existing compatible files can be detected and reused without changing the original installation. **Play UGN Worlds** opens the normal title; **Join UGN server** connects to the optional `play.universalgaming.us` server.
+
+UGN Microsoft profile sign-in is a separate identity feature and grants no Minecraft ownership or service entitlement. Direct Minecraft sign-in through a UGN application remains unavailable until a Minecraft-approved public client ID is supplied; no provider registration is copied or substituted. Never send passwords, tokens or client secrets to developers.
 
 Build the client, resource preparer, dedicated server, control tool and launcher:
 
@@ -29,7 +37,9 @@ python tools/ugn_preview_smoke.py --game target/fast/horizon-client.exe --scenar
 
 JSON results, executable hashes, transcripts, logs and real renderer screenshots stay in ignored `.local/ugn-qa/`. Tests cover mining, inventory crafting, building, movement, save/reload, and two intentionally offline local LAN clients. These checks do not establish Microsoft authentication, live Velocity/Paper gameplay, audio, complete parity or manual playthrough verification.
 
-`python tools/ci/fetch_dxc.py target/fast` fetches the pinned DirectX compiler and licenses. `python tools/package_ugn_preview.py` creates a public portable ZIP from explicit inputs, excluding proprietary assets, accounts and worlds. The [Windows preview workflow](https://github.com/Universal-Gaming/UGN-Worlds/actions/workflows/ugn-preview-windows.yml) builds all components, runs focused tests, validates Windows imports, generates checksums and retains artifacts for 30 days. CI uses the static MSVC runtime. No installer is included in this development package.
+The complete installer uses [tools/package_ugn_windows_installer.py](tools/package_ugn_windows_installer.py) and explicit public inventories. It includes the launcher, pinned native game, unchanged provider, resource exporters, graphics support, dependency notices and the signed Microsoft runtime prerequisite. The portable packager derives the same public payload and verifies every file. Licensed resources, accounts, credentials and worlds are excluded. Runtime helper pins and corresponding sources are recorded in the package; source builds alone are not a complete player distribution.
+
+The older Preview 1 workflow remains historical baseline tooling. See [the release acceptance record](docs/ugn-release-acceptance.md) for current test scope, dependency findings and outstanding gates. A successful compile or an uploaded diagnostic artifact does not establish a verified release.
 
 [Release notes and limitations](docs/ugn-preview-release-notes.md) · [UGN website](https://universalgaming.us) · [Architecture](docs/architecture.md) · [Forking and services](docs/forking.md)
 

@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Installation and troubleshooting
+    url: https://launcher.universalgaming.us/
+    about: Official Windows downloads and setup help
+  - name: Report a security vulnerability privately
+    url: https://github.com/Universal-Gaming/UGN-Worlds/security/advisories/new
+    about: Do not disclose credentials or vulnerabilities in public bug reports

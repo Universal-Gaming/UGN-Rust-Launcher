@@ -1,0 +1,31 @@
+name: Bug report
+description: Report a reproducible UGN Worlds preview problem
+body:
+  - type: markdown
+    attributes:
+      value: "For security issues use the private reporting link in SECURITY.md. Never attach account stores, tokens, private resources or personal worlds."
+  - type: input
+    id: version
+    attributes:
+      label: Launcher version and download source
+      placeholder: "0.1.0-preview.4, official UGN-Launcher release"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Windows version and graphics hardware
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Include the expected behavior and what actually happened.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Sanitized error or log excerpt
+      description: Remove account identities, personal paths, server secrets and credentials.
