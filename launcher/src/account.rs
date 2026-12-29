@@ -2453,8 +2453,9 @@ fn launch_with_selection(
         let after = serde_json::to_string(&secrets).ok();
         if after != before {
             if let Some(text) = after {
-                // The game still starts; the player hears why the next launch may ask again.
-                if let Err(e) = store.set(&account.uuid, &text) {
+                // Only a valid owner's launch needs a warning about its next sign-in. A
+                // refused account does not start a game, even when saving that refusal fails.
+                if let Some(e) = store.set(&account.uuid, &text).err().filter(|_| owned) {
                     let said = format!(
                         "{}'s renewed sign-in couldn't be saved in the keychain ({e}): you may \
                          have to sign in again next time.",
