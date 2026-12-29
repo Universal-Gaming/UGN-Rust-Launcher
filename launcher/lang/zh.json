@@ -2206,5 +2206,7 @@
   "Developed by UGN Studios from the Horizon foundation.": "由 UGN Studios 基于 Horizon 开发。",
   "Horizon Team and contributor credits, LGPL-3.0-or-later, earlier MIT grants and third-party notices remain included. UGN branding does not replace those licenses.": "保留 Horizon 团队和贡献者署名、LGPL-3.0-or-later、早期 MIT 授权以及第三方声明。UGN 品牌不替代这些许可证。",
   "Not an official Minecraft product. Not affiliated with Mojang or Microsoft.": "不是 Minecraft 官方产品，与 Mojang 或 Microsoft 无关联。",
-  "The launcher checks UGN release metadata at startup. Review update notices above, or open Updates to check again. Installing an update requires your choice; worlds stay in the separate game folder.": "启动器会在启动时检查 UGN 发布信息。请查看上方的更新通知，或打开“更新”重新检查。安装更新需由您选择，世界仍保存在单独的游戏文件夹中。"
+  "The launcher checks UGN release metadata at startup. Review update notices above, or open Updates to check again. Installing an update requires your choice; worlds stay in the separate game folder.": "启动器会在启动时检查 UGN 发布信息。请查看上方的更新通知，或打开“更新”重新检查。安装更新需由您选择，世界仍保存在单独的游戏文件夹中。",
+  "The linked installation folder was preserved.": "已保留链接的安装文件夹。",
+  "The legacy launcher has no verified installed-file inventory. Its program and backups were preserved; remove them manually if they are no longer needed.": "旧版启动器没有经过验证的已安装文件清单。其程序和备份已保留；如果不再需要，请手动删除。"
 }
