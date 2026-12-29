@@ -39,4 +39,19 @@ The original LGPL-3.0-or-later license, earlier MIT grants, Horizon authorship a
 
 ## Fresh verification
 
-Fresh build, test, gameplay and packaging evidence will be recorded here after each operation completes. Prior December 15 reports remain historical evidence for their exact binary hashes. No pending check is counted as a pass.
+The native game extracted from the public Preview 4 installer and complete portable package was tested again on December 28 (Pacific time). Its SHA-256 is `fc85cdfdfab359dd836ecd71ed589429e08de36426b981960219bbc28b600517`, 178,319,872 bytes, corresponding to the separately pinned native build `9baefb5aecdc54175063ed35007d05df8f38a7e2`. This is a fresh test of the existing packaged native binary, not a new native compilation.
+
+| Fresh native check | Result | Scope |
+| --- | --- | --- |
+| Survival | PASS, 89.71 seconds | Menu creation, mining/pickup, inventory crafting, actual plank placement and save/reopen. |
+| Creative | PASS, 24.00 seconds | Generated world, movement/jump, placement/mining and save/reopen. |
+| Local multiplayer | PASS, 20.05 seconds | Two intentionally offline local LAN clients; player list, block/inventory/chat/entity updates and reconnect state. |
+| Settings | PASS, 8.31 seconds | Actual About/Settings widgets and FOV/render-distance/cloud persistence across restart. |
+
+All test processes exited cleanly. Tests rendered offscreen at 960 × 540 with a 60 FPS cap, explicitly selected private prepared resources and unique isolated saves; audio was disabled. The survival harness retained a failed nearby-placement search in dense vegetation, then used its documented explicit stone-floor/clear-air fixture in that scratch world. Actual survival placement subsequently consumed a crafted plank. This fallback does not claim the original placement heuristic or optional item-drop step passed. Screenshots were produced by the renderer; the survival image was visually inspected.
+
+Evidence is retained in `.local/release-gameplay-qa/20261229T022405.466537Z/report.json`, scenario transcripts, logs and PNG captures in this worktree. The harness's optional Git HEAD probe returned no value; that field is not used as binary provenance. The public package inventory and native pin above identify the executable. No profile, account store, token or player world entered the public package.
+
+The portable builder's seven corruption/inventory/entry-type/reproducibility checks and four isolated actual executable startup probes passed. The Preview 4 portable ZIP is 272,606,849 bytes, SHA-256 `f0346ef4beecc6454ee3dc95d48264c2254ff6e913f770b0827123ae77156303`, with 1,779 files. See [portable verification](ugn-portable-verification-2026-12-28.md). It includes unmodified Microsoft-signed app-local runtime DLLs from the licensed Visual Studio redistributables.
+
+Fresh launcher compilation, integration and candidate installer checks remain in progress. Prior December 15 reports remain historical evidence for their exact binary hashes. No pending check is counted as a pass.
