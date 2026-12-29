@@ -1,4 +1,4 @@
-name: UGN Windows release candidate
+name: UGN Rust Launcher Windows release candidate
 
 on:
   pull_request:
@@ -38,6 +38,7 @@ jobs:
       CARGO_BUILD_JOBS: '2'
       RUSTFLAGS: -C target-feature=+crt-static -C debuginfo=0
       HORIZON_NO_KEYCHAIN: '1'
+      HORIZON_MSA_CLIENT_ID: ${{ vars.UGN_MINECRAFT_CLIENT_ID }}
       HORIZON_NO_AUDIO: '1'
       HORIZON_LAUNCHER_NO_SELF_UPDATE: '1'
       UGN_LAUNCHER_NO_UPDATE_CHECK: '1'
@@ -84,6 +85,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Launcher tests failed; candidate packaging is blocked' }
       - name: Build the committed static Windows launcher
         run: cargo build --locked --release --target x86_64-pc-windows-msvc --manifest-path launcher/Cargo.toml
+      - name: Build the matching branded native client
+        run: cargo build --locked --profile fast --target x86_64-pc-windows-msvc -p horizon-game --bin horizon-client
       - name: Download the pinned public Preview 4 donor
         env:
           GH_TOKEN: ${{ github.token }}
@@ -109,13 +112,15 @@ jobs:
         run: |
           $launcher = 'launcher/target/x86_64-pc-windows-msvc/release/horizon-launcher.exe'
           $checksum = (Get-FileHash -LiteralPath $launcher -Algorithm SHA256).Hash.ToLowerInvariant()
-          $arguments = @('tools/assemble_ugn_candidate.py', '--baseline-installer', 'inputs/UGN-Worlds-Setup-Windows-x64.exe', '--launcher', $launcher, '--launcher-sha256', $checksum, '--source-revision', $env:GITHUB_SHA, '--vc-runtime-dir', $env:UGN_CRT_DIRECTORY, '--out', 'dist/candidate')
+          $native = 'target/x86_64-pc-windows-msvc/fast/horizon-client.exe'
+          $nativeChecksum = (Get-FileHash -LiteralPath $native -Algorithm SHA256).Hash.ToLowerInvariant()
+          $arguments = @('tools/assemble_ugn_candidate.py', '--baseline-installer', 'inputs/UGN-Worlds-Setup-Windows-x64.exe', '--launcher', $launcher, '--launcher-sha256', $checksum, '--native-client', $native, '--native-client-sha256', $nativeChecksum, '--native-source-revision', $env:GITHUB_SHA, '--source-revision', $env:GITHUB_SHA, '--vc-runtime-dir', $env:UGN_CRT_DIRECTORY, '--out', 'dist/candidate')
           if ($env:UGN_CANDIDATE_TAG) { $arguments += @('--release-tag', $env:UGN_CANDIDATE_TAG) }
           python @arguments
           if ($LASTEXITCODE -ne 0) { throw 'Candidate assembly failed' }
       - uses: actions/upload-artifact@v4
         with:
-          name: UGN-Worlds-Windows-candidate-${{ github.sha }}
+          name: UGN-Rust-Launcher-Windows-candidate-${{ github.sha }}
           path: dist/candidate/*
           if-no-files-found: error
           retention-days: 30

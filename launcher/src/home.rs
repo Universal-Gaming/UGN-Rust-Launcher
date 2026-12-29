@@ -28,18 +28,18 @@ impl Launcher {
             if tag.is_empty() {
                 "Minecraft"
             } else {
-                "UGN Worlds"
+                "UGN Rust Launcher"
             },
             |i| i.name.as_str(),
         );
         let mut what = vec![format!("Minecraft: Java Edition {game}")];
         let local_preview = horizon_launcher::preview_play::requested();
         if local_preview {
-            what.push(tr("UGN Worlds Preview 1").into());
+            what.push(tr("UGN Rust Launcher").into());
         }
         if !tag.is_empty() {
             what.push(format!(
-                "UGN Worlds {}",
+                "UGN Rust Launcher {}",
                 horizon_launcher::nightly::label(tag)
                     .or_else(|| horizon_launcher::build_import::label(tag))
                     .unwrap_or_else(|| tag.trim_start_matches('v').to_string())
@@ -122,7 +122,7 @@ impl Launcher {
                 shell::text(night::UI, c(n.ink_soft)).child(if self.client.is_some() {
                     tr(developer_play::LOCAL_PREVIEW_NOTICE)
                 } else {
-                    tr("Start UGN Worlds with your online account for Singleplayer and Multiplayer.")
+                    tr("Start UGN Rust Launcher with your online account for Singleplayer and Multiplayer.")
                 })
             }))
             .child(

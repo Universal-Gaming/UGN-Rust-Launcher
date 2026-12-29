@@ -1,6 +1,6 @@
-# UGN Worlds Windows installer
+# UGN Rust Launcher Windows installer
 
-`UGN-Worlds-Setup-Windows-x64.exe` is a self-contained, per-user Windows x64
+`UGN-Rust-Launcher-Setup.exe` and `UGN-Rust-Launcher-Setup-Windows-x64.exe` contain identical bytes. The latter is a self-contained, per-user Windows x64
 development installer. It opens the existing UGN setup wizard, installs every
 checksum-verified public runtime file, creates Start menu and optional desktop
 shortcuts, and registers an uninstall entry. The game installs per user. If the
@@ -18,21 +18,23 @@ This remains an unsigned development preview.
 
 ## First run
 
-Open **UGN Worlds Launcher** from the Start menu or desktop and complete its
+Open **UGN Rust Launcher** from the Start menu or desktop and complete its
 appearance welcome. The current flow keeps game-account controls, required-file
 preparation and native game launching in UGN. No second Horizon application is
 opened for setup or Play.
 
-**Current blocking configuration:** no Minecraft-approved UGN public application
-ID has been supplied. The game-account panel therefore reports that Microsoft
-sign-in for Minecraft is not enabled. Normal game sign-in, ownership-gated
-resource preparation and Play cannot complete until that application is approved
-and configured. Optional **UGN identity (optional)** does not grant game access.
-Do not use another launcher's client ID or import its account credentials.
+**Current registration status:** UGN's own public Microsoft application has
+been renamed for UGN Rust Launcher and saved with public device flow enabled.
+Xbox/Minecraft service authorization and real owning-account acceptance remain
+under test. A saved registration does not establish Minecraft approval or
+ownership. Game sign-in, required-file setup and normal Play must each succeed
+through the selected game account before they can be described as verified.
+**UGN identity (optional)** does not grant game access. Do not use another
+launcher's client ID or import its account credentials.
 
-After that configuration is supplied, the intended acceptance path is:
+Once game-service authorization is established, the acceptance path is:
 
-1. In **Accounts**, use **Sign in to play UGN Worlds** and **Sign in with Microsoft**
+1. In **Accounts**, use **Sign in to play UGN Rust Launcher** and **Sign in with Microsoft**
    for the account that owns Minecraft: Java Edition. Complete Microsoft's normal
    browser/device-code authentication yourself. No password is entered into UGN.
 2. UGN verifies the selected Minecraft profile and ownership. Detect existing
@@ -41,7 +43,7 @@ After that configuration is supplied, the intended acceptance path is:
 3. Prepare required files inside UGN. Downloads, managed Java and the native
    resource preparer use the launcher's progress/error/retry controls. Existing
    installations remain unchanged; private licensed data stays on the player's PC.
-4. Start **Play UGN Worlds** after ownership and preparation succeed. It launches
+4. Start **Play UGN Rust Launcher** after ownership and preparation succeed. It launches
    the bundled UGN native client. Optional **Join UGN server** uses the same
    authenticated native session for `play.universalgaming.us`.
 5. Refresh, switch or sign out of the Minecraft account in UGN's account controls.
@@ -107,7 +109,7 @@ compiler checks and targeted launcher tests, then commit the verified source.
 `tools/package_ugn_windows_installer.py` stages only explicit public inventories
 and verifies binary architecture, dependency names, native game pins, original
 exporter classes, every file SHA-256 and the payload ZIP CRCs. A full 40-character
-source revision and a clean tracked working tree are required. Candidate assembly
+source revision and a clean tracked working tree are required. Supply the freshly built native client with `--native-client`, its verified `--native-client-sha256` and the matching `--native-source-revision`; the candidate may not relabel an older game binary as newly built. The branded game entrypoint is `UGN-Rust-Launcher-Client.exe`. Candidate assembly
 first verifies the entire exact Preview 4 donor, including its historical provider
 pin, before selecting native runtime files. No `compatibility-provider/` file is
 allowed in a newly assembled candidate. App-local portable CRT files are resolved
@@ -143,7 +145,8 @@ UGN needs its own approved Microsoft public desktop application for Xbox and
 Minecraft services. The existing technical configuration key is
 `HORIZON_MSA_CLIENT_ID` at build time or in the process environment. A public
 application ID is not a client secret; a desktop client must not embed a secret.
-UGN's separate profile-only OIDC registration does not authorize Minecraft
-services. No approved game application ID is included in this candidate, and
-setting an arbitrary ID is not approval. Keep this configuration out of the
+The optional profile-only OIDC sign-in does not prove Minecraft service
+authorization. The existing UGN public registration has public device flow enabled;
+its Minecraft service approval is still being tested. Merely saving a public ID
+or supplying an arbitrary one is not approval. Keep this configuration out of the
 ordinary player setup flow.

@@ -25,10 +25,12 @@ MAX_ARCHIVE = 512 * 1024 * 1024
 MAX_EXPANDED = 2 * 1024 * 1024 * 1024
 # The pinned native game was compiled with MSVC 14.51.36231.
 MIN_CRT_VERSION = (14, 51, 36231, 0)
-FOLDER = "UGN-Worlds"
-FILENAME = "UGN-Worlds-Portable.zip"
+FOLDER = "UGN-Rust-Launcher"
+FILENAME = "UGN-Rust-Launcher-Portable.zip"
+CLIENT_ALIAS = "UGN-Rust-Launcher-Client.exe"
+LEGACY_CLIENT_ALIAS = "UGN-Worlds.exe"
 REQUIRED = {
-    "horizon-launcher.exe", "UGN-Worlds.exe", "horizon-client.exe",
+    "horizon-launcher.exe", CLIENT_ALIAS, "horizon-client.exe",
     "horizon-prepare.exe", "research-lock.json", "LICENSE",
     "UGN-LAUNCHER-VERSION.txt",
 }
@@ -133,7 +135,8 @@ def verify_payload(archive):
             and type(manifest["version"]) is int and manifest["version"] == 1, "Unsupported public inventory schema")
     require(isinstance(manifest["source_revision"], str) and re.fullmatch(r"[0-9a-f]{40}", manifest["source_revision"]), "Missing exact payload source revision")
     files = manifest["files"]
-    require(isinstance(files, dict) and REQUIRED <= files.keys(), "Public payload is incomplete")
+    require(isinstance(files, dict) and (REQUIRED - {CLIENT_ALIAS}) <= files.keys()
+            and (CLIENT_ALIAS in files or LEGACY_CLIENT_ALIAS in files), "Public payload is incomplete")
     if any(name.split('/')[0].lower() == 'compatibility-provider' for name in files):
         require(LEGACY_PROVIDER <= files.keys(), "Historical provider inventory is incomplete")
     require(all(isinstance(v, str) and re.fullmatch(r"[0-9a-f]{64}", v) for v in files.values()), "Invalid public inventory checksum")
@@ -148,7 +151,8 @@ def verify_payload(archive):
         with archive.open(entry) as stream:
             actual = hashlib.file_digest(stream, "sha256").hexdigest()
         require(actual == expected, "Public payload file checksum failed: " + name)
-    require(files["UGN-Worlds.exe"] == files["horizon-client.exe"], "Native game aliases differ")
+    require(all(files[name] == files["horizon-client.exe"] for name in [CLIENT_ALIAS, LEGACY_CLIENT_ALIAS] if name in files),
+            "Native game aliases differ")
     version = archive.read("payload/UGN-LAUNCHER-VERSION.txt").decode("utf-8").strip()
     require(re.fullmatch(r"\d+\.\d+\.\d+(?:-preview\.\d+)?", version), "Invalid payload release version")
     return manifest, raw_manifest, version
@@ -226,7 +230,7 @@ def build(installer, expected_sha256, out, runtime_directory=None):
         manifest, raw_manifest, version = verify_payload(source)
         additions, runtime_metadata = app_local_runtime(source, manifest["files"], runtime_directory)
         files = dict(manifest["files"])
-        alias = "UGN-Worlds-Launcher.exe"
+        alias = "UGN-Rust-Launcher.exe"
         require(all(name == alias or name.lower() != alias.lower() for name in files), "Case-aliased launcher filename")
         if alias in files:
             require(files[alias] == files["horizon-launcher.exe"], "Launcher aliases differ")
@@ -261,9 +265,9 @@ def build(installer, expected_sha256, out, runtime_directory=None):
                 "these actions remain unavailable until configured. UGN identity grants no ownership.\n"
             )
         additions["README-PORTABLE.txt"] = (
-            "UGN Worlds Windows x64 " + version + " - portable development preview\n\n"
-            "Extract the complete UGN-Worlds folder to a writable local folder, then open\n"
-            "UGN-Worlds-Launcher.exe. Keep every file and subfolder together.\n"
+            "UGN Rust Launcher Windows x64 " + version + " - portable development preview\n\n"
+            "Extract the complete UGN-Rust-Launcher folder to a writable local folder, then open\n"
+            "UGN-Rust-Launcher.exe. Keep every file and subfolder together.\n"
             "Signed Microsoft C/C++ runtime DLLs are included beside programs that need them.\n"
             "You do not need Rust, Visual Studio or a separately installed Java runtime.\n"
             + setup_guidance +

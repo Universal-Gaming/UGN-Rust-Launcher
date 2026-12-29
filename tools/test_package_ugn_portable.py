@@ -23,10 +23,12 @@ def pe_x64():
     return bytes(data)
 
 
-def fixture(directory, extra=None, checksum_error=False, zip_extra=None, raw_manifest=None):
+def fixture(directory, extra=None, checksum_error=False, zip_extra=None, raw_manifest=None, legacy_alias=False):
     files = {name: pe_x64() if name.endswith(".exe") else b"public" for name in portable.REQUIRED}
     files["UGN-LAUNCHER-VERSION.txt"] = b"0.1.0-preview.4\n"
     files.update(extra or {})
+    if legacy_alias:
+        files[portable.LEGACY_CLIENT_ALIAS] = files.pop(portable.CLIENT_ALIAS)
     sums = {name: portable.digest(data) for name, data in files.items()}
     if checksum_error:
         sums["LICENSE"] = "0" * 64
@@ -57,7 +59,7 @@ class PortableTests(unittest.TestCase):
             self.assertEqual(first["version"], "0.1.0-preview.4")
             with ZipFile(root / "first" / portable.FILENAME) as archive:
                 prefix = portable.FOLDER + "/"
-                self.assertEqual(archive.read(prefix + "UGN-Worlds-Launcher.exe"), pe_x64())
+                self.assertEqual(archive.read(prefix + "UGN-Rust-Launcher.exe"), pe_x64())
                 self.assertFalse(any(name.startswith(prefix + "compatibility-provider/") for name in archive.namelist()))
                 for line in archive.read(prefix + "SHA256SUMS.txt").decode().splitlines():
                     expected, name = line.split("  ", 1)
@@ -70,11 +72,11 @@ class PortableTests(unittest.TestCase):
         for historical in [False, True]:
             with self.subTest(historical=historical), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
-                extra = {"UGN-Worlds.exe": native, "horizon-client.exe": native}
+                extra = {portable.CLIENT_ALIAS: native, "horizon-client.exe": native}
                 if historical:
                     extra.update({"compatibility-provider/horizon-launcher.exe": legacy,
                                   "compatibility-provider/SOURCE.txt": b"Historical provider provenance"})
-                installer, checksum = fixture(root, extra=extra)
+                installer, checksum = fixture(root, extra=extra, legacy_alias=historical)
                 runtime = root / "redist"
                 runtime.mkdir()
                 (runtime / "vcruntime140.dll").write_bytes(crt)

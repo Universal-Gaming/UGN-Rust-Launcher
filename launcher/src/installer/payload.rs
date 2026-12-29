@@ -132,7 +132,6 @@ fn read_manifest(path: &Path) -> Result<Manifest, String> {
 fn required(manifest: &Manifest) -> Result<(), String> {
     for name in [
         "horizon-launcher.exe",
-        "UGN-Worlds.exe",
         "horizon-client.exe",
         "horizon-prepare.exe",
         "horizon-ctl.exe",
@@ -151,7 +150,15 @@ fn required(manifest: &Manifest) -> Result<(), String> {
             return Err(tr("The Windows installer is incomplete. Download the complete verified setup program.").into());
         }
     }
-    if manifest.files["UGN-Worlds.exe"] != manifest.files["horizon-client.exe"] {
+    let aliases = ["UGN-Rust-Launcher-Client.exe", "UGN-Worlds.exe"];
+    if !aliases
+        .iter()
+        .any(|name| manifest.files.contains_key(*name))
+        || aliases
+            .iter()
+            .filter_map(|name| manifest.files.get(*name))
+            .any(|hash| hash != &manifest.files["horizon-client.exe"])
+    {
         return Err(tr("The installer's bundled UGN game executables do not match.").into());
     }
     Ok(())
@@ -354,7 +361,7 @@ mod tests {
         };
         for name in [
             "horizon-launcher.exe",
-            "UGN-Worlds.exe",
+            "UGN-Rust-Launcher-Client.exe",
             "horizon-client.exe",
             "horizon-prepare.exe",
             "horizon-ctl.exe",
@@ -393,7 +400,7 @@ mod tests {
             b"native fixture"
         );
         assert_eq!(
-            fs::read(destination.join("UGN-Worlds.exe")).unwrap(),
+            fs::read(destination.join("UGN-Rust-Launcher-Client.exe")).unwrap(),
             b"native fixture"
         );
         assert!(destination.join(OWNED).is_file());

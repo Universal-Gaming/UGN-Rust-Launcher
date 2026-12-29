@@ -107,7 +107,7 @@ impl Loading {
             .map(f64::from);
         self.fullscreen = horizon_client::window::FullscreenState::new(fullscreen);
         let attributes = horizon_client::window::with_icon(
-            Window::default_attributes().with_title("UGN Worlds - Preview 1"),
+            Window::default_attributes().with_title("UGN Rust Launcher"),
         );
         // Wayland names the window by its app id, which the horizon.desktop entry matches.
         #[cfg(target_os = "linux")]

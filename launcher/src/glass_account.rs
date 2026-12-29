@@ -136,7 +136,7 @@ impl Launcher {
             || matches!(self.sign_in_state, Some(SignInState::Done(_)));
         let first = !has_accounts && self.sign_in_target.is_none();
         let heading = if first {
-            tr("Sign in to play UGN Worlds").to_string()
+            tr("Sign in to play UGN Rust Launcher").to_string()
         } else {
             title
         };
@@ -222,7 +222,7 @@ impl Launcher {
                         .mt(px(12.))
                         .line_height(px(18.))
                         .child(tr(
-                            "Microsoft's own page opens in your browser. UGN Worlds never sees your \
+                            "Microsoft's own page opens in your browser. UGN Rust Launcher never sees your \
                              password.",
                         )),
                 )

@@ -80,7 +80,7 @@ impl Launcher {
                     .text_size(px(28.))
                     .line_height(px(34.))
                     .text_color(white(ink::FULL))
-                    .child(tr("Make UGN Worlds yours")),
+                    .child(tr("Make UGN Rust Launcher yours")),
             )
             .child(ui::text(14., FontWeight::NORMAL, ink::BODY).child(tr(
                 "Pick a look to start with. You can change the appearance later in Settings.",
@@ -147,7 +147,7 @@ impl Launcher {
                     .gap(px(2.))
                     .children(self.installing.as_ref().map(|(_, p)| {
                         ui::tabular(ui::text(13., FontWeight::NORMAL, ink::BODY)).child(trf(
-                            "Installing UGN Worlds… {percent}%",
+                            "Installing UGN Rust Launcher… {percent}%",
                             &[(
                                 "percent",
                                 &((p.clamp(0., 1.) * 100.).round() as u32).to_string(),

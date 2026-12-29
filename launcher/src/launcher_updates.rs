@@ -11,11 +11,13 @@ pub const METADATA_URL: &str = horizon_addresses::UGN_LAUNCHER_METADATA;
 
 const REPOSITORY: &str = horizon_addresses::UGN_LAUNCHER_REPOSITORY;
 const SOURCE_REPOSITORY: &str = horizon_addresses::UGN_SOURCE;
-const INSTALLER_FILENAME: &str = "UGN-Worlds-Setup-Windows-x64.exe";
+const INSTALLER_FILENAME: &str = "UGN-Rust-Launcher-Setup-Windows-x64.exe";
+const LEGACY_INSTALLER_FILENAME: &str = "UGN-Worlds-Setup-Windows-x64.exe";
+const LEGACY_SOURCE_REPOSITORY: &str = "https://github.com/Universal-Gaming/UGN-Worlds";
 const MAX_METADATA_BYTES: usize = 16 * 1024;
 const MAX_INSTALLER_BYTES: u64 = 8 * 1024 * 1024 * 1024;
-const NETWORK_ERROR: &str = "Could not check for UGN Worlds updates. Check your connection and try again. You can continue using this launcher.";
-const METADATA_ERROR: &str = "The UGN Worlds update information is invalid or unsupported. Try again later. You can continue using this launcher.";
+const NETWORK_ERROR: &str = "Could not check for UGN Rust Launcher updates. Check your connection and try again. You can continue using this launcher.";
+const METADATA_ERROR: &str = "The UGN Rust Launcher update information is invalid or unsupported. Try again later. You can continue using this launcher.";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum UpdateStatus {
@@ -71,7 +73,7 @@ pub fn check() -> Result<UpdateStatus, String> {
             .set("Pragma", "no-cache")
             .set(
                 "User-Agent",
-                &format!("UGN-Worlds-Launcher/{CURRENT_VERSION}"),
+                &format!("UGN-Rust-Launcher/{CURRENT_VERSION}"),
             )
             .call()
             .map_err(|_| CheckError::Network)?;
@@ -229,17 +231,31 @@ fn validate(bytes: &[u8]) -> Result<Release, CheckError> {
     let release_version = version(&metadata.version).ok_or(CheckError::Metadata)?;
     let tag = release_tag(&metadata.release_url, &release_version).ok_or(CheckError::Metadata)?;
     let downloads = format!("{REPOSITORY}/releases/download/{tag}");
+    let (installer_filename, source_repository, source_archive) =
+        if metadata.filename == LEGACY_INSTALLER_FILENAME {
+            (
+                LEGACY_INSTALLER_FILENAME,
+                LEGACY_SOURCE_REPOSITORY,
+                "UGN-Worlds-Source",
+            )
+        } else {
+            (
+                INSTALLER_FILENAME,
+                SOURCE_REPOSITORY,
+                "UGN-Rust-Launcher-Source",
+            )
+        };
     if metadata.schema_version != 1
         || metadata.platform != "windows-x64"
-        || metadata.filename != INSTALLER_FILENAME
-        || metadata.download_url != format!("{downloads}/{INSTALLER_FILENAME}")
+        || metadata.filename != installer_filename
+        || metadata.download_url != format!("{downloads}/{installer_filename}")
         || !hex(&metadata.sha256, 64)
         || !(1..=MAX_INSTALLER_BYTES).contains(&metadata.bytes)
         || !hex(&metadata.source_revision, 40)
-        || metadata.source_url != format!("{SOURCE_REPOSITORY}/tree/{}", metadata.source_revision)
+        || metadata.source_url != format!("{source_repository}/tree/{}", metadata.source_revision)
         || metadata.source_download_url
             != format!(
-                "{downloads}/UGN-Worlds-Source-{}.zip",
+                "{downloads}/{source_archive}-{}.zip",
                 &metadata.source_revision[..10]
             )
     {
@@ -267,20 +283,44 @@ mod tests {
             "schema_version": 1,
             "version": version,
             "platform": "windows-x64",
-            "filename": "UGN-Worlds-Setup-Windows-x64.exe",
-            "download_url": format!("https://github.com/Universal-Gaming/UGN-Launcher/releases/download/{tag}/UGN-Worlds-Setup-Windows-x64.exe"),
+            "filename": "UGN-Rust-Launcher-Setup-Windows-x64.exe",
+            "download_url": format!("https://github.com/Universal-Gaming/UGN-Launcher/releases/download/{tag}/UGN-Rust-Launcher-Setup-Windows-x64.exe"),
             "release_url": format!("https://github.com/Universal-Gaming/UGN-Launcher/releases/tag/{tag}"),
             "sha256": "08fa7f4ea995adb8b062b0cf1d444c91ad2e90cf727cf37e5c9c64bb2dff7b1f",
             "bytes": 328958759,
             "source_revision": "4a81cd698ff475186f13dabb8084fc5839ec8035",
-            "source_url": "https://github.com/Universal-Gaming/UGN-Worlds/tree/4a81cd698ff475186f13dabb8084fc5839ec8035",
-            "source_download_url": format!("https://github.com/Universal-Gaming/UGN-Launcher/releases/download/{tag}/UGN-Worlds-Source-4a81cd698f.zip"),
+            "source_url": "https://github.com/Universal-Gaming/UGN-Rust-Launcher/tree/4a81cd698ff475186f13dabb8084fc5839ec8035",
+            "source_download_url": format!("https://github.com/Universal-Gaming/UGN-Launcher/releases/download/{tag}/UGN-Rust-Launcher-Source-4a81cd698f.zip"),
             "unsigned": true
         })
     }
 
     fn check_manifest(current: &str, value: &Value) -> Result<UpdateStatus, CheckError> {
         check_using(current, || Ok(serde_json::to_vec(value).unwrap()))
+    }
+
+    #[test]
+    fn an_older_branded_feed_is_still_readable_without_changing_its_source_identity() {
+        let tag = "ugn-worlds-preview-4-20261215";
+        let mut legacy = manifest("0.1.0-preview.4", tag);
+        legacy["filename"] = json!(LEGACY_INSTALLER_FILENAME);
+        legacy["download_url"] = json!(format!(
+            "{REPOSITORY}/releases/download/{tag}/{LEGACY_INSTALLER_FILENAME}"
+        ));
+        legacy["source_url"] = json!(format!(
+            "{LEGACY_SOURCE_REPOSITORY}/tree/4a81cd698ff475186f13dabb8084fc5839ec8035"
+        ));
+        legacy["source_download_url"] = json!(format!(
+            "{REPOSITORY}/releases/download/{tag}/UGN-Worlds-Source-4a81cd698f.zip"
+        ));
+        assert_eq!(
+            check_manifest("0.1.0-preview.5", &legacy),
+            Ok(UpdateStatus::UpToDate)
+        );
+        legacy["source_url"] = json!(format!(
+            "{SOURCE_REPOSITORY}/tree/4a81cd698ff475186f13dabb8084fc5839ec8035"
+        ));
+        assert!(check_manifest("0.1.0-preview.5", &legacy).is_err());
     }
 
     #[test]

@@ -1,16 +1,18 @@
-# Single-application UGN candidate acceptance
+# UGN Rust Launcher candidate acceptance
 
 This checklist applies to the provider-free development candidate. Earlier
-Preview 4 and Preview 5 R1/R2 packages used a separate compatibility launcher;
+UGN Worlds Preview 4 and Preview 5 R1/R2 packages used a separate compatibility launcher;
 their authentication, setup and GUI evidence does not verify this changed flow.
 Use the new build's exact checksums and `candidate.json`; no final new artifact
 hash or real-account success is claimed here.
 
-**Blocking prerequisite:** the owner has not supplied a Minecraft-approved UGN
-Microsoft public client ID. Without it, game sign-in must explain that the build
-is not configured; ownership-gated downloads and normal Play must remain blocked.
-Optional UGN identity must never be treated as a Minecraft entitlement. Do not
-substitute another launcher's registration, credentials or session files.
+**Pending authorization prerequisite:** UGN's existing public application
+registration is saved with device flow enabled. Its Xbox/Minecraft authorization
+and real owning-account flow are still being tested. Registration alone is not
+Minecraft approval or ownership. An unconfigured or refused game sign-in must
+fail clearly; ownership-gated downloads and normal Play remain blocked without
+a valid owning game account. Optional UGN identity is not a Minecraft entitlement.
+Do not substitute another launcher's registration, credentials or session files.
 
 ## Package and default startup
 
@@ -21,17 +23,17 @@ substitute another launcher's registration, credentials or session files.
 2. On a clean Windows x64 PC/VM without Rust or Visual Studio, install normally.
    Allow the signed Microsoft VC prerequisite if needed. For portable testing,
    restore a separate clean snapshot, extract the whole ZIP and open
-   `UGN-Worlds-Launcher.exe`; do not let the installer test mask missing DLLs.
+   `UGN-Rust-Launcher.exe`; do not let the installer test mask missing DLLs.
 3. Exercise the actual no-argument first start with fresh settings. Complete the
    welcome and visit Play, Installations, Servers, Accounts, Settings, Updates,
    News, Support and About. Forced-page or preseeded-onboarding captures alone do
    not prove first-run behavior. Check ordinary and minimum window sizes.
-4. While no approved game ID exists, test the explicit unavailable state. Clicking
+4. When game authorization is unavailable or refused, test its explicit error state. Clicking
    ordinary Play or account setup must not open another launcher or silently
    enable local test mode. Optional profile-only success must leave game access
    unavailable.
 
-## After approved application configuration is supplied
+## Authorized game-account acceptance
 
 Use an authorized owning account and complete Microsoft's browser/device-code
 flow yourself. Keep passwords, tokens and account files private. Test:

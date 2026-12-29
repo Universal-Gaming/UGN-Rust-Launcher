@@ -12,7 +12,7 @@ pub(crate) mod cache_reuse;
 mod resource_reuse;
 
 const BASE: &str = "nightly-2026-12-13-7ec3f5b";
-const INSTANCE_NAME: &str = "UGN Worlds Online";
+const INSTANCE_NAME: &str = "UGN Rust Launcher Online";
 const LIMIT: u64 = 1024 * 1024;
 
 fn account_ready(response: &Value) -> bool {
@@ -487,11 +487,11 @@ mod tests {
             Some("imported-2026-12-15-fc85cdf")
         );
         let created: Value = serde_json::from_str(
-            r#"{"id":"ugn-worlds-online","name":"UGN Worlds Online","java":null}"#,
+            r#"{"id":"ugn-worlds-online","name":"UGN Rust Launcher Online","java":null}"#,
         )
         .unwrap();
         assert_eq!(created_instance(&created), Some("ugn-worlds-online"));
-        let listed: Value = serde_json::from_str(r#"[{"id":"horizon","name":"Default"},{"id":"ugn-worlds-online","name":"UGN Worlds Online"}]"#).unwrap();
+        let listed: Value = serde_json::from_str(r#"[{"id":"horizon","name":"Default"},{"id":"ugn-worlds-online","name":"UGN Rust Launcher Online"}]"#).unwrap();
         assert_eq!(listed_instance(&listed).unwrap(), Some("ugn-worlds-online"));
     }
 

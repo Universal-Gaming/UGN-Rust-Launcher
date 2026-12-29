@@ -183,35 +183,19 @@ pub(crate) fn version_tag(tag: &str) -> Div {
         )
 }
 
-/// Horizon's mark: two stems, their reflection below, and the horizon across in the accent.
-pub(crate) fn mark(size: f32, t: &Theme) -> Div {
-    let u = size / 16.;
-    let stem = |x: f32, y: f32, color: Hsla| {
-        div()
-            .absolute()
-            .left(px(x * u))
-            .top(px(y * u))
-            .w(px(2. * u))
-            .h(px(4. * u))
-            .bg(color)
-    };
+/// The same UGN brand image used by the native and launcher instance icons.
+pub(crate) fn mark(size: f32, _theme: &Theme) -> Div {
+    static BRAND: std::sync::OnceLock<std::sync::Arc<gpui::Image>> = std::sync::OnceLock::new();
+    let image = BRAND.get_or_init(|| {
+        std::sync::Arc::new(gpui::Image::from_bytes(
+            gpui::ImageFormat::Png,
+            horizon_theme::ICON_PNG.to_vec(),
+        ))
+    });
     div()
-        .relative()
         .flex_none()
         .size(px(size))
-        .child(stem(4., 3., t.ink))
-        .child(stem(10., 3., t.ink))
-        .child(stem(4., 8., t.ink.opacity(0.36)))
-        .child(stem(10., 8., t.ink.opacity(0.36)))
-        .child(
-            div()
-                .absolute()
-                .left(px(u))
-                .top(px(7. * u))
-                .w(px(14. * u))
-                .h(px(u))
-                .bg(t.accent),
-        )
+        .child(gpui::img(image.clone()).size_full())
 }
 
 /// The last thing the player did was press Tab: focused controls show a ring (a click focuses them
@@ -955,7 +939,7 @@ pub(crate) fn short(path: &std::path::Path) -> String {
 /// address and the system's error code; any other error stays as it is.
 pub(crate) fn download_error(error: &str) -> String {
     if error.starts_with("No connection") {
-        tr("UGN Worlds couldn't reach the internet. Check your connection, then try again.")
+        tr("UGN Rust Launcher couldn't reach the internet. Check your connection, then try again.")
             .to_string()
     } else {
         error.to_string()

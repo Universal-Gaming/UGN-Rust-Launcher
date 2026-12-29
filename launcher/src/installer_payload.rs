@@ -172,7 +172,7 @@ pub fn show_error(message: &str) {
         ) -> i32;
     }
     let text: Vec<_> = message.encode_utf16().chain(Some(0)).collect();
-    let title: Vec<_> = tr("UGN Worlds Setup")
+    let title: Vec<_> = tr("UGN Rust Launcher Setup")
         .encode_utf16()
         .chain(Some(0))
         .collect();

@@ -137,7 +137,7 @@ impl Launcher {
 
     pub(super) fn online_play_label(&self) -> &'static str {
         if self.online_provider.setup_finishing {
-            tr("Preparing UGN Worlds…")
+            tr("Preparing UGN Rust Launcher…")
         } else if self.online_provider.opening {
             tr("Opening online provider…")
         } else if self.online_provider.running {
@@ -162,10 +162,10 @@ impl Launcher {
             if self.online_provider.setup_ready {
                 tr("Finish online setup")
             } else {
-                tr("Set up UGN Worlds")
+                tr("Set up UGN Rust Launcher")
             }
         } else {
-            tr("Play UGN Worlds")
+            tr("Play UGN Rust Launcher")
         }
     }
 
@@ -519,7 +519,7 @@ fn controls(
     let setup = state.setup_available
         && !matches!(state.configuration, Some(ConfigurationStatus::Available));
     let play_label = if state.setup_finishing {
-        "Preparing UGN Worlds…"
+        "Preparing UGN Rust Launcher…"
     } else if state.running {
         "Online provider is open"
     } else if state.opening {
@@ -527,9 +527,9 @@ fn controls(
     } else if setup && state.setup_ready {
         "Finish online setup"
     } else if setup {
-        "Set up UGN Worlds"
+        "Set up UGN Rust Launcher"
     } else {
-        "Play UGN Worlds"
+        "Play UGN Rust Launcher"
     };
     vec![
         (

@@ -19,22 +19,37 @@ from package_ugn_portable import safe_name, unlinked
 
 ROOT = Path(__file__).resolve().parents[1]
 MAGIC = b'UGN-WORLDS-SETUP-V1\0'
-FILENAME = 'UGN-Worlds-Setup-Windows-x64.exe'
+FILENAME = 'UGN-Rust-Launcher-Setup-Windows-x64.exe'
 PARITY = 'mods/horizon/src/test/java/dev/horizonlab/parity'
 CURRENT_DOCS = {
     'docs/ugn-windows-installer.md', 'docs/ugn-portable.md',
     'docs/ugn-online-preview.md', 'docs/ugn-local-preview.md', 'docs/ugn-native-flow-testing.md',
 }
 REPLACED = {
-    'UGN-Worlds-Launcher.exe', 'horizon-launcher.exe', 'README.md', 'README.txt',
+    'UGN-Rust-Launcher.exe', 'UGN-Worlds-Launcher.exe', 'horizon-launcher.exe', 'README.md', 'README.txt',
     'SOURCE-REVISION.txt', 'UGN-LAUNCHER-VERSION.txt', 'UGN-Worlds.exe',
-    'horizon-client.exe', 'research-lock.json', *CURRENT_DOCS,
+    'UGN-Rust-Launcher-Client.exe', 'horizon-client.exe', 'research-lock.json', *CURRENT_DOCS,
 }
 
 
 def require(condition, message):
     if not condition:
         raise ValueError(message)
+
+
+def validate_native_client(path, expected_sha256, source_revision, candidate_revision):
+    """Require a pinned rebuild instead of relabeling the old donor binary."""
+    require(re.fullmatch(r'[0-9a-f]{40}', source_revision or '')
+            and source_revision == candidate_revision, 'Native client source must match the candidate revision')
+    require(re.fullmatch(r'[0-9a-f]{64}', expected_sha256 or ''), 'Supply the rebuilt native client SHA-256')
+    require(expected_sha256 != GAME_HASH, 'The historical donor native binary is not a rebranded rebuild')
+    path = unlinked(path)
+    require(digest(path) == expected_sha256, 'Rebuilt native client checksum differs')
+    data = physical(path).read_bytes()
+    require(pe_machine(data) == 0x8664, 'Rebuilt native client must be Windows x64')
+    require(all(windows_allowed(dep) or dep.lower() in {'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll'}
+                for dep in pe_imports(data)), 'Unpackaged rebuilt native client dependency')
+    return path
 
 
 def exporter_key(root):
@@ -88,6 +103,9 @@ def stage_runtime_files(public_root, gui, runtime_root, sdk, payload):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--launcher', type=Path, required=True)
+    parser.add_argument('--native-client', type=Path, required=True)
+    parser.add_argument('--native-client-sha256', required=True)
+    parser.add_argument('--native-source-revision', required=True)
     parser.add_argument('--public-launcher-root', type=Path, required=True)
     parser.add_argument('--runtime-root', type=Path, required=True)
     parser.add_argument('--runtime-manifest', type=Path, required=True)
@@ -113,6 +131,8 @@ def main():
             'Package source must match HEAD')
     require(not subprocess.check_output(['git', 'status', '--porcelain', '--untracked-files=no'], cwd=ROOT),
             'Commit tested source before packaging')
+    native = validate_native_client(args.native_client, args.native_client_sha256,
+                                    args.native_source_revision, revision)
     output = args.out.resolve()
     require(not physical(output).exists(), 'Select a fresh output directory')
     payload = output / 'stage/payload'
@@ -121,8 +141,8 @@ def main():
     sdk = inventory(args.runtime_manifest)
     stage_runtime_files(args.public_launcher_root, gui, args.runtime_root, sdk, payload)
     copy_verified(args.launcher, payload / 'horizon-launcher.exe', digest(args.launcher))
-    for name in ['UGN-Worlds.exe', 'horizon-client.exe']:
-        copy_verified(args.runtime_root / name, payload / name, GAME_HASH)
+    for name in ['UGN-Rust-Launcher-Client.exe', 'horizon-client.exe']:
+        copy_verified(native, payload / name, args.native_client_sha256)
     copy_verified(ROOT / 'research-lock.json', payload / 'research-lock.json', digest(ROOT / 'research-lock.json'))
     physical(payload / 'SOURCE-REVISION.txt').write_text(revision + '\n', encoding='utf-8')
     physical(payload / 'UGN-LAUNCHER-VERSION.txt').write_text(version + '\n', encoding='utf-8')
@@ -130,17 +150,24 @@ def main():
         copy_verified(ROOT / name, payload / name, digest(ROOT / name))
     require(os.name == 'nt', 'Verify the Microsoft runtime signature on Windows')
     vc = payload / 'prerequisites/VC_redist.x64.exe'
-    vc_env = dict(os.environ, UGN_VC_PACKAGE_FILE=str(vc), UGN_LAUNCHER_FILE=str(args.launcher.resolve()))
+    vc_env = dict(os.environ, UGN_VC_PACKAGE_FILE=str(vc), UGN_LAUNCHER_FILE=str(args.launcher.resolve()),
+                  UGN_NATIVE_CLIENT_FILE=str(native))
     signature = json.loads(subprocess.check_output([
         'powershell.exe', '-NoProfile', '-NonInteractive', '-Command',
         '$s=Get-AuthenticodeSignature -LiteralPath $env:UGN_VC_PACKAGE_FILE; '
         '@{status=$s.Status.ToString();subject=$s.SignerCertificate.Subject;'
         'version=(Get-Item -LiteralPath $env:UGN_VC_PACKAGE_FILE).VersionInfo.FileVersion;'
-        'launcher_version=(Get-Item -LiteralPath $env:UGN_LAUNCHER_FILE).VersionInfo.ProductVersion} | ConvertTo-Json -Compress',
+        'launcher_version=(Get-Item -LiteralPath $env:UGN_LAUNCHER_FILE).VersionInfo.ProductVersion;'
+        'launcher_product=(Get-Item -LiteralPath $env:UGN_LAUNCHER_FILE).VersionInfo.ProductName;'
+        'native_version=(Get-Item -LiteralPath $env:UGN_NATIVE_CLIENT_FILE).VersionInfo.ProductVersion;'
+        'native_product=(Get-Item -LiteralPath $env:UGN_NATIVE_CLIENT_FILE).VersionInfo.ProductName} | ConvertTo-Json -Compress',
     ], env=vc_env, text=True))
     require(signature['status'] == 'Valid' and 'CN=Microsoft Corporation,' in signature['subject']
             and signature['version'] == '14.51.36247.0', 'Approved Microsoft runtime installer signature/version failed')
     require(signature['launcher_version'] == version, 'Compiled launcher version does not match the release version')
+    require(signature['native_version'] == version, 'Compiled native client version does not match the release version')
+    require(signature['launcher_product'] == signature['native_product'] == 'UGN Rust Launcher',
+            'Compiled launcher/native product metadata does not match the current brand')
     bundle = json.loads(physical(args.exporters / 'manifest.json').read_text(encoding='utf-8'))
     require(bundle['key'] == exporter_key(payload), 'Original exporter bundle source key mismatch')
     expected = {'manifest.json'}
@@ -157,8 +184,8 @@ def main():
     require(actual - expected <= {'server.log', 'client.log'}, 'Unexpected files in original exporter cache')
     copy_verified(args.exporters / 'manifest.json', payload / 'exporters/manifest.json', digest(args.exporters / 'manifest.json'))
     physical(payload / 'README.txt').write_text(
-        'UGN Worlds - Windows ' + version + '\nDeveloped by UGN Studios\n\n'
-        'Open UGN Worlds Launcher from the Start menu or desktop.\n'
+        'UGN Rust Launcher - Windows ' + version + '\nDeveloped by UGN Studios\n\n'
+        'Open UGN Rust Launcher from the Start menu or desktop.\n'
         'Startup checks the official UGN release and shows Up to date or offers an update.\n'
         'Update launcher opens the full installer in your default browser; save your game\n'
         'and close the launcher before running setup. Existing worlds and sign-in are preserved.\n'
@@ -173,8 +200,8 @@ def main():
         'The separate explicit local test mode needs existing prepared resources and is\n'
         'single-player only. It never supplies online authentication or game ownership.\n'
         'Unsigned development preview; not production-ready. Windows x64 only.\n'
-        'Source: https://github.com/Universal-Gaming/UGN-Worlds/tree/' + revision + '\n'
-        'Unchanged native game build: 9baefb5aecdc54175063ed35007d05df8f38a7e2.\n'
+        'Source: https://github.com/Universal-Gaming/UGN-Rust-Launcher/tree/' + revision + '\n'
+        'Native client rebuilt from the same exact source revision.\n'
         'Not an official Minecraft product. Not affiliated with Mojang or Microsoft.\n'
         'See LICENSE, LICENSES and THIRD_PARTY_NOTICES.md for retained Horizon credits.\n', encoding='utf-8')
     files = {}
@@ -221,8 +248,8 @@ def main():
     metadata = {'schema_version': 1, 'version': version, 'platform': 'windows-x64', 'filename': FILENAME,
                 'download_url': download_root + FILENAME, 'release_url': release_url,
                 'sha256': digest(setup), 'bytes': physical(setup).stat().st_size, 'source_revision': revision,
-                'source_url': 'https://github.com/Universal-Gaming/UGN-Worlds/tree/' + revision,
-                'source_download_url': download_root + 'UGN-Worlds-Source-' + revision[:10] + '.zip',
+                'source_url': 'https://github.com/Universal-Gaming/UGN-Rust-Launcher/tree/' + revision,
+                'source_download_url': download_root + 'UGN-Rust-Launcher-Source-' + revision[:10] + '.zip',
                 'unsigned': True}
     physical(output / 'windows.json').write_text(json.dumps(metadata, indent=2) + '\n', encoding='utf-8')
     physical(output / 'SHA256SUMS.txt').write_text(metadata['sha256'] + '  ' + FILENAME + '\n', encoding='utf-8')

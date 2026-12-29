@@ -454,8 +454,8 @@ impl Launcher {
         );
         let mut summary = match kind {
             NewKind::Horizon => match self.draft_horizon() {
-                Some(tag) => format!("UGN Worlds · {}", self.version_label(&tag)),
-                None => "UGN Worlds".into(),
+                Some(tag) => format!("UGN Rust Launcher · {}", self.version_label(&tag)),
+                None => "UGN Rust Launcher".into(),
             },
             NewKind::Vanilla => format!("{} · {minecraft}", tr("Vanilla")),
             NewKind::Modded => format!("{} · {minecraft}", loader.name()),
@@ -489,7 +489,7 @@ impl Launcher {
             let (id, title, note) = match k {
                 NewKind::Horizon => (
                     "horizon",
-                    tr("UGN Worlds"),
+                    tr("UGN Rust Launcher"),
                     tr("Minecraft rebuilt in Rust, with Horizon mods").to_string(),
                 ),
                 NewKind::Vanilla => (
@@ -810,7 +810,7 @@ impl Launcher {
         let (busy, copy, error) = (d.busy, d.copy, d.error.clone());
         let title = match (editing, kind) {
             (Some(i), _) => trf("Edit {name}", &[("name", &i.name)]),
-            (None, NewKind::Horizon) => tr("A new UGN Worlds instance").into(),
+            (None, NewKind::Horizon) => tr("A new UGN Rust Launcher instance").into(),
             (None, NewKind::Vanilla) => tr("A new vanilla instance").into(),
             (None, NewKind::Modded) => tr("A new modded instance").into(),
         };
@@ -1215,7 +1215,7 @@ impl Launcher {
         let selected = self.selected_instance().cloned();
         let from = selected
             .as_ref()
-            .map_or_else(|| "UGN Worlds".into(), |i| i.name.clone());
+            .map_or_else(|| "UGN Rust Launcher".into(), |i| i.name.clone());
         let icon = match &selected {
             Some(i) => self.glass_instance_icon(i, 36.),
             None => self.horizon_mark(36.),

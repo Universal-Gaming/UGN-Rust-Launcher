@@ -72,7 +72,7 @@ impl Launcher {
                     .child(tr("Sign in to play").to_string()),
             )
             .child(line(
-                "Sign in with the Microsoft account that owns Minecraft: Java Edition. UGN Worlds verifies ownership before preparing or starting the game.",
+                "Sign in with the Microsoft account that owns Minecraft: Java Edition. UGN Rust Launcher verifies ownership before preparing or starting the game.",
                 n.ink_soft,
             ));
         let raised = || {
@@ -309,7 +309,7 @@ impl Launcher {
                     .flex_col()
                     .gap(px(8.))
                     .child(ui::text(14., FontWeight::NORMAL, ink::BODY).child(tr(
-                        "Sign in with the Microsoft account that owns Minecraft: Java Edition. UGN Worlds verifies ownership before preparing or starting the game.",
+                        "Sign in with the Microsoft account that owns Minecraft: Java Edition. UGN Rust Launcher verifies ownership before preparing or starting the game.",
 ))),
             );
         card = match state {

@@ -164,7 +164,10 @@ impl Launcher {
             .border_color(white(ui::edge::REST))
             .child(ui::pill_origin(&origin));
         for (i, (label, mark)) in [
-            ("UGN Worlds: your UGN Worlds instances", horizon),
+            (
+                "UGN Rust Launcher: your UGN Rust Launcher instances",
+                horizon,
+            ),
             ("Java Edition: your Java instances", grass),
         ]
         .into_iter()

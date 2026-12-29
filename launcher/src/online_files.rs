@@ -454,6 +454,7 @@ fn known_candidates(root: &Path, version: &str) -> (Vec<PathBuf>, Vec<PathBuf>) 
     }
     if let Some(local) = dirs::data_local_dir() {
         for name in [
+            "UGN Rust Launcher",
             "UGN Worlds Launcher",
             "UGN-Worlds-Complete-PC",
             "UGN Worlds Preview 1",

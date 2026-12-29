@@ -1,65 +1,118 @@
-# Windows public preview acceptance
+# UGN Rust Launcher Windows candidate acceptance
 
-This branch continues the published Windows Preview 4 source, `bc71cb6d40a50dfc771f8c91b190cedaab5922f6`, as a Preview 5 candidate. It does not replace the original working checkout or its uncommitted visual work. Android development remains on its existing separate branch. Preview 5 is not a verified public release yet.
+Updated December 28, 2026 (Pacific time). The current source is the renamed,
+single-application UGN Rust Launcher development candidate, version
+`0.1.0-preview.5`. It is not a verified public release. Earlier UGN Worlds
+Preview 4 and Preview 5 R1/R2 binaries, packages and test results are historical;
+they do not verify this changed source or its new native build.
 
-## Repository and release audit, December 28, 2026
+## Current product and repository
 
-The UGN-Worlds repository has `main`, `development/preview-1`, `development/android`, `android-compatibility-test`, `codex/ugn-worlds-microsoft-auth-20261215` and `codex/ugn-worlds-android-20261215` branches. The newest Android branch is 30 commits ahead of the older Windows baseline. Its unverified Android changes were not merged into this Windows candidate. The original local checkout is preserved separately.
+The source repository is [Universal-Gaming/UGN-Rust-Launcher](https://github.com/Universal-Gaming/UGN-Rust-Launcher).
+Distribution remains in the separate [UGN-Launcher release archive](https://github.com/Universal-Gaming/UGN-Launcher/releases).
+The existing website and earlier UGN Worlds downloads are preserved. No new
+UGN Rust Launcher download or successful publication is claimed by this record.
+The default branch retains the upstream-derived foundation; its landing-page
+branding update does not merge the separately developed application or release
+workflows into that branch.
 
-Windows distribution and the live website use the separate [UGN-Launcher repository](https://github.com/Universal-Gaming/UGN-Launcher). Its published Windows previews are 2, 3 and 4; the newest is [Preview 4](https://github.com/Universal-Gaming/UGN-Launcher/releases/tag/ugn-worlds-preview-4-20261215). UGN-Worlds itself currently has no releases. The live site is [launcher.universalgaming.us](https://launcher.universalgaming.us/), rather than the organization homepage.
+The normal player flow must remain in one UGN application: Microsoft game-account
+sign-in, selected-account ownership verification, required-file installation and
+native resource preparation, then native Play. Microsoft's browser/device-code
+page is part of legitimate authentication. A second Horizon launcher is not part
+of the new setup, Accounts, Play or optional server connection flow. Historical
+provider APIs retained in source do not authorize a normal handoff.
 
-The existing Preview 4 installer is 329,130,266 bytes with SHA-256 `ed930a7d4cf8bb983596a696be1e81b251f40c7c69e26985844b597648628f22`. Its complete download was verified against GitHub's published digest before extracting its explicit public inventory. The preserved native game and unchanged official provider have separate source revisions and checksums; a new launcher build must not claim that those older binaries were rebuilt from this branch.
+The optional UGN identity is separate from the selected Minecraft game account.
+Profile identity alone grants no Minecraft ownership or game-service access.
+Explicit local testing is single-player only, uses already prepared resources,
+and must not silently enable normal Play, downloads or authenticated multiplayer.
+Normal Play after a local test must still pass its own account and ownership gate.
 
-The original LGPL-3.0-or-later license, earlier MIT grants, Horizon authorship and dependency notices remain. Original UGN code changes use the repository's existing LGPL terms. UGN branding does not replace upstream license grants or imply Mojang/Microsoft affiliation.
+## Registration and authorization status
 
-## Acceptance boundaries
+UGN's existing public Microsoft application ID
+`0e6147fc-b8bf-4c73-8c8a-49ca7aa7ddd2` has been identified as UGN-owned, renamed
+**UGN Rust Launcher**, and saved with public-client/device-flow settings enabled.
+This is application-configuration evidence, not completed game authorization.
 
-| Gate | Evidence and status |
+Actual Microsoft authorization, Xbox Live/XSTS, Minecraft service approval,
+selected-profile ownership, refresh and a real owning-account game session remain
+under test. No successful end-to-end result is asserted here. A registration
+saved in Entra or a successful profile-only sign-in is not proof of those gates.
+No other launcher's registration, account store or tokens may be substituted;
+public desktop applications must not embed a client secret.
+
+## Source, native build and packaging gates
+
+The renamed launcher and native client require fresh builds from the selected
+committed candidate source. Current source build, full regression, lint and
+packaged-runtime results are pending at this snapshot. Earlier passing test
+counts, static-CRT binaries and native gameplay hashes are not carried forward as
+results for the new candidate. Final source revisions, executable hashes and
+package hashes must be recorded after the new builds and assembly complete.
+
+| Engineering gate | Current status and required evidence |
 | --- | --- |
-| Complete public runtime | Published installer has explicit bounded payload, native client, preparer, control/server helpers, original compiled exporters, graphics runtime, unchanged provider and notices. Rechecked portable integrity and startup results are recorded in the portable verification document. |
-| Account ownership | Unchanged official provider performs Microsoft/Xbox/Minecraft authentication, entitlement and profile checks. Earlier authorized account and online-server tests are recorded in the Windows and online verification documents. They do not substitute for a fresh player's interactive sign-in. |
-| Direct UGN Minecraft application | Owner confirmed December 28 that no approved application ID is available. Direct UGN Minecraft sign-in remains unavailable; no provider registration or credentials are copied. |
-| UGN Microsoft identity | Separate PKCE profile identity, not a game entitlement. Mock-provider and unique Credential Manager tests are available; real registration/consent/MFA acceptance remains a manual gate. |
-| Windows private session files | Files now receive a protected current-user ACL before any secret bytes are written. A focused actual-Windows ACL regression and Clippy check passed; rebuilt integration results are recorded below when available. |
-| Downloads and resource preparation | Existing checksum verification, managed Java, interrupted download retry and repair paths are preserved. Public packages contain no licensed resources or per-user profile. Complete download on a new Windows computer still requires authorized first-run testing. |
-| Game and settings | Historical gameplay tests are kept separately. Fresh tests must identify the packaged binary hash and isolated saves; current results are recorded below when available. |
-| Dependency security | [Scoped December 28 audit](ugn-security-audit-20261228.md), with official advisory URLs, feature reachability and maintenance recommendations. This is not a comprehensive security certification. |
-| Clean Windows installation | Not established by tests on the development computer. Requires a clean x64 Windows VM or physical computer, including first-run sign-in and private resource preparation. No clean-PC pass is claimed. |
-| Android | Latest candidate was withdrawn after startup/lifecycle failures. Source fixes require rebuilt native libraries and actual device gameplay acceptance. No verified APK is published. |
-| New public release | Pending required acceptance. Existing Preview 4 download links remain intact. Candidate binaries or successful CI compilation must not be described as a verified Preview 5 release. |
+| Launcher and native source | Pending fresh formatting, strict Clippy, relevant unit/UI/integration checks and Windows x64 production builds. Record the exact source revision and hashes. |
+| Fresh native client | Required. Verify the explicitly supplied native client SHA-256 and matching source revision. Do not relabel the old donor game or its gameplay evidence as newly built. All packaged aliases must contain the selected new client bytes. |
+| Trusted historical inputs | Candidate assembly must verify the complete exact published Preview 4 donor and its original bounded inventory before selecting retained helper files. Preserve each unchanged helper's own provenance. Donor verification does not establish new application acceptance. |
+| One-application payload | New installer and portable inventories must omit the complete compatibility-provider subtree and its second launcher. Preserve native helpers, required licenses and credits. Dormant older files may remain on upgrade for data preservation; the application must not invoke them. |
+| Complete player distribution | Pending assembly and actual checks of `UGN-Rust-Launcher-Setup.exe`, its byte-identical `UGN-Rust-Launcher-Setup-Windows-x64.exe` alias, `UGN-Rust-Launcher-Portable.zip`, matching source archive and checksum/metadata files. No Rust or development tools may be required by players. |
+| Portable dependencies | Pending actual new-package verification. Resolve required signed Microsoft CRT files beside native programs, check PE/import closure and every inventoried file, and keep licensed resources, credentials and worlds out of the payload. |
+| Ordinary first startup | Pending the new complete package's no-argument welcome, navigation, setup and native Play checks. Forced-page or seeded-onboarding captures from R1/R2 do not establish this path. |
+| Privacy and recovery | Pending fresh regression and actual checks of private credential/session storage, cancellation, interrupted-download recovery, atomic installation/update, rollback and preservation of modified/unowned files. |
+| Hosted candidate/publishing workflow | Pending an owner-reviewed rollout compatible with the preserved default branch and a successful exact-source candidate run. No workflow/default-branch decision or acceptance check may be bypassed to publish. |
 
-## Changes in this candidate
+The portable entrypoint is `UGN-Rust-Launcher.exe`; the branded native client is
+`UGN-Rust-Launcher-Client.exe`. Technical crate names, existing data locations and
+legacy read compatibility may remain unchanged. Packaging filenames or source
+branding alone do not establish that those executables have been built or tested.
 
-- Create Windows account session/fallback-secret files with private ACLs at creation, including fail-closed handling when filesystem permissions cannot protect them.
-- Correct obsolete fork-specific unit fixtures without changing the behavior being tested; preserve optional server choice and existing server-list data.
-- Derive a complete portable distribution from the checksum-verified public installer, with licensed app-local Microsoft runtime DLLs, per-file checksums and provenance.
-- Add portable corruption/path/inventory tests and a separate Windows launcher formatting, test, lint and compilation workflow. The historical baseline workflow remains available.
-- Refresh repository download/build guidance, security reporting and issue forms while preserving upstream credits and notices.
-- Review website requirements, support, changelog, source/download links and genuine historical screenshots at desktop and mobile widths.
+## Required real acceptance
 
-## Fresh verification
+Follow [the current single-application checklist](ugn-native-flow-testing.md) and
+[installer guide](ugn-windows-installer.md). Test the exact new installer and
+portable hashes on clean Windows x64, including a separate clean snapshot for
+portable runtime checks. Testing on the development PC cannot establish either
+clean-Windows gate. Record the actual tester, Windows/GPU environment and evidence;
+do not include passwords, tokens or account files.
 
-The native game extracted from the public Preview 4 installer and complete portable package was tested again on December 28 (Pacific time). Its SHA-256 is `fc85cdfdfab359dd836ecd71ed589429e08de36426b981960219bbc28b600517`, 178,319,872 bytes, corresponding to the separately pinned native build `9baefb5aecdc54175063ed35007d05df8f38a7e2`. This is a fresh test of the existing packaged native binary, not a new native compilation.
+| Manual gate | Status |
+| --- | --- |
+| Clean Windows installer | Pending |
+| Clean Windows portable | Pending |
+| Authorized Minecraft owning-account sign-in and correct profile | Pending |
+| Session refresh | Pending |
+| Logout | Pending |
+| Account switching and selected-account ownership enforcement | Pending |
+| Authorized resource and managed-runtime installation | Pending |
+| Interrupted-download recovery | Pending |
+| Native game launch, disposable-world play and save/reopen | Pending |
+| Authenticated compatible-server multiplayer | Pending |
+| Settings persistence | Pending |
+| Existing data preservation during update and uninstall | Pending |
 
-| Fresh native check | Result | Scope |
-| --- | --- | --- |
-| Survival | PASS, 89.71 seconds | Menu creation, mining/pickup, inventory crafting, actual plank placement and save/reopen. |
-| Creative | PASS, 24.00 seconds | Generated world, movement/jump, placement/mining and save/reopen. |
-| Local multiplayer | PASS, 20.05 seconds | Two intentionally offline local LAN clients; player list, block/inventory/chat/entity updates and reconnect state. |
-| Settings | PASS, 8.31 seconds | Actual About/Settings widgets and FOV/render-distance/cloud persistence across restart. |
+The optional UGN server is `play.universalgaming.us`. A status ping or intentionally
+offline LAN test is not authenticated multiplayer acceptance. The publication
+verifier requires all twelve real manual gates, matching artifact hashes, exact
+source/run bindings and a committed reviewed record. Candidate metadata must
+retain `publication_ready: false`; the separate reviewed acceptance record is
+required before publication. No such new acceptance record or public release is
+claimed here.
 
-All test processes exited cleanly. Tests rendered offscreen at 960 × 540 with a 60 FPS cap, explicitly selected private prepared resources and unique isolated saves; audio was disabled. The survival harness retained a failed nearby-placement search in dense vegetation, then used its documented explicit stone-floor/clear-air fixture in that scratch world. Actual survival placement subsequently consumed a crafted plank. This fallback does not claim the original placement heuristic or optional item-drop step passed. Screenshots were produced by the renderer; the survival image was visually inspected.
+Android remains separate experimental work; no verified Android APK is offered.
+Horizon authorship, LGPL-3.0-or-later terms, earlier MIT grants and third-party
+notices remain preserved. UGN branding does not replace those terms or imply
+Mojang/Microsoft affiliation.
 
-Evidence is retained in `.local/release-gameplay-qa/20261229T022405.466537Z/report.json`, scenario transcripts, logs and PNG captures in this worktree. The harness's optional Git HEAD probe returned no value; that field is not used as binary provenance. The public package inventory and native pin above identify the executable. No profile, account store, token or player world entered the public package.
+## Historical evidence, not current acceptance
 
-The portable builder's seven corruption/inventory/entry-type/reproducibility checks and four isolated actual executable startup probes passed. The Preview 4 portable ZIP is 272,606,849 bytes, SHA-256 `f0346ef4beecc6454ee3dc95d48264c2254ff6e913f770b0827123ae77156303`, with 1,779 files. See [portable verification](ugn-portable-verification-2026-12-28.md). It includes unmodified Microsoft-signed app-local runtime DLLs from the licensed Visual Studio redistributables.
+- [Preview 5 R2 verification](ugn-preview5-verification.md) records the earlier artifact hashes, old native provenance, observed launcher behavior, installer findings and unresolved owner-reported launch failure.
+- [R1/R2 GUI captures](ugn-preview5-gui-verification.md) identify their exact old launchers and distinguish startup route rendering from full package/authentication acceptance.
+- [Earlier Windows installer checks](ugn-windows-installer-verification.md), [portable verification](ugn-portable-verification-2026-12-28.md) and [provider-assisted online verification](ugn-online-preview-verification.md) apply to their recorded earlier versions only.
+- [Earlier native gameplay verification](ugn-preview-verification.md) and [Microsoft profile integration verification](ugn-microsoft-auth-verification.md) retain their original dates, binary hashes and limits; they are not a new direct-game-account pass.
+- [The scoped dependency security audit](ugn-security-audit-20261228.md) records the reviewed dependency scope and maintenance findings, not a security certification of a newly rebuilt distribution.
 
-The revised changed-launcher suites pass: **1,271 library tests, 251 UI/CLI tests and 27 integration tests**, with 36 explicitly ignored tests. The UI suite exercises all nine product destinations through visible navigation controls, including bounded narrow-width navigation and both themes. The integration suite crosses normal startup and preserves unowned update/backup files. The Windows private-file ACL, exclusive update staging, rollback and uninstall ownership regressions pass. Twenty-two portable, candidate-assembly and publication-gate tests also pass.
-
-Strict launcher Clippy with warnings denied, formatting and the production static-CRT Windows x64 build pass. The production executable imports only allowed Windows system libraries. Compilation and dependency inspection on this development PC do not establish clean-Windows acceptance. Actual packaged Preview 5 installer, portable and final GUI checks are recorded separately after assembly; they are pending at this source snapshot. The unchanged native client tested above remains pinned separately.
-
-Actual revision 1 installer acceptance exposed a long-path failure during fresh installation, despite its portable and GUI checks passing. Windows' raw temporary-file persistence API rejected a staging path beyond the traditional path limit. Revision 2 canonicalizes the existing destination parent and uses extended Windows paths for both the staging and final names. Its new real deep-path installation/update regression verifies exact bytes and normal final file attributes. The failed revision 1 artifacts and original registration-restoration evidence remain preserved separately; no revision 1 release was published.
-
-The tested source is available on `codex/public-preview-5-20261228`. GitHub launcher checks have started for the corrected source; no hosted pass is claimed here. The new manual candidate workflow cannot be dispatched until its definition is reviewed onto the repository's default branch: GitHub returned HTTP 404 for a branch-only workflow. The heavily diverged default branch remains preserved. Workflow activation needs an owner-reviewed compatible rollout or explicit release/default-branch decision; wholesale merging this older fork branch is not recommended. No default branch or release has been changed to bypass that requirement.
-
-Prior December 15 reports remain historical evidence for their exact binary hashes. No pending check is counted as a pass.
+The original worktrees and historical reports remain preserved. No pending check
+is counted as passed, and no older hash is presented as the current native build.

@@ -117,6 +117,8 @@ def assemble(args):
     require(os.name == "nt", "Candidate assembly requires Windows for Microsoft signature checks")
     checked_source(args.source_revision)
     launcher = validate_launcher(args.launcher, args.launcher_sha256)
+    native = installer_tool.validate_native_client(args.native_client, args.native_client_sha256,
+                                                   args.native_source_revision, args.source_revision)
     version = (ROOT / "packaging/ugn-worlds-version.txt").read_text(encoding="utf-8").strip()
     require(re.fullmatch(r"\d+\.\d+\.\d+(?:-preview\.\d+)?", version), "Invalid committed release version")
     tag = args.release_tag or "ugn-worlds-v" + version
@@ -138,6 +140,8 @@ def assemble(args):
         subprocess.run([
             sys.executable, str(ROOT / "tools/package_ugn_windows_installer.py"),
             "--launcher", str(launcher), "--public-launcher-root", str(donor),
+            "--native-client", str(native), "--native-client-sha256", args.native_client_sha256,
+            "--native-source-revision", args.native_source_revision,
             "--runtime-root", str(donor), "--runtime-manifest", str(donor / "SHA256SUMS.txt"),
             "--exporters", str(donor / "exporters"), "--source-revision", args.source_revision,
             "--release-tag", tag, "--out", str(work / "installer"),
@@ -146,7 +150,7 @@ def assemble(args):
         release.mkdir()
         setup = release / installer_tool.FILENAME
         canonical_installer(work / "installer" / installer_tool.FILENAME, launcher, setup)
-        setup_alias = release / "UGN-Worlds-Setup.exe"
+        setup_alias = release / "UGN-Rust-Launcher-Setup.exe"
         shutil.copyfile(setup, setup_alias)
         setup_sha256 = portable.file_digest(setup)
         windows = json.loads((work / "installer/windows.json").read_text(encoding="utf-8"))
@@ -155,15 +159,15 @@ def assemble(args):
         portable.build(setup, setup_sha256, work / "portable", args.vc_runtime_dir)
         for name in [portable.FILENAME, "portable.json"]:
             shutil.copyfile(work / "portable" / name, release / name)
-        source = release / ("UGN-Worlds-Source-" + args.source_revision[:10] + ".zip")
+        source = release / ("UGN-Rust-Launcher-Source-" + args.source_revision[:10] + ".zip")
         with source.open("xb") as destination:
             subprocess.run(["git", "-c", "core.autocrlf=false", "-c", "core.eol=lf", "archive",
-                            "--format=zip", "--prefix=UGN-Worlds-" + args.source_revision[:10] + "/",
+                            "--format=zip", "--prefix=UGN-Rust-Launcher-" + args.source_revision[:10] + "/",
                             args.source_revision], cwd=ROOT.resolve(), stdout=destination, check=True)
         shutil.copyfile(ROOT / "docs/ugn-release-acceptance.md", release / "RELEASE-NOTES.md")
         binaries = {
             "horizon-launcher.exe": {"sha256": args.launcher_sha256, "source_revision": args.source_revision, "rebuilt": True},
-            "horizon-client.exe": {"sha256": GAME_HASH, "source_revision": "9baefb5aecdc54175063ed35007d05df8f38a7e2", "rebuilt": False},
+            "horizon-client.exe": {"sha256": args.native_client_sha256, "source_revision": args.native_source_revision, "rebuilt": True},
         }
         report = {"schema_version": 1, "version": version, "release_tag": tag,
                   "source_revision": args.source_revision, "publication_ready": False,
@@ -175,6 +179,7 @@ def assemble(args):
         files = sorted(path for path in release.iterdir() if path.is_file())
         (release / "SHA256SUMS.txt").write_text("".join(portable.file_digest(path) + "  " + path.name + "\n" for path in files), encoding="utf-8")
         require(portable.file_digest(launcher) == args.launcher_sha256, "Launcher changed during candidate assembly")
+        require(portable.file_digest(native) == args.native_client_sha256, "Native client changed during candidate assembly")
         require(not physical(out).exists(), "Candidate output appeared during assembly")
         release.rename(physical(out))
     return report
@@ -185,6 +190,9 @@ def main():
     parser.add_argument("--baseline-installer", type=Path, required=True)
     parser.add_argument("--launcher", type=Path, required=True)
     parser.add_argument("--launcher-sha256", required=True)
+    parser.add_argument("--native-client", type=Path, required=True)
+    parser.add_argument("--native-client-sha256", required=True)
+    parser.add_argument("--native-source-revision", required=True)
     parser.add_argument("--source-revision", required=True)
     parser.add_argument("--release-tag")
     parser.add_argument("--vc-runtime-dir", type=Path, required=True)

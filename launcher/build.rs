@@ -1,4 +1,4 @@
-//! Embeds Horizon's icon (`packaging/icons/horizon.ico`) in the Windows executables, as icon
+//! Embeds UGN Rust Launcher's icon in the Windows executables, as icon
 //! resource 1: Explorer and the task bar show it, and the window takes it as its icon.
 fn main() {
     let version_file = concat!(
@@ -25,16 +25,16 @@ fn main() {
         }
     }
     let dir = std::env::var("CARGO_MANIFEST_DIR").unwrap_or_default();
-    let ico = format!("{dir}/../packaging/icons/ugn-worlds.ico");
+    let ico = format!("{dir}/../packaging/icons/ugn-rust-launcher.ico");
     println!("cargo:rerun-if-changed={ico}");
     #[cfg(windows)]
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         let mut resource = winresource::WindowsResource::new();
         resource.set_icon(&ico);
-        resource.set("ProductName", "UGN Worlds Launcher");
+        resource.set("ProductName", "UGN Rust Launcher");
         let description = preview.map_or_else(
-            || "UGN Worlds Launcher".to_string(),
-            |number| format!("UGN Worlds Launcher - Preview {number}"),
+            || "UGN Rust Launcher".to_string(),
+            |number| format!("UGN Rust Launcher - Preview {number}"),
         );
         resource.set("FileDescription", &description);
         resource.set("CompanyName", "UGN Studios");

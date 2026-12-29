@@ -126,12 +126,12 @@ struct ReportType {
     comments: &'static [&'static str],
 }
 const CRASH: ReportType = ReportType {
-    header: "UGN Worlds Crash Report",
+    header: "UGN Rust Launcher Crash Report",
     comments: COMMENTS,
 };
 /// `ReportType.NETWORK_PROTOCOL_ERROR`, a disconnect's report.
 const NETWORK_PROTOCOL_ERROR: ReportType = ReportType {
-    header: "UGN Worlds Network Protocol Error Report",
+    header: "UGN Rust Launcher Network Protocol Error Report",
     comments: NETWORK_COMMENTS,
 };
 
@@ -436,8 +436,8 @@ fn memory() -> String {
 pub fn system_details(side: &str) -> Vec<(String, String)> {
     let mut out = vec![
         (
-            "UGN Worlds Version".to_owned(),
-            "0.1.0 Preview 1".to_owned(),
+            "UGN Rust Launcher Version".to_owned(),
+            "Development preview".to_owned(),
         ),
         ("Horizon Upstream Build".to_owned(), version()),
         (
@@ -657,7 +657,7 @@ fn deliver(home: &Path, report: Report) -> Option<PathBuf> {
     crate::logging::write_only(
         log::Level::Error,
         &format!(
-            "UGN Worlds crashed: {}\n{}",
+            "UGN Rust Launcher crashed: {}\n{}",
             report.error,
             report
                 .stack
@@ -682,7 +682,7 @@ fn deliver(home: &Path, report: Report) -> Option<PathBuf> {
             Some(path)
         }
         Err(e) => {
-            eprintln!("UGN Worlds: could not save a crash report: {e}");
+            eprintln!("UGN Rust Launcher: could not save a crash report: {e}");
             eprintln!("{}", report.text());
             None
         }
@@ -759,7 +759,7 @@ pub fn report_memory_limit(home: &Path, side: &'static str, message: String) {
     };
     match report.save(home) {
         Ok(path) => eprintln!("{SAVED_LINE}{}", path.display()),
-        Err(e) => eprintln!("UGN Worlds: could not save a crash report: {e}"),
+        Err(e) => eprintln!("UGN Rust Launcher: could not save a crash report: {e}"),
     }
 }
 
@@ -1483,7 +1483,7 @@ mod tests {
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(
             lines[0],
-            "---- UGN Worlds Network Protocol Error Report ----"
+            "---- UGN Rust Launcher Network Protocol Error Report ----"
         );
         assert!(lines[1].starts_with("// "));
         assert_eq!(
@@ -1508,7 +1508,7 @@ mod tests {
     fn the_report_reads_like_vanillas() {
         let text = report().text();
         let lines: Vec<&str> = text.lines().collect();
-        assert_eq!(lines[0], "---- UGN Worlds Crash Report ----");
+        assert_eq!(lines[0], "---- UGN Rust Launcher Crash Report ----");
         assert!(lines[1].starts_with("// "));
         assert_eq!(lines[3], "Time: 2026-10-14 09:05:07");
         assert_eq!(lines[4], "Description: Unexpected error");
@@ -1724,7 +1724,7 @@ mod tests {
             let lines: Vec<&str> = text.lines().collect();
             assert_eq!(
                 lines[..2],
-                ["---- UGN Worlds Crash Report ----", "test: modded"]
+                ["---- UGN Rust Launcher Crash Report ----", "test: modded"]
             );
             assert!(lines[2].starts_with("// "));
         });

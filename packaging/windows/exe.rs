@@ -1,6 +1,6 @@
 //! Windows executables' resources, shared by the build scripts of the game's executables
 //! (`crates/horizon-client/build.rs`, `crates/horizon-official/build.rs`, which include it with
-//! `#[path]`). Embeds Horizon's icon (`packaging/icons/horizon.ico`) as icon resource 1: Explorer
+//! `#[path]`). Embeds UGN Rust Launcher's icon as icon resource 1: Explorer
 //! and the task bar show it, and the window takes it as its icon. The optional Segment Heap
 //! manifest (`crates/horizon-client/windows-segment-heap.manifest`, the package's
 //! `windows-segment-heap` feature) is embedded in the same resource compilation.
@@ -14,9 +14,13 @@ pub fn resources(bin: &str) {
     let manifest_dir = std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap());
     let ico = manifest_dir
         .join("../..")
-        .join("packaging/icons/ugn-worlds.ico");
+        .join("packaging/icons/ugn-rust-launcher.ico");
     let target_os =
         std::env::var("CARGO_CFG_TARGET_OS").expect("Cargo must provide the build target OS");
+    let version_path = manifest_dir.join("../../packaging/ugn-worlds-version.txt");
+    println!("cargo:rerun-if-changed={}", version_path.display());
+    let version = std::fs::read_to_string(version_path).expect("UGN release version");
+    let version = version.trim();
     println!("cargo:rerun-if-changed={}", ico.display());
     println!(
         "cargo:rerun-if-changed={}",
@@ -48,18 +52,19 @@ pub fn resources(bin: &str) {
             // on a volume without 8.3 names, still builds (the launcher's native mod builds use
             // that toolchain), without the icon. CI never does.
             Err(e) if std::env::var_os("CI").is_none() => {
-                println!("cargo:warning=building without Horizon's icon: {e}");
+                println!("cargo:warning=building without UGN Rust Launcher's icon: {e}");
                 return;
             }
             Err(e) => panic!("{e}"),
         };
         let mut resource = winresource::WindowsResource::new();
         resource.set_icon(&resource_icon);
-        resource.set("ProductName", "UGN Worlds");
+        resource.set("ProductName", "UGN Rust Launcher");
         resource.set("CompanyName", "UGN Studios");
-        resource.set("FileDescription", "UGN Worlds - Preview 1");
-        resource.set("ProductVersion", "0.1.0 - Preview 1");
-        resource.set("FileVersion", "0.1.0.0");
+        resource.set("FileDescription", "UGN Rust Launcher");
+        resource.set("ProductVersion", version);
+        let (base, preview) = version.split_once("-preview.").unwrap_or((version, "0"));
+        resource.set("FileVersion", &format!("{base}.{preview}"));
         resource.set(
             "LegalCopyright",
             "UGN Studios; includes Horizon contributors' LGPL and MIT work",
@@ -85,7 +90,7 @@ pub fn resources(bin: &str) {
         if cfg!(windows) && target_env == "gnu" {
             unsafe { std::env::set_var("CARGO_MANIFEST_DIR", original_manifest_dir) };
         }
-        result.expect("embedding UGN Worlds icon in Windows resources");
+        result.expect("embedding UGN Rust Launcher icon in Windows resources");
     }
 }
 

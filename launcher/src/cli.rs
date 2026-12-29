@@ -38,7 +38,7 @@ use std::process::Command;
 #[command(
     name = "horizon-launcher",
     version = horizon_launcher::launcher_updates::CURRENT_VERSION,
-    about = "UGN Worlds: prepares and starts the bundled UGN Worlds client. Without a subcommand, opens the window."
+    about = "UGN Rust Launcher: prepares and starts the bundled UGN Rust Launcher client. Without a subcommand, opens the window."
 )]
 struct Cli {
     /// Print JSON instead of text, where a command has something to report
@@ -699,7 +699,7 @@ impl SourceArg {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Check the official UGN Worlds Windows installer release without downloading or installing
+    /// Check the official UGN Rust Launcher Windows installer release without downloading or installing
     CheckUpdates,
     /// Detect compatible existing game files without signing in or downloading
     GameFiles {
@@ -936,7 +936,7 @@ enum Cmd {
         #[arg(long)]
         crash: bool,
     },
-    /// Check the official UGN Worlds installer release; installation requires your confirmation
+    /// Check the official UGN Rust Launcher installer release; installation requires your confirmation
     Update {
         /// Only report what is available
         #[arg(long)]
@@ -2038,7 +2038,7 @@ fn check_launcher_updates(as_json: bool) -> Result<(), String> {
         println!(
             "{}",
             trf(
-                "UGN Worlds launcher {version} is available.",
+                "UGN Rust Launcher {version} is available.",
                 &[("version", release.version())]
             )
         );
@@ -2047,7 +2047,7 @@ fn check_launcher_updates(as_json: bool) -> Result<(), String> {
         println!(
             "{}",
             trf(
-                "UGN Worlds launcher {version} is up to date.",
+                "UGN Rust Launcher {version} is up to date.",
                 &[("version", launcher_updates::CURRENT_VERSION)]
             )
         );
@@ -4056,7 +4056,12 @@ mod tests {
         assert!(instances::absorb_held_selection().is_ok());
         for argv in [
             vec!["horizon-launcher", "play"],
-            vec!["horizon-launcher", "play", "--instance", "UGN Worlds"],
+            vec![
+                "horizon-launcher",
+                "play",
+                "--instance",
+                "UGN Rust Launcher",
+            ],
         ] {
             let command = Cli::try_parse_from(argv).unwrap().command.unwrap();
             assert!(execute(command, false)

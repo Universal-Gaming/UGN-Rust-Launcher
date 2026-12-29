@@ -17,6 +17,25 @@ def public_files(root, files):
 
 
 class NativeInstallerStagingTests(unittest.TestCase):
+    def test_rebuilt_native_requires_an_exact_hash_source_and_x64_binary(self):
+        from test_package_ugn_portable import pe_x64
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / 'client.exe'
+            path.write_bytes(pe_x64() + b'rebuilt fixture')
+            checksum = installer.digest(path)
+            self.assertEqual(installer.validate_native_client(path, checksum, 'a' * 40, 'a' * 40), path)
+            with self.assertRaisesRegex(ValueError, 'source must match'):
+                installer.validate_native_client(path, checksum, 'b' * 40, 'a' * 40)
+            with self.assertRaisesRegex(ValueError, 'checksum differs'):
+                installer.validate_native_client(path, '0' * 64, 'a' * 40, 'a' * 40)
+            with self.assertRaisesRegex(ValueError, 'historical donor'):
+                installer.validate_native_client(path, installer.GAME_HASH, 'a' * 40, 'a' * 40)
+            data = bytearray(path.read_bytes())
+            data[0x84:0x86] = b'\x4c\x01'
+            path.write_bytes(data)
+            with self.assertRaisesRegex(ValueError, 'Windows x64'):
+                installer.validate_native_client(path, installer.digest(path), 'a' * 40, 'a' * 40)
+
     def test_full_verified_donor_retains_native_helpers_and_credits_without_provider(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

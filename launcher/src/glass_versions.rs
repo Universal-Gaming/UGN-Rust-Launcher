@@ -66,7 +66,7 @@ impl Launcher {
     /// that names it; the tag itself otherwise.
     pub(crate) fn version_name(&self, tag: &str) -> String {
         if tag == horizon_launcher::preview::TAG {
-            return tr("Preview 1 - v0.1.0").to_owned();
+            return tr("UGN Rust Launcher").to_owned();
         }
         match horizon_launcher::nightly::published(tag) {
             Some((date, time)) => trf(
@@ -124,7 +124,7 @@ impl Launcher {
         let wide = self.window_width >= crate::glass_home::SIDE_BY_SIDE;
         let page_title = ui::page_head(
             tr("Versions"),
-            tr("The native client supplied with this package. Worlds live in the separate game folder. Open Updates to check for a complete UGN Worlds package."),
+            tr("The native client supplied with this package. Worlds live in the separate game folder. Open Updates to check for a complete UGN Rust Launcher package."),
         )
         .mb_0();
         let auto_switch = div().child(
@@ -224,7 +224,7 @@ impl Launcher {
                 "Imported builds",
                 &build_import::is_imported,
                 Some(tr(
-                    "Unsigned: you picked these programs yourself, and UGN Worlds can't \
+                    "Unsigned: you picked these programs yourself, and UGN Rust Launcher can't \
                     check where they came from. Updates never replace them.",
                 )),
                 on_disk,
@@ -245,7 +245,7 @@ impl Launcher {
                         && !listed.contains(&tag)
                 },
                 Some(tr(
-                    "Not in UGN Worlds' version list right now. You can still play or remove them.",
+                    "Not in UGN Rust Launcher' version list right now. You can still play or remove them.",
                 )),
                 on_disk,
                 cx,
@@ -278,7 +278,7 @@ impl Launcher {
                 let said = match e.starts_with("No connection") {
                     true => download_error(e),
                     false => trf(
-                        "Couldn't load UGN Worlds' versions. {error}",
+                        "Couldn't load UGN Rust Launcher' versions. {error}",
                         &[("error", e)],
                     ),
                 };
@@ -286,7 +286,7 @@ impl Launcher {
             }
             Load::Ready(r) if r.is_empty() => {
                 return page.child(state_card(
-                    tr("The UGN Worlds preview version list is empty.").into(),
+                    tr("The UGN Rust Launcher preview version list is empty.").into(),
                     true,
                     cx,
                 ));

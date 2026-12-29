@@ -1,8 +1,8 @@
-# UGN Worlds Windows portable package
+# UGN Rust Launcher Windows portable package
 
-`UGN-Worlds-Portable.zip` contains the complete public Windows x64 program payload
-from one independently verified UGN installer. Extract the entire `UGN-Worlds`
-folder to a writable local directory and open `UGN-Worlds-Launcher.exe`. Keep all
+`UGN-Rust-Launcher-Portable.zip` contains the complete public Windows x64 program payload
+from one independently verified UGN installer. Extract the entire `UGN-Rust-Launcher`
+folder to a writable local directory and open `UGN-Rust-Launcher.exe`. Keep all
 files and subfolders together. No Rust, Visual Studio, manual compilation or
 separately installed Java is required.
 
@@ -17,10 +17,10 @@ required-file preparation and native Play in UGN. No second Horizon launcher is
 included or opened. Normal Microsoft browser/device-code authentication still
 requires internet access and an owning Minecraft: Java Edition account.
 
-No approved UGN Minecraft application ID has been supplied. Game sign-in and
-ownership-gated preparation/normal Play remain unavailable until that
-configuration is provided; the separate optional UGN identity does not grant
-ownership. Once authorized, missing licensed resources and managed Java are
+The existing UGN public Microsoft application is saved with device flow enabled.
+Its Xbox/Minecraft authorization and real owning-account acceptance remain under
+test. A registered app or optional UGN identity does not grant game ownership.
+Once authorized, missing licensed resources and managed Java are
 obtained privately on the player's PC through UGN's own preparation controls.
 No proprietary prepared data, credentials or worlds are redistributed. See
 [the single-application acceptance checklist](ugn-native-flow-testing.md).
@@ -46,7 +46,7 @@ count and checksum, then use a fresh output directory:
 
 ```powershell
 python tools/package_ugn_portable.py `
-  --installer PATH\UGN-Worlds-Setup-Windows-x64.exe `
+  --installer PATH\UGN-Rust-Launcher-Setup-Windows-x64.exe `
   --installer-sha256 VERIFIED_64_CHARACTER_SHA256 `
   --vc-runtime-dir 'C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Redist\MSVC\14.51.36231\x64\Microsoft.VC145.CRT' `
   --out dist\portable-verified
@@ -69,7 +69,7 @@ files and per-directory runtime closure. Reconstructing such an old portable
 package remains that historical version; it is not a new provider-free release.
 New candidate assembly rejects the provider subtree before producing its setup.
 
-The output is `UGN-Worlds-Portable.zip`, `SHA256SUMS.txt` and `portable.json`.
+The output is `UGN-Rust-Launcher-Portable.zip`, `SHA256SUMS.txt` and `portable.json`.
 Inside the ZIP, `UGN-Public-Payload.json` retains the original installer inventory,
 `UGN-Portable-Manifest.json` records added files and Microsoft runtime provenance,
 and `SHA256SUMS.txt` covers every other file. ZIP timestamps and entry order are

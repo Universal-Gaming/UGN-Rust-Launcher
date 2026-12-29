@@ -1,4 +1,4 @@
-//! Independent UGN Worlds identity. This module never supplies a Minecraft account,
+//! Independent UGN Rust Launcher identity. This module never supplies a Minecraft account,
 //! an ownership decision, or a game-service credential. Secrets never leave workers.
 use crate::account::SecretStore;
 use base64::Engine as _;
@@ -1063,11 +1063,11 @@ async fn callback_request(
 
 async fn answer(stream: &mut TcpStream, accepted: bool) {
     let (status, message) = if accepted {
-        ("200 OK", crate::i18n::tr("Authorization received. Continue in the UGN Worlds launcher to see the sign-in result. You can close this tab."))
+        ("200 OK", crate::i18n::tr("Authorization received. Continue in the UGN Rust Launcher to see the sign-in result. You can close this tab."))
     } else {
         (
             "400 Bad Request",
-            crate::i18n::tr("This callback does not match the pending UGN Worlds sign-in."),
+            crate::i18n::tr("This callback does not match the pending UGN Rust Launcher sign-in."),
         )
     };
     let response = format!("HTTP/1.1 {status}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; frame-ancestors 'none'\r\nConnection: close\r\n\r\n{message}", message.len());

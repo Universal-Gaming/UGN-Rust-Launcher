@@ -18,12 +18,12 @@ impl Launcher {
             let failed = match (&self.installing, &self.install_error, &self.releases) {
                 (Some(_), _, _) => None,
                 (None, Some((tag, e)), _) => Some((
-                    tr("Couldn't download UGN Worlds.").to_string(),
+                    tr("Couldn't download UGN Rust Launcher.").to_string(),
                     e.clone(),
                     Some(tag.clone()),
                 )),
                 (None, None, Load::Failed(e)) => Some((
-                    tr("Couldn't get the list of UGN Worlds versions.").to_string(),
+                    tr("Couldn't get the list of UGN Rust Launcher versions.").to_string(),
                     e.clone(),
                     None,
                 )),
@@ -151,7 +151,7 @@ impl Launcher {
                 &[("version", &version)],
             ),
             Some(true) => trf(
-                "Not prepared. UGN Worlds can download Minecraft {version} from Mojang for your account, or use your own install.",
+                "Not prepared. UGN Rust Launcher can download Minecraft {version} from Mojang for your account, or use your own install.",
                 &[("version", &version)],
             ),
             Some(false) => trf(
@@ -228,7 +228,7 @@ impl Launcher {
             || {
                 div()
                     .child(if owner {
-                        tr("None needed: UGN Worlds downloads Minecraft from Mojang for your account.")
+                        tr("None needed: UGN Rust Launcher downloads Minecraft from Mojang for your account.")
                     } else {
                         tr("Not found. Choose the folder where your launcher keeps Minecraft.")
                     })
@@ -306,7 +306,7 @@ impl Launcher {
                             .child(tr(if self.client.is_some() && horizon_launcher::preview_play::requested() {
                                 developer_play::LOCAL_PREVIEW_NOTICE
                             } else {
-                                "Start UGN Worlds with your online account for Singleplayer and Multiplayer. Local preview is an optional single-player test."
+                                "Start UGN Rust Launcher with your online account for Singleplayer and Multiplayer. Local preview is an optional single-player test."
                             }))
                             .into_any_element(),
                     ),
@@ -461,7 +461,7 @@ impl Launcher {
         });
         if let Some((_, e)) = stable_failed {
             page = page.child(notice(
-                format!("{} {e}", tr("Couldn't download UGN Worlds.")),
+                format!("{} {e}", tr("Couldn't download UGN Rust Launcher.")),
                 &t,
             ));
         }
@@ -741,7 +741,7 @@ impl Launcher {
             .child(
                 text(theme::HEADING)
                     .text_color(t.ink)
-                    .child(tr("UGN Worlds crashed")),
+                    .child(tr("UGN Rust Launcher crashed")),
             );
         if !crash.summary.is_empty() {
             body = body.child(div().text_color(t.ink_soft).child(crash.summary));

@@ -1,5 +1,7 @@
 # Preview 5 R2 candidate verification
 
+**Update after direct user testing:** the owner reported that a launch failed. The complete R2 portable was subsequently launched normally on this development PC, without route overrides or seeded welcome settings; both aliases opened the genuine first-run welcome and exited cleanly in isolated tests. A separate visible normal run reached the main launcher and opened the provider GUI; no active native game was observed in that snapshot. This does not resolve the owner's original failure. Actual no-argument Setup testing also found a clipped Install button at the default window height. R2 is retained as evidence while an R3 layout/status correction is prepared; it is not a release-ready delivery.
+
 Verified December 28, 2026 (Pacific time; machine evidence uses UTC). **The R2 candidate passes local build, package and runtime checks. It is not a published or fully accepted public release.** Clean-Windows first-run and authorized-account acceptance remain pending. The owner has confirmed a clean Windows x64 PC or VM is available for that testing.
 
 ## Exact deliverables

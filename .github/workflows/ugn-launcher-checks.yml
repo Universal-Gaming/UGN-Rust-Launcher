@@ -1,4 +1,4 @@
-name: UGN launcher checks
+name: UGN Rust Launcher checks
 on:
   workflow_dispatch:
   pull_request:
@@ -23,6 +23,7 @@ jobs:
     env:
       CARGO_BUILD_JOBS: '2'
       RUSTFLAGS: '-C target-feature=+crt-static -C debuginfo=0'
+      HORIZON_MSA_CLIENT_ID: ${{ vars.UGN_MINECRAFT_CLIENT_ID }}
       HORIZON_LAUNCHER_NO_SELF_UPDATE: '1'
       UGN_LAUNCHER_NO_UPDATE_CHECK: '1'
       HORIZON_NO_AUDIO: '1'

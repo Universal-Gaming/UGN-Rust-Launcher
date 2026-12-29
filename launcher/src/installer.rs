@@ -1,13 +1,13 @@
 //! Per-user setup on Windows, no administrator needed.
 //!
 //! `horizon-launcher-setup.exe` validates its adjacent public payload and installs all
-//! runtime files to `%LOCALAPPDATA%\Programs\UGN Worlds Launcher`,
+//! runtime files to `%LOCALAPPDATA%\Programs\UGN Rust Launcher`,
 //! makes the Start menu shortcut (and the desktop one if asked) and the Uninstall entry under HKCU,
 //! and starts the installed copy. `horizon-launcher.exe uninstall` takes it all away again: the
 //! launcher's data folder only when asked, the game's folder never.
 //!
-//! Nothing here deletes a folder it didn't make: the install folder is always called
-//! "UGN Worlds Launcher" ([`folder_for`]) and is removed with `remove_dir`, which only takes an empty one.
+//! Nothing here deletes a folder it didn't make: new installs use "UGN Rust Launcher";
+//! existing "UGN Worlds Launcher" folders are reused ([`folder_for`]). `remove_dir` only takes an empty one.
 //!
 //! Command lines (handled in `main` before the CLI parser, so MCP never sees them):
 //! `horizon-launcher-setup.exe` (window), `... setup --quiet [--dir <folder>] [--desktop-shortcut]`,
@@ -25,7 +25,8 @@ use winreg::RegKey;
 mod payload;
 mod prerequisites;
 
-pub const APP_NAME: &str = "UGN Worlds Launcher";
+pub const APP_NAME: &str = "UGN Rust Launcher";
+const LEGACY_APP_NAME: &str = "UGN Worlds Launcher";
 const BINARY: &str = "horizon-launcher.exe";
 const PUBLISHER: &str = "UGN Studios";
 const ABOUT_URL: &str = horizon_addresses::UGN_WEBSITE;
@@ -51,7 +52,7 @@ pub enum Step {
 
 #[derive(Clone, Debug)]
 pub struct Options {
-    /// Where the launcher goes (always a folder called "UGN Worlds Launcher").
+    /// Where the launcher goes (always a folder called "UGN Rust Launcher").
     pub dir: PathBuf,
     pub desktop: bool,
     /// Uninstall only: also delete the launcher's data folder.
@@ -110,7 +111,7 @@ fn invocation() -> Invocation {
     classify(&args(), is_setup_exe())
 }
 
-/// `%LOCALAPPDATA%\Programs\UGN Worlds Launcher`; `HORIZON_LAUNCHER_SETUP_DIR` replaces it (tests).
+/// `%LOCALAPPDATA%\Programs\UGN Rust Launcher`; `HORIZON_LAUNCHER_SETUP_DIR` replaces it (tests).
 pub fn default_dir() -> PathBuf {
     if let Some(dir) = std::env::var_os("HORIZON_LAUNCHER_SETUP_DIR").filter(|d| !d.is_empty()) {
         return folder_for(Path::new(&dir));
@@ -121,13 +122,12 @@ pub fn default_dir() -> PathBuf {
         .join(APP_NAME)
 }
 
-/// The install folder for a folder the player picked: always one called "UGN Worlds Launcher", so
-/// uninstalling never has to guess what is ours.
+/// Use the current product folder, preserving a selected legacy installation
+/// folder rather than appending a new product folder inside it.
 pub fn folder_for(chosen: &Path) -> PathBuf {
-    if chosen
-        .file_name()
-        .is_some_and(|n| n.eq_ignore_ascii_case(APP_NAME))
-    {
+    if chosen.file_name().is_some_and(|n| {
+        n.eq_ignore_ascii_case(APP_NAME) || n.eq_ignore_ascii_case(LEGACY_APP_NAME)
+    }) {
         chosen.to_path_buf()
     } else {
         chosen.join(APP_NAME)
@@ -159,10 +159,14 @@ pub fn installed_exe() -> Option<PathBuf> {
 }
 
 fn start_menu_link() -> Option<PathBuf> {
+    start_menu_link_named(APP_NAME)
+}
+
+fn start_menu_link_named(name: &str) -> Option<PathBuf> {
     std::env::var_os("APPDATA").map(|a| {
         PathBuf::from(a)
             .join(r"Microsoft\Windows\Start Menu\Programs")
-            .join(format!("{APP_NAME}.lnk"))
+            .join(format!("{name}.lnk"))
     })
 }
 
@@ -349,7 +353,7 @@ fn delete_at_restart(path: &Path) {
 /// Installs the launcher this process is into `options.dir`. Returns the installed `.exe`.
 pub fn install(options: &Options, progress: impl Fn(Step, f32)) -> Result<PathBuf, String> {
     if !payload::available() {
-        return Err(crate::i18n::tr("This launcher copy does not contain the complete Windows setup payload. Use the complete UGN Worlds setup program, or extract the entire portable package and open UGN-Worlds-Launcher.exe there.").into());
+        return Err(crate::i18n::tr("This launcher copy does not contain the complete Windows setup payload. Use the complete UGN Rust Launcher setup program, or extract the entire portable package and open UGN-Rust-Launcher.exe there.").into());
     }
     let dir = options.dir.clone();
     if dir.file_name().is_none() {
@@ -367,6 +371,18 @@ pub fn install(options: &Options, progress: impl Fn(Step, f32)) -> Result<PathBu
     }
     if let Some(link) = desktop_link().filter(|_| options.desktop) {
         write_link(&link, &exe).map_err(|e| format!("{}: {e}", link.display()))?;
+    }
+    // Retire only the two historical product shortcuts when they still point
+    // to this exact installation. Unrelated or user-retargeted links stay.
+    let legacy_desktop =
+        shortcut::desktop_dir().map(|dir| dir.join(format!("{LEGACY_APP_NAME}.lnk")));
+    for link in [start_menu_link_named(LEGACY_APP_NAME), legacy_desktop]
+        .into_iter()
+        .flatten()
+    {
+        if points_to(&link, &exe) {
+            fs::remove_file(&link).map_err(|e| format!("{}: {e}", link.display()))?;
+        }
     }
     progress(Step::Registry, 0.85);
     register(&dir, &exe, launcher_updates::CURRENT_VERSION)
@@ -566,7 +582,7 @@ fn remove_installed_programs(dir: &Path, own: &Path, left: &mut Vec<String>) {
 /// Takes the install away. Returns what could not be removed (a file in use, say).
 pub fn uninstall(remove_data: bool, progress: impl Fn(Step, f32)) -> Result<Vec<String>, String> {
     let dir = registered()
-        .ok_or("UGN Worlds Launcher is not installed for this account.")?
+        .ok_or("UGN Rust Launcher is not installed for this account.")?
         .dir;
     close_running_launchers(&dir.join(BINARY), &progress);
     let exe = dir.join(BINARY);
@@ -574,8 +590,13 @@ pub fn uninstall(remove_data: bool, progress: impl Fn(Step, f32)) -> Result<Vec<
     let mut left = Vec::new();
 
     progress(Step::Shortcuts, 0.15);
-    if let Some(link) = start_menu_link().filter(|l| points_to(l, &exe)) {
-        remove_file(&link, &mut left);
+    for link in [start_menu_link(), start_menu_link_named(LEGACY_APP_NAME)]
+        .into_iter()
+        .flatten()
+    {
+        if points_to(&link, &exe) {
+            remove_file(&link, &mut left);
+        }
     }
     // The desktop's shortcuts to this launcher: its own and the ones that play one instance.
     if let Some(desktop) = shortcut::desktop_dir() {
@@ -839,11 +860,15 @@ mod tests {
     fn the_install_folder_is_always_ours() {
         assert_eq!(
             folder_for(Path::new(r"C:\Games")),
-            PathBuf::from(r"C:\Games\UGN Worlds Launcher")
+            PathBuf::from(r"C:\Games\UGN Rust Launcher")
         );
         assert_eq!(
             folder_for(Path::new(r"C:\Games\ugn worlds launcher")),
             PathBuf::from(r"C:\Games\ugn worlds launcher")
+        );
+        assert_eq!(
+            folder_for(Path::new(r"C:\Games\ugn rust launcher")),
+            PathBuf::from(r"C:\Games\ugn rust launcher")
         );
     }
 
@@ -958,10 +983,10 @@ mod tests {
             .map_or(temp.clone(), PathBuf::from);
         let dir = temp.join(format!("horizon-link-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
-        let exe = dir.join("UGN Worlds Launcher").join("horizon-launcher.exe");
+        let exe = dir.join("UGN Rust Launcher").join("horizon-launcher.exe");
         fs::create_dir_all(exe.parent().unwrap()).unwrap();
         fs::write(&exe, b"x").unwrap();
-        let link = dir.join("UGN Worlds Launcher.lnk");
+        let link = dir.join("UGN Rust Launcher.lnk");
         write_link(&link, &exe).unwrap();
         // The bug this guards: a link whose target the shell read as empty, so a double click did nothing.
         assert_eq!(

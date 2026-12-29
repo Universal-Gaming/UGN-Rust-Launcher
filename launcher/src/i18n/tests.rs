@@ -268,7 +268,7 @@ fn chinese_translations_are_complete() {
         "50 GB",
         "Ctrl K",
         "Esc",
-        "UGN Worlds",
+        "UGN Rust Launcher",
         "Iris",
         "Java Edition",
         "MangoHud",

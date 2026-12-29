@@ -399,7 +399,7 @@ impl Launcher {
                 .child(
                     shell::text(theme::night::TITLE, shell::c(n.ink))
                         .font_family(theme::DISPLAY_FONT)
-                        .child(tr("UGN Worlds Launcher")),
+                        .child(tr("UGN Rust Launcher")),
                 )
         });
         shell::sidebar_plate(&t)

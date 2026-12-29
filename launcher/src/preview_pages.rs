@@ -192,7 +192,7 @@ impl Launcher {
             &t,
         )
         .child(glass_ui::tabular(div()).child(trf(
-            "UGN Worlds Launcher {version}",
+            "UGN Rust Launcher {version}",
             &[("version", horizon_launcher::launcher_updates::CURRENT_VERSION)],
         )))
         .child(note(

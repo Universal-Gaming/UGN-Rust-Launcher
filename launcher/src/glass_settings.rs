@@ -589,7 +589,7 @@ impl Launcher {
             .gap(px(8.))
             .child(tile(
                 self.horizon_mark(42.),
-                "UGN Worlds".into(),
+                "UGN Rust Launcher".into(),
                 installed.unwrap_or_else(|| tr("Nightly").to_string()),
                 div()
                     .flex()
@@ -656,7 +656,7 @@ impl Launcher {
             .child(index_row(
                 0,
                 tr("Developed by UGN Studios"),
-                note("UGN Worlds. Based on Horizon, by the Horizon Team and contributors. LGPL-3.0-or-later; earlier MIT code and third-party licenses remain included."),
+                note("UGN Rust Launcher. Based on Horizon, by the Horizon Team and contributors. LGPL-3.0-or-later; earlier MIT code and third-party licenses remain included."),
                 Some(button("ugn-source-credits", "Source and credits", Kind::Secondary, &t)
                     .on_click(|_, _, cx| cx.open_url(horizon_addresses::UGN_PREVIEW_SOURCE))
                     .into_any_element()),
@@ -687,7 +687,7 @@ impl Launcher {
                     0,
                     tr("Applications menu"),
                     note(if self.settings.desktop_entry() {
-                        "UGN Worlds and its icon are in your desktop's menu."
+                        "UGN Rust Launcher and its icon are in your desktop's menu."
                     } else {
                         "Not in your desktop's menu."
                     }),

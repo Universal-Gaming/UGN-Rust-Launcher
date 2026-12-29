@@ -158,7 +158,7 @@ fn controls(state: &LauncherUpdatesUi, theme: &Theme) -> Vec<(Action, Stateful<D
 fn bar(state: &LauncherUpdatesUi, theme: &Theme, controls: Vec<AnyElement>) -> Div {
     let message = match &state.state {
         CheckState::Idle => trf(
-            "UGN Worlds Launcher {version}",
+            "UGN Rust Launcher {version}",
             &[("version", launcher_updates::CURRENT_VERSION)],
         ),
         CheckState::Checking => tr("Checking for launcher updates…").to_string(),
@@ -225,7 +225,7 @@ mod tests {
     use super::*;
     use gpui::{TestAppContext, WindowAppearance};
 
-    const NEXT_DOWNLOAD: &str = "https://github.com/Universal-Gaming/UGN-Launcher/releases/download/ugn-worlds-preview-10-20261215/UGN-Worlds-Setup-Windows-x64.exe";
+    const NEXT_DOWNLOAD: &str = "https://github.com/Universal-Gaming/UGN-Launcher/releases/download/ugn-worlds-preview-10-20261215/UGN-Rust-Launcher-Setup-Windows-x64.exe";
 
     fn available() -> Result<UpdateStatus, String> {
         launcher_updates::check_metadata(
@@ -233,14 +233,14 @@ mod tests {
                 "schema_version": 1,
                 "version": "0.1.0-preview.10",
                 "platform": "windows-x64",
-                "filename": "UGN-Worlds-Setup-Windows-x64.exe",
+                "filename": "UGN-Rust-Launcher-Setup-Windows-x64.exe",
                 "download_url": NEXT_DOWNLOAD,
                 "release_url": "https://github.com/Universal-Gaming/UGN-Launcher/releases/tag/ugn-worlds-preview-10-20261215",
                 "sha256": "08fa7f4ea995adb8b062b0cf1d444c91ad2e90cf727cf37e5c9c64bb2dff7b1f",
                 "bytes": 328958759,
                 "source_revision": "4a81cd698ff475186f13dabb8084fc5839ec8035",
-                "source_url": "https://github.com/Universal-Gaming/UGN-Worlds/tree/4a81cd698ff475186f13dabb8084fc5839ec8035",
-                "source_download_url": "https://github.com/Universal-Gaming/UGN-Launcher/releases/download/ugn-worlds-preview-10-20261215/UGN-Worlds-Source-4a81cd698f.zip",
+                "source_url": "https://github.com/Universal-Gaming/UGN-Rust-Launcher/tree/4a81cd698ff475186f13dabb8084fc5839ec8035",
+                "source_download_url": "https://github.com/Universal-Gaming/UGN-Launcher/releases/download/ugn-worlds-preview-10-20261215/UGN-Rust-Launcher-Source-4a81cd698f.zip",
                 "unsigned": true
             }))
             .unwrap(),

@@ -114,7 +114,7 @@ fn recover_issues(dir: &Path) -> [Option<crate::save::DatIssue>; 2] {
 /// UGN's wordmark, kept inside the original logo's area at every GUI scale.
 fn draw_logo(atlas: &HudAtlas, batch: &mut HudBatch, w: f32) {
     let center = (w / 2.0).floor();
-    let title = lang::get_or("ugn.title.name", "UGN WORLDS");
+    let title = lang::get_or("ugn.title.name", "UGN RUST LAUNCHER");
     let title_width = HudBatch::text_width(atlas, &title);
     let scale = 3.0f32.min((w - 32.0) / title_width.max(1.0));
     batch.fill(
@@ -155,7 +155,7 @@ fn draw_logo(atlas: &HudAtlas, batch: &mut HudBatch, w: f32) {
         ),
         (
             "ugn.title.preview",
-            "Preview 1 - v0.1.0",
+            "Development preview",
             81.0,
             rgba(185, 158, 255, 255),
         ),
@@ -4640,11 +4640,7 @@ mod classic_tests {
             );
             // Expected proportions are the authored PNG dimensions, independent
             // of the home layout and its contain/cover implementation.
-            for (name, aspect) in [
-                ("ugn/home-wordmark", 768.0 / 349.0),
-                ("ugn/home-logo", 1.0),
-                ("ugn/home-hero", 1024.0 / 683.0),
-            ] {
+            for (name, aspect) in [("ugn/home-logo", 1.0), ("ugn/home-hero", 1024.0 / 683.0)] {
                 let image = atlas.sprites.get(name).expect("embedded UGN art");
                 let quad = quads
                     .iter()
@@ -4672,6 +4668,14 @@ mod classic_tests {
                     assert!(quad[0].pos[1].abs() < 0.01);
                 }
             }
+            let retired_wordmark = atlas.sprites.get("ugn/home-wordmark").unwrap();
+            assert!(
+                quads.iter().all(
+                    |quad| quad[0].uv != [retired_wordmark.u0, retired_wordmark.v0]
+                        || quad[2].uv != [retired_wordmark.u1, retired_wordmark.v1]
+                ),
+                "the current product must not draw the retired wordmark image"
+            );
             assert!(
                 batch
                     .vertices

@@ -1,5 +1,15 @@
 # UGN Worlds Microsoft sign-in
 
+> **Current shared-registration configuration — December 28, 2026:** the owner
+> authorized reusing this UGN-owned application for UGN Rust Launcher's game
+> device-code flow as well as the optional profile flow documented below. Its
+> saved name is **UGN Rust Launcher** and **Allow public client flows is On**,
+> verified after a portal reload. Preserve the existing localhost callback.
+> This supersedes earlier code-only advice to disable that setting. Follow the
+> [current owner checklist](ugn-microsoft-application.md); Minecraft Services
+> approval and live owning-account acceptance remain pending. Optional profile
+> identity does not grant Minecraft ownership.
+
 The UGN Worlds launcher uses a separate Microsoft identity sign-in. Its public
 application ID is `0e6147fc-b8bf-4c73-8c8a-49ca7aa7ddd2`. This ID may be stored in
 source and release binaries. The desktop application has no client secret.
@@ -34,10 +44,10 @@ client ID alone does not reveal whether they have already been configured.
    register this callback as a **Web** or **Single-page application** callback.
 4. Keep **Implicit grant and hybrid flows** disabled. This implementation obtains
    an authorization code and redeems it with its per-request PKCE verifier.
-5. Keep **Allow public client flows** disabled for this code-only integration.
-   That toggle enables fallback flows such as device-code/password/IWA. The
-   native redirect platform identifies this authorization-code client as public.
-   Do not enable legacy flows to repair a wrongly classified redirect.
+5. Keep **Allow public client flows On** for the owner-authorized shared UGN
+   registration: the game flow requires device-code support. This setting has
+   been saved and verified. The optional profile flow continues using its native
+   redirect and PKCE; the launcher does not implement password/IWA sign-in.
 6. Create no client secret or client certificate for this desktop client. If a
    future backend has its own confidential-client needs, its credentials belong
    on that server and must never be copied into the launcher.

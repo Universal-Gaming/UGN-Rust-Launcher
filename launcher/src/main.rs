@@ -743,8 +743,8 @@ fn page_after_startup(page: Page, data_folder_failed: bool) -> Page {
 fn menus() -> Vec<Menu> {
     vec![
         Menu {
-            name: "UGN Worlds Launcher".into(),
-            items: vec![MenuItem::action(tr("Quit UGN Worlds Launcher"), Quit)],
+            name: "UGN Rust Launcher".into(),
+            items: vec![MenuItem::action(tr("Quit UGN Rust Launcher"), Quit)],
             disabled: false,
         },
         Menu {
@@ -863,7 +863,7 @@ mod tests {
             &installed,
             None,
             &[],
-            &["UGN Worlds"],
+            &["UGN Rust Launcher"],
             "v0.2.97"
         ));
         assert!(super::removable(&installed, None, &[], &[], "v0.2.97"));
@@ -873,21 +873,21 @@ mod tests {
     fn a_press_on_a_sidebar_row_opens_its_menu_or_closes_it() {
         let open = |id: &str| Some((id.to_string(), false));
         assert_eq!(
-            super::row_menu_after_press(None, "UGN Worlds"),
-            open("UGN Worlds")
+            super::row_menu_after_press(None, "UGN Rust Launcher"),
+            open("UGN Rust Launcher")
         );
         assert_eq!(
-            super::row_menu_after_press(open("Other"), "UGN Worlds"),
-            open("UGN Worlds")
+            super::row_menu_after_press(open("Other"), "UGN Rust Launcher"),
+            open("UGN Rust Launcher")
         );
         assert_eq!(
-            super::row_menu_after_press(open("UGN Worlds"), "UGN Worlds"),
+            super::row_menu_after_press(open("UGN Rust Launcher"), "UGN Rust Launcher"),
             None
         );
         // A Delete… already pressed on another row does not carry over.
         assert_eq!(
-            super::row_menu_after_press(Some(("Other".into(), true)), "UGN Worlds"),
-            open("UGN Worlds")
+            super::row_menu_after_press(Some(("Other".into(), true)), "UGN Rust Launcher"),
+            open("UGN Rust Launcher")
         );
     }
 
@@ -900,7 +900,7 @@ mod tests {
         assert_eq!(
             super::row_menu_after_press_closed(
                 None,
-                Some((at_other, "UGN Worlds".to_string())),
+                Some((at_other, "UGN Rust Launcher".to_string())),
                 Some(at_other),
                 "Other",
             ),
@@ -915,9 +915,9 @@ mod tests {
         assert_eq!(
             super::row_menu_after_press_closed(
                 None,
-                Some((at_horizon, "UGN Worlds".to_string())),
+                Some((at_horizon, "UGN Rust Launcher".to_string())),
                 Some(at_horizon),
-                "UGN Worlds",
+                "UGN Rust Launcher",
             ),
             None
         );
@@ -930,21 +930,21 @@ mod tests {
         // and its record sits at that empty position.
         let at_empty = point(px(200.), px(20.));
         let at_horizon = point(px(10.), px(20.));
-        let closed = Some((at_empty, "UGN Worlds".to_string()));
+        let closed = Some((at_empty, "UGN Rust Launcher".to_string()));
         // The next press, on Horizon's row at its own position, is new: it opens.
         assert_eq!(
             super::row_menu_after_press_closed(
                 None,
                 closed.clone(),
                 Some(at_horizon),
-                "UGN Worlds",
+                "UGN Rust Launcher",
             ),
-            Some(("UGN Worlds".to_string(), false))
+            Some(("UGN Rust Launcher".to_string(), false))
         );
         // A keyboard click has no press position, so it toggles as before too.
         assert_eq!(
-            super::row_menu_after_press_closed(None, closed, None, "UGN Worlds"),
-            Some(("UGN Worlds".to_string(), false))
+            super::row_menu_after_press_closed(None, closed, None, "UGN Rust Launcher"),
+            Some(("UGN Rust Launcher".to_string(), false))
         );
     }
 
@@ -1091,7 +1091,7 @@ mod tests {
             java: None,
         };
         let instances = [
-            make("inst-1", "UGN Worlds", Kind::Default),
+            make("inst-1", "UGN Rust Launcher", Kind::Default),
             make("inst-2", "Latest", Kind::Own),
             make("blank", "   ", Kind::Own),
             make("port:cool-pack", "Cool Pack", Kind::Port),
@@ -1100,7 +1100,7 @@ mod tests {
 
         assert_eq!(
             other_game_info(&instances, Some("inst-1")),
-            (Some("UGN Worlds"), true)
+            (Some("UGN Rust Launcher"), true)
         );
         assert_eq!(
             other_game_info(&instances, Some("inst-2")),
@@ -1124,8 +1124,8 @@ mod tests {
         assert_eq!(other_game_info(&instances, None), (None, false));
 
         assert_eq!(
-            other_game_label(RowPhase::Running, Some("UGN Worlds")),
-            "UGN Worlds is running"
+            other_game_label(RowPhase::Running, Some("UGN Rust Launcher")),
+            "UGN Rust Launcher is running"
         );
         assert_eq!(
             other_game_label(RowPhase::Running, Some("   ")),
@@ -1136,8 +1136,8 @@ mod tests {
             "Another instance is running"
         );
         assert_eq!(
-            other_game_label(RowPhase::Starting, Some("UGN Worlds")),
-            "UGN Worlds is starting"
+            other_game_label(RowPhase::Starting, Some("UGN Rust Launcher")),
+            "UGN Rust Launcher is starting"
         );
         assert_eq!(
             other_game_label(RowPhase::Starting, None),
@@ -1178,10 +1178,10 @@ mod tests {
     #[test]
     fn the_app_menu_has_quit() {
         let menus = super::menus();
-        assert_eq!(menus[0].name, "UGN Worlds Launcher");
+        assert_eq!(menus[0].name, "UGN Rust Launcher");
         assert!(matches!(
             &menus[0].items[0],
-            gpui::MenuItem::Action { name, .. } if name == "Quit UGN Worlds Launcher"
+            gpui::MenuItem::Action { name, .. } if name == "Quit UGN Rust Launcher"
         ));
     }
 

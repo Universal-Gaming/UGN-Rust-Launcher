@@ -237,7 +237,7 @@ fn has_broken_percent_exec(entry: &str) -> bool {
             }
         }
     }
-    name == Some("UGN Worlds")
+    name == Some("UGN Rust Launcher")
         && exec.is_some_and(|e| {
             !e.starts_with(PERCENT_EXEC_PREFIX)
                 && unquote_exec_first_word(e).is_some_and(|argv0| argv0.contains('%'))
@@ -343,7 +343,7 @@ mod tests {
         fs::write(&target_bin, b"").unwrap();
         let target_unix = target_bin.to_string_lossy().replace('\\', "/");
         let broken_entry = format!(
-            "[Desktop Entry]\nName=UGN Worlds\nExec=\"{}\"\nTryExec={target_unix}\n",
+            "[Desktop Entry]\nName=UGN Rust Launcher\nExec=\"{}\"\nTryExec={target_unix}\n",
             target_unix.replace('%', "%%"),
         );
         fs::write(apps.join(LAUNCHER_ENTRY), broken_entry).unwrap();

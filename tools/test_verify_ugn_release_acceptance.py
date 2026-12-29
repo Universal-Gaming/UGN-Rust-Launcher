@@ -31,11 +31,11 @@ def checksums(directory):
 
 
 def candidate_fixture(directory, include_provider=False, portable_provider=False):
-    source_name = "UGN-Worlds-Source-" + SOURCE[:10] + ".zip"
+    source_name = "UGN-Rust-Launcher-Source-" + SOURCE[:10] + ".zip"
     launcher = pe_x64() + b"\0" * 4096
     payload = {name: pe_x64() if name.endswith(".exe") else b"synthetic public fixture"
                for name in package.REQUIRED}
-    payload.update({"UGN-Worlds.exe": NATIVE, "horizon-client.exe": NATIVE,
+    payload.update({package.CLIENT_ALIAS: NATIVE, "horizon-client.exe": NATIVE,
                     "horizon-launcher.exe": launcher, "UGN-LAUNCHER-VERSION.txt": (VERSION + "\n").encode(),
                     "SOURCE-REVISION.txt": (SOURCE + "\n").encode()})
     if include_provider:
@@ -78,7 +78,7 @@ def candidate_fixture(directory, include_provider=False, portable_provider=False
         baseline_source_revision=gate.BASELINE_REVISION,
         artifacts={name: files[name] for name in [gate.INSTALLER, gate.INSTALLER_ALIAS, gate.PORTABLE, source_name]},
         binary_provenance={"horizon-launcher.exe": {"source_revision": SOURCE, "sha256": package.digest(launcher), "rebuilt": True},
-                           "horizon-client.exe": {"source_revision": gate.NATIVE_SOURCE, "sha256": package.digest(NATIVE), "rebuilt": False}}))
+                           "horizon-client.exe": {"source_revision": SOURCE, "sha256": package.digest(NATIVE), "rebuilt": True}}))
     checksums(directory)
     return gate.verify_candidate(directory, SOURCE)
 
@@ -100,10 +100,6 @@ def record_fixture(candidate):
 
 
 class AcceptanceTests(unittest.TestCase):
-    def setUp(self):
-        # Only tiny synthetic PE/archive data enters these tests; no real candidate or manual record is accepted.
-        self.enterContext(patch.object(gate, "GAME_HASH", package.digest(NATIVE)))
-
     def test_matching_record_binds_every_artifact_and_successful_run(self):
         with tempfile.TemporaryDirectory() as temporary:
             candidate = candidate_fixture(Path(temporary))
@@ -160,6 +156,13 @@ class AcceptanceTests(unittest.TestCase):
                 write_json(root / "candidate.json", dict(original, **change))
                 checksums(root)
                 with self.subTest(change=change), self.assertRaises(ValueError):
+                    gate.verify_candidate(root, SOURCE)
+            for change in [{'rebuilt': False}, {'source_revision': 'b' * 40}, {'sha256': '0' * 64}]:
+                changed = copy.deepcopy(original)
+                changed['binary_provenance']['horizon-client.exe'].update(change)
+                write_json(root / 'candidate.json', changed)
+                checksums(root)
+                with self.subTest(native=change), self.assertRaises(ValueError):
                     gate.verify_candidate(root, SOURCE)
 
     def test_each_missing_pending_or_failed_manual_gate_blocks_publication(self):

@@ -1409,7 +1409,7 @@ pub(crate) use installation::{install_as, version_lock, version_lock_in};
 /// between cannot lose the base it started from.
 pub(crate) fn remove(tag: &str) -> Result<(), String> {
     if tag == crate::preview::TAG {
-        return Err(crate::i18n::tr("The bundled UGN Worlds client cannot be removed separately. Uninstall the complete package through your operating system, or manage its portable program folder. Keep your separate worlds and account data.").into());
+        return Err(crate::i18n::tr("The bundled UGN Rust Launcher client cannot be removed separately. Uninstall the complete package through your operating system, or manage its portable program folder. Keep your separate worlds and account data.").into());
     }
     // Hold the instance store lock through the deletion so a pin cannot land after the check.
     let _store_lock = crate::instances::lock_store(&data_dir())?;
@@ -1605,7 +1605,7 @@ pub fn resources_summary(prepared: bool, sounds: bool, version: &str) -> String 
     use crate::i18n::trf;
     match (prepared, sounds) {
         (false, _) => trf(
-            "Not prepared. UGN Worlds needs the files of your own Minecraft {version}.",
+            "Not prepared. UGN Rust Launcher needs the files of your own Minecraft {version}.",
             &[("version", version)],
         ),
         (true, true) => trf("Prepared for Minecraft {version}", &[("version", version)]),
@@ -2677,7 +2677,7 @@ pub fn preparer(
     let python = match binary {
         Some(_) => None,
         None if tag == crate::preview::TAG => {
-            return Err(crate::i18n::tr("The bundled resource preparer is missing. Restore the complete UGN Worlds installation, then retry.").into());
+            return Err(crate::i18n::tr("The bundled resource preparer is missing. Restore the complete UGN Rust Launcher installation, then retry.").into());
         }
         None => Some(python().ok_or(
             "This version prepares with Python: Python 3.10 or newer is needed. Install it, or pick a newer version.",
@@ -3455,7 +3455,7 @@ pub fn client_command(tag: &str) -> Command {
     }
     // PipeWire remembers volume and mute per application name. The game's own name is
     // "PipeWire ALSA [horizon-client]", shared with development and test runs, where
-    // muting it once left every later game silent: played from here it is "UGN Worlds".
+    // muting it once left every later game silent: played from here it is "UGN Rust Launcher".
     if std::env::var_os("PIPEWIRE_PROPS").is_none() {
         cmd.env(
             "PIPEWIRE_PROPS",
@@ -3779,7 +3779,7 @@ pub fn need_prepared(tag: &str) -> Result<(), String> {
 /// Says on stderr which step Play is at, one line each: a terminal run shows where it stops when
 /// it never gets to the game (#12179).
 pub fn play_step(step: &str) {
-    eprintln!("UGN Worlds: Play: {step}…");
+    eprintln!("UGN Rust Launcher: Play: {step}…");
 }
 
 /// The client's command, once the owner gate lets it start and its resources are prepared. Past
@@ -9467,7 +9467,7 @@ pub fn {f}("
         );
         // The default instance's folder itself is refused the same way.
         let refused = agree_eula_in(&game, &game, &data).unwrap_err();
-        assert!(refused.contains("UGN Worlds"), "{refused}");
+        assert!(refused.contains("UGN Rust Launcher"), "{refused}");
         assert!(!game.join("eula.txt").exists());
         #[cfg(unix)]
         {
@@ -9492,7 +9492,7 @@ pub fn {f}("
     #[test]
     fn a_server_command_refuses_the_game_home_and_builds_elsewhere() {
         let refused = server_command("nightly", &game_home()).unwrap_err();
-        assert!(refused.contains("UGN Worlds"), "{refused}");
+        assert!(refused.contains("UGN Rust Launcher"), "{refused}");
         let folder =
             std::env::temp_dir().join(format!("horizon-server-folder-{}", std::process::id()));
         let _ = fs::remove_dir_all(&folder);

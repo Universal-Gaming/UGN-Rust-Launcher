@@ -237,7 +237,7 @@ fn controls(status: &Status, t: &Theme) -> Vec<(Action, Stateful<Div>)> {
 
 fn heading(status: &Status) -> String {
     tr(match status {
-        Status::SignedOut => "Sign in to UGN Worlds",
+        Status::SignedOut => "Sign in to UGN Rust Launcher",
         Status::Checking => "Updating your Microsoft sign-in…",
         Status::WaitingForBrowser => "Finish signing in in your browser",
         Status::SignedIn(_) => "Signed in with Microsoft",
@@ -251,7 +251,7 @@ fn heading(status: &Status) -> String {
 fn note(status: &Status) -> String {
     tr(match status {
         Status::SignedOut => "Use a personal Microsoft account. Your password stays in Microsoft's page in your default browser.",
-        Status::Checking => "Please wait while UGN Worlds securely updates your sign-in.",
+        Status::Checking => "Please wait while UGN Rust Launcher securely updates your sign-in.",
         Status::WaitingForBrowser => "Complete Microsoft's sign-in page, then return to this launcher. You can cancel without completing sign-in.",
         Status::SignedIn(_) => "Your Microsoft identity is connected to this launcher.",
         Status::Cancelled => "You can start sign-in again whenever you're ready.",
@@ -259,7 +259,7 @@ fn note(status: &Status) -> String {
         Status::Error(Failure::Network) => "Microsoft sign-in couldn't connect. Check your internet connection and try again.",
         Status::Error(Failure::Configuration) => "Microsoft sign-in isn't configured correctly for this launcher. Check the Microsoft application registration instructions.",
         Status::Error(Failure::SecureStorage) => "Secure sign-in storage isn't available. Check Windows Credential Manager and try again.",
-        Status::Error(Failure::InvalidResponse) => "Microsoft returned a response that UGN Worlds couldn't verify. Start sign-in again.",
+        Status::Error(Failure::InvalidResponse) => "Microsoft returned a response that UGN Rust Launcher couldn't verify. Start sign-in again.",
         Status::Error(Failure::Timeout) => "Sign-in timed out. Start again when you're ready.",
         Status::Error(Failure::Browser) => "Your default browser couldn't be opened. Check your browser settings, then try again.",
         Status::Error(Failure::Busy) => "Another account operation is running. Wait a moment, or cancel it before trying again.",
@@ -345,7 +345,7 @@ fn card(status: &Status, t: &Theme, controls: Vec<AnyElement>, isolated: bool) -
                     div()
                         .text_color(t.accent)
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(tr("UGN Worlds account")),
+                        .child(tr("UGN Rust Launcher account")),
                 ),
         )
         .child(
@@ -376,12 +376,12 @@ fn card(status: &Status, t: &Theme, controls: Vec<AnyElement>, isolated: bool) -
         })
         .child(
             div().text_color(t.muted).child(tr(
-                "Microsoft sign-in connects your identity. Access to UGN Worlds online services and owned content is not enabled in this preview.",
+                "Microsoft sign-in connects your identity. Access to UGN Rust Launcher online services and owned content is not enabled in this preview.",
             )),
         )
         .child(
             div().text_size(px(12.)).text_color(t.muted).child(tr(
-                "Sign out clears your saved UGN Worlds identity credentials. It doesn't sign you out of Microsoft in your browser.",
+                "Sign out clears your saved UGN Rust Launcher identity credentials. It doesn't sign you out of Microsoft in your browser.",
             )),
         )
 }

@@ -475,7 +475,7 @@ impl Launcher {
                                         if self.settings.instance_versions_migrated {
                                             "Settings were not saved."
                                         } else {
-                                            "UGN Worlds cannot start until instance settings are saved."
+                                            "UGN Rust Launcher cannot start until instance settings are saved."
                                         },
                                     )),
                                 )
@@ -582,7 +582,7 @@ impl Launcher {
     pub(crate) fn launcher_ready_note(&self, version: &str) -> String {
         if horizon_launcher::update_handoff::installs_on_close() {
             trf(
-                "Launcher {version} installs when you close UGN Worlds",
+                "Launcher {version} installs when you close UGN Rust Launcher",
                 &[("version", version)],
             )
         } else {

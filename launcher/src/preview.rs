@@ -37,12 +37,18 @@ pub fn client_in(root: &Path) -> Option<PathBuf> {
         "horizon-client"
     };
     let branded = if cfg!(windows) {
+        "UGN-Rust-Launcher-Client.exe"
+    } else {
+        "ugn-rust-launcher-client"
+    };
+    let legacy = if cfg!(windows) {
         "UGN-Worlds.exe"
     } else {
         "ugn-worlds"
     };
     [
         root.join(branded),
+        root.join(legacy),
         root.join(name),
         root.join("target/fast").join(name),
         root.join("target/release").join(name),
@@ -54,7 +60,7 @@ pub fn client_in(root: &Path) -> Option<PathBuf> {
 pub fn releases() -> Vec<crate::backend::Release> {
     vec![crate::backend::Release {
         tag: TAG.into(),
-        name: crate::i18n::tr("UGN Worlds - Preview 1").into(),
+        name: crate::i18n::tr("UGN Rust Launcher").into(),
         body: crate::i18n::tr("UGN Studios development preview. Uses the client supplied with this build. Minecraft Java Edition ownership and prepared resources are required. Based on Horizon; upstream and third-party licenses remain included.").into(),
         date: String::new(),
         time: String::new(),
@@ -67,7 +73,7 @@ pub fn releases() -> Vec<crate::backend::Release> {
 }
 
 pub fn missing_build() -> String {
-    crate::i18n::tr("The UGN Worlds client is missing. Use the complete UGN Worlds setup program or extract the entire portable package. The launcher needs research-lock.json and the client together. It will not download an upstream replacement.").into()
+    crate::i18n::tr("The UGN Rust Launcher client is missing. Use the complete UGN Rust Launcher setup program or extract the entire portable package. The launcher needs research-lock.json and the client together. It will not download an upstream replacement.").into()
 }
 
 #[cfg(test)]
@@ -112,6 +118,13 @@ mod tests {
         std::fs::write(dir.path().join(internal), "internal").unwrap();
         std::fs::write(dir.path().join(branded), "packaged").unwrap();
         assert_eq!(super::client_in(dir.path()), Some(dir.path().join(branded)));
+        let current = if cfg!(windows) {
+            "UGN-Rust-Launcher-Client.exe"
+        } else {
+            "ugn-rust-launcher-client"
+        };
+        std::fs::write(dir.path().join(current), "current packaged").unwrap();
+        assert_eq!(super::client_in(dir.path()), Some(dir.path().join(current)));
     }
 
     #[test]

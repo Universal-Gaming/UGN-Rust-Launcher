@@ -465,9 +465,9 @@ impl<'a> Split<'a> {
             n => format!(" - Window {n}"),
         };
         if self.players() > 1 && !who.is_empty() {
-            format!("UGN Worlds{name} · {}", who.join(", "))
+            format!("UGN Rust Launcher{name} · {}", who.join(", "))
         } else {
-            format!("UGN Worlds{name}")
+            format!("UGN Rust Launcher{name}")
         }
     }
 
@@ -532,7 +532,7 @@ impl<'a> Split<'a> {
                 // Its own title for a moment: `above_menu_bar` finds it by it.
                 Some((at, size)) => {
                     let attributes = attributes
-                        .with_title(format!("UGN Worlds {key}"))
+                        .with_title(format!("UGN Rust Launcher {key}"))
                         .with_decorations(false)
                         .with_position(at)
                         .with_inner_size(size);
@@ -560,7 +560,7 @@ impl<'a> Split<'a> {
                             }
                         }
                     }
-                    .with_title("UGN Worlds - Preview 1")
+                    .with_title("UGN Rust Launcher")
                 }
             };
             let made = event_loop
@@ -580,7 +580,7 @@ impl<'a> Split<'a> {
                 let _ = window.request_inner_size(size);
                 window.set_outer_position(at);
                 #[cfg(target_os = "macos")]
-                above_menu_bar(&format!("UGN Worlds {key}"));
+                above_menu_bar(&format!("UGN Rust Launcher {key}"));
             }
             match made {
                 Ok((window, compositor)) => {

@@ -300,7 +300,7 @@ impl Writer {
                         {
                             let _ = writeln!(
                                 stderr.lock(),
-                                "UGN Worlds: could not roll over the log: {e}"
+                                "UGN Rust Launcher: could not roll over the log: {e}"
                             );
                         }
                         self.date = date;
@@ -590,14 +590,14 @@ pub fn init(home: &Path, main_thread: &'static str) {
         }
         Ok(None) => {
             eprintln!(
-                "UGN Worlds: another game is writing {}; this one logs to the terminal only",
+                "UGN Rust Launcher: another game is writing {}; this one logs to the terminal only",
                 dir.join("latest.log").display()
             );
             None
         }
         Err(e) => {
             eprintln!(
-                "UGN Worlds: could not open {}: {e}",
+                "UGN Rust Launcher: could not open {}: {e}",
                 dir.join("latest.log").display()
             );
             None
@@ -614,7 +614,7 @@ pub fn init(home: &Path, main_thread: &'static str) {
             .name("Log writer".into())
             .spawn(move || writer.run(receive))
         {
-            eprintln!("UGN Worlds: could not start the log writer: {e}");
+            eprintln!("UGN Rust Launcher: could not start the log writer: {e}");
         }
         Logger {
             out,

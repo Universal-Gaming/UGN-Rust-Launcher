@@ -107,7 +107,7 @@ pub(super) fn ensure(dir: &Path) -> Result<(), String> {
         code
     };
     if code == 3010 {
-        return Err(tr("Microsoft Visual C++ installed successfully. Restart Windows, then run UGN Worlds setup again to finish.").into());
+        return Err(tr("Microsoft Visual C++ installed successfully. Restart Windows, then run UGN Rust Launcher setup again to finish.").into());
     }
     // 1638 means a newer redistributable is already present. Require its actual
     // x64 installed state and DLLs as well, rather than accepting a code alone.

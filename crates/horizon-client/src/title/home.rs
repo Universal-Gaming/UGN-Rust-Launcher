@@ -381,12 +381,9 @@ pub(super) fn draw(title: &Title, atlas: &HudAtlas, batch: &mut HudBatch, cursor
         muted,
         &lang::get("ugn.home.studio"),
     );
-    if !contain(
-        &mut ui,
-        "ugn/home-wordmark",
-        [x - 5.0 * s, y + 59.0 * s, deck + 10.0 * s, 77.0 * s],
-        1.0 / k,
-    ) {
+    // Native fitted text keeps the current product name in the same bounded
+    // title area; the historical wordmark image contains the retired name.
+    {
         line(
             &mut ui,
             Face::Medium,

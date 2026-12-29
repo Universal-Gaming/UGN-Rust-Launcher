@@ -1,18 +1,16 @@
-# UGN Worlds
-
-<p align="center"><img src="crates/horizon-theme/art/ugn-worlds-wordmark.png" width="540" alt="UGN Worlds by UGN Studios"></p>
+# UGN Rust Launcher
 
 **UGN Studios · Windows x64 · Preview 5 development candidate**
 
-[Website and downloads](https://launcher.universalgaming.us/) · [Published Windows previews](https://github.com/Universal-Gaming/UGN-Launcher/releases) · [Installation and troubleshooting](docs/ugn-windows-installer.md) · [Security](SECURITY.md)
+[UGN website](https://universalgaming.us/) · [Historical UGN Worlds previews](https://github.com/Universal-Gaming/UGN-Launcher/releases) · [Installation and troubleshooting](docs/ugn-windows-installer.md) · [Security](SECURITY.md)
 
-Preview 4 is the latest published release. Preview 5 changes in this branch are under verification and have not been published. Download only artifacts attached to the official UGN-Launcher releases and compare their SHA-256 checksums. Players do not need Rust or a development environment.
+Earlier UGN Worlds Preview 4 remains in the historical release archive. The renamed UGN Rust Launcher candidate is under verification and has not been published. Download only artifacts attached to the official UGN-Launcher releases and compare their SHA-256 checksums. Players do not need Rust or a development environment.
 
 [Preview 5 R2 verification](docs/ugn-preview5-verification.md) records the tested installer, portable ZIP, source archive and remaining clean-Windows/account acceptance. The local candidate is not a published release.
 
 <p align="center"><img src="docs/media/ugn-preview5-launcher.png" width="960" alt="Actual UGN Worlds Preview 5 candidate launcher showing the Updates page on Windows"></p>
 
-*Earlier Preview 5 revision 2 candidate, captured on Windows on December 28, 2026. Its [GUI evidence](docs/ugn-preview5-gui-verification.md) predates the current single-application flow; it does not verify the new build. Preview 5 remains unpublished.*
+*Earlier UGN Worlds Preview 5 revision 2 candidate, captured on Windows on December 28, 2026. Its [GUI evidence](docs/ugn-preview5-gui-verification.md) predates the current single-application flow; it does not verify the new build. Preview 5 remains unpublished.*
 
 A native Rust Minecraft-compatible client and dedicated server developed from Horizon. Minecraft Java Edition ownership is required. No Minecraft files are distributed here.
 
@@ -24,7 +22,7 @@ The pinned game is **Minecraft Java Edition 26.3**, native protocol **777**, wit
 
 The current development path uses one UGN application for game-account sign-in, ownership checks, required-file preparation and the bundled native client. New packages omit the separate Horizon compatibility launcher. Microsoft authentication still uses Microsoft's normal browser/device-code page; it does not open a second game launcher. Once configured and authorized, UGN prepares matching licensed resources and starts its native client. The optional featured server is `play.universalgaming.us`.
 
-**An approved UGN Minecraft public client ID has not been supplied.** Game sign-in and ownership-gated preparation/normal Play therefore remain unavailable in this candidate. UGN's optional profile identity does not establish Minecraft ownership or grant game access. No other launcher's registration or credentials are copied. Existing compatible files can be detected without changing their original installation, but finding files does not establish ownership. A separate explicit local test mode requires already prepared resources and remains single-player only.
+**UGN's public Microsoft application registration is saved with public device flow enabled.** Xbox/Minecraft service authorization and a real owning-account setup/Play session remain under test. Registration alone does not establish approval or game ownership; normal preparation and Play must still pass the selected game-account checks. UGN's optional profile identity does not establish Minecraft ownership or grant game access. No other launcher's registration or credentials are copied. Existing compatible files can be detected without changing their original installation, but finding files does not establish ownership. A separate explicit local test mode requires already prepared resources and remains single-player only.
 
 See [the single-application acceptance checklist](docs/ugn-native-flow-testing.md) for the pending authorized-account and clean-Windows checks. Never send passwords, tokens or client secrets to developers.
 
@@ -45,13 +43,15 @@ python tools/ugn_preview_smoke.py --game target/fast/horizon-client.exe --scenar
 
 JSON results, executable hashes, transcripts, logs and real renderer screenshots stay in ignored `.local/ugn-qa/`. Tests cover mining, inventory crafting, building, movement, save/reload, and two intentionally offline local LAN clients. These checks do not establish Microsoft authentication, live Velocity/Paper gameplay, audio, complete parity or manual playthrough verification.
 
-The complete installer uses [tools/package_ugn_windows_installer.py](tools/package_ugn_windows_installer.py) and explicit public inventories. It includes the UGN launcher, pinned native game, resource exporters, graphics support, dependency notices and the signed Microsoft runtime prerequisite. The exact published Preview 4 donor is fully verified before selecting the retained native files; its second launcher is excluded. The portable packager derives the same public payload and verifies every file. Licensed resources, accounts, credentials and worlds are excluded. Runtime helper pins and corresponding sources are recorded in the package; source builds alone are not a complete player distribution.
+New candidate filenames are `UGN-Rust-Launcher-Setup.exe`, `UGN-Rust-Launcher-Setup-Windows-x64.exe` (identical installer aliases) and `UGN-Rust-Launcher-Portable.zip`. The portable entrypoint is `UGN-Rust-Launcher.exe`; the branded native client is `UGN-Rust-Launcher-Client.exe`. These names do not imply the pending build has passed acceptance.
+
+The complete installer uses [tools/package_ugn_windows_installer.py](tools/package_ugn_windows_installer.py) and explicit public inventories. It includes the UGN launcher and native client built from matching committed source, resource exporters, verified runtime helpers, graphics support, dependency notices and the signed Microsoft runtime prerequisite. The exact published Preview 4 donor is fully verified before selecting retained helper files; its second launcher is excluded. The fresh native client is verified against its supplied checksum/source, rather than relabeling the old game binary. The portable packager derives the same public payload and verifies every file. Licensed resources, accounts, credentials and worlds are excluded. Runtime helper pins and corresponding sources are recorded in the package; source builds alone are not a complete player distribution.
 
 The older Preview 1 workflow remains historical baseline tooling. See [the release acceptance record](docs/ugn-release-acceptance.md) for current test scope, dependency findings and outstanding gates. A successful compile or an uploaded diagnostic artifact does not establish a verified release.
 
 [Release notes and limitations](docs/ugn-preview-release-notes.md) · [UGN website](https://universalgaming.us) · [Architecture](docs/architecture.md) · [Forking and services](docs/forking.md)
 
-UGN Worlds is an independent UGN Studios fork. Original Horizon authors, copyrights, LGPL/MIT grants and third-party notices are retained below and in [LICENSE](LICENSE), [LICENSES](LICENSES) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Upstream feature descriptions below are historical upstream documentation; they are not a verification claim for this fork.
+UGN Rust Launcher is an independent UGN Studios fork. Original Horizon authors, copyrights, LGPL/MIT grants and third-party notices are retained below and in [LICENSE](LICENSE), [LICENSES](LICENSES) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Upstream feature descriptions below are historical upstream documentation; they are not a verification claim for this fork.
 
 <details>
 <summary>Original Horizon README and upstream credits</summary>

@@ -24,9 +24,10 @@ impl Launcher {
         } else if !owned {
             tr(account::NEEDS_OWNER).to_owned()
         } else if ready {
-            tr("Required files are ready. Play starts the UGN Worlds client.").to_owned()
+            tr("Required files are ready. Play starts the UGN Rust Launcher client.").to_owned()
         } else {
-            tr("UGN Worlds will download, verify and prepare the required game files.").to_owned()
+            tr("UGN Rust Launcher will download, verify and prepare the required game files.")
+                .to_owned()
         };
         let account = button("ugn-game-account", "Minecraft account", Kind::Secondary, &t)
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
@@ -74,7 +75,7 @@ impl Launcher {
                 div()
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(t.accent)
-                    .child(tr("UGN Worlds installation")),
+                    .child(tr("UGN Rust Launcher installation")),
             )
             .child(glass_ui::tabular(div()).child(status))
             .child(tr(

@@ -1,4 +1,4 @@
-name: UGN public portable package
+name: UGN Rust Launcher public portable package
 on:
   pull_request:
     paths:
@@ -10,13 +10,21 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: Existing public UGN-Launcher release tag
+        description: Existing public UGN Rust Launcher release tag
         required: true
         type: string
       installer_sha256:
         description: Independently verified installer SHA-256 from that exact release
         required: true
         type: string
+      installer_filename:
+        description: Exact existing installer asset (legacy name is retained for historical inputs)
+        required: true
+        default: UGN-Rust-Launcher-Setup-Windows-x64.exe
+        type: choice
+        options:
+          - UGN-Rust-Launcher-Setup-Windows-x64.exe
+          - UGN-Worlds-Setup-Windows-x64.exe
 permissions:
   contents: read
 jobs:
@@ -38,6 +46,7 @@ jobs:
     env:
       UGN_SOURCE_RELEASE: ${{ inputs.release_tag }}
       UGN_INSTALLER_SHA256: ${{ inputs.installer_sha256 }}
+      UGN_INSTALLER_FILENAME: ${{ inputs.installer_filename }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
@@ -52,9 +61,10 @@ jobs:
           $ErrorActionPreference = 'Stop'
           if ($env:UGN_SOURCE_RELEASE -notmatch '^ugn-worlds-(preview-\d+-\d{8}|v\d+\.\d+\.\d+(-preview\.\d+)?)$') { throw 'Invalid official release tag' }
           if ($env:UGN_INSTALLER_SHA256 -cnotmatch '^[0-9a-f]{64}$') { throw 'Invalid SHA-256' }
-          gh release download $env:UGN_SOURCE_RELEASE --repo Universal-Gaming/UGN-Launcher --pattern UGN-Worlds-Setup-Windows-x64.exe --dir inputs
+          if ($env:UGN_INSTALLER_FILENAME -cnotmatch '^(UGN-Rust-Launcher|UGN-Worlds)-Setup-Windows-x64\.exe$') { throw 'Invalid installer asset name' }
+          gh release download $env:UGN_SOURCE_RELEASE --repo Universal-Gaming/UGN-Launcher --pattern $env:UGN_INSTALLER_FILENAME --dir inputs
           if ($LASTEXITCODE -ne 0) { throw 'Public installer download failed' }
-          $actual = (Get-FileHash -LiteralPath inputs/UGN-Worlds-Setup-Windows-x64.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          $actual = (Get-FileHash -LiteralPath (Join-Path 'inputs' $env:UGN_INSTALLER_FILENAME) -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($actual -cne $env:UGN_INSTALLER_SHA256) { throw 'Installer release checksum mismatch' }
       - name: Locate the licensed x64 release CRT redistributables
         shell: pwsh
@@ -72,10 +82,10 @@ jobs:
           "UGN_CRT_DIRECTORY=$($crt.FullName)" | Add-Content $env:GITHUB_ENV
       - name: Create and verify the complete public portable ZIP
         shell: pwsh
-        run: python tools/package_ugn_portable.py --installer inputs/UGN-Worlds-Setup-Windows-x64.exe --installer-sha256 $env:UGN_INSTALLER_SHA256 --vc-runtime-dir $env:UGN_CRT_DIRECTORY --out dist/portable
+        run: python tools/package_ugn_portable.py --installer (Join-Path 'inputs' $env:UGN_INSTALLER_FILENAME) --installer-sha256 $env:UGN_INSTALLER_SHA256 --vc-runtime-dir $env:UGN_CRT_DIRECTORY --out dist/portable
       - uses: actions/upload-artifact@v4
         with:
-          name: UGN-Worlds-Portable-review
+          name: UGN-Rust-Launcher-Portable-review
           path: dist/portable/*
           if-no-files-found: error
           retention-days: 30

@@ -68,7 +68,7 @@ jobs:
           if pathlib.Path('candidate').exists():
               raise SystemExit('Candidate download directory must be fresh')
           subprocess.run(['gh', 'run', 'download', run_id, '--repo', repository, '--name',
-                          'UGN-Worlds-Windows-candidate-' + source, '--dir', 'candidate'], check=True)
+                          'UGN-Rust-Launcher-Windows-candidate-' + source, '--dir', 'candidate'], check=True)
           PY
       - name: Verify committed real acceptance and every artifact hash
         run: |
@@ -106,7 +106,7 @@ jobs:
           notes += '\n\nOperator acceptance record: ' + record_url + '\nCandidate source: ' + data['source_revision'] + '\n'
           pathlib.Path('publication-notes.md').write_text(notes)
           run('release', 'create', tag, '--repo', repository, '--verify-tag', '--draft', '--prerelease',
-              '--title', 'UGN Worlds ' + data['version'], '--notes-file', 'publication-notes.md')
+              '--title', 'UGN Rust Launcher ' + data['version'], '--notes-file', 'publication-notes.md')
           files = [str(pathlib.Path('candidate') / name) for name in sorted(data['files'])]
           run('release', 'upload', tag, '--repo', repository, *files)
           release = json.loads(run('release', 'view', tag, '--repo', repository, '--json', 'isDraft,isPrerelease,assets'))

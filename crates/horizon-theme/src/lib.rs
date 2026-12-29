@@ -168,9 +168,9 @@ pub mod icons {
     }
 }
 
-/// UGN Worlds icon at 64 px (PNG), for window title bars and task bars at run time.
-/// Original vector master: `docs/media/ugn-worlds-icon.svg`.
-pub const ICON_PNG: &[u8] = include_bytes!("../icons/ugn-worlds-64.png");
+/// UGN Rust Launcher icon at 64 px (PNG), for window title bars and task bars at run time.
+/// Original vector master: `icons/ugn-rust-launcher.svg`.
+pub const ICON_PNG: &[u8] = include_bytes!("../icons/ugn-rust-launcher-64.png");
 
 /// How a type step sizes on the web.
 #[derive(Clone, Copy, Debug, PartialEq)]

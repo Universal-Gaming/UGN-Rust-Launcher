@@ -230,6 +230,20 @@ def mcp_startup(exe, root, env):
             process.stdout.close()
 
 
+def fixture_shortcut(path, target, root, env):
+    """Create only a scratch shell link; never execute its target or change focus."""
+    check(path.resolve().is_relative_to(root) and target.resolve().is_relative_to(root),
+          "Shortcut fixture escapes QA directory")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    script = ("$ErrorActionPreference='Stop'; $shell=New-Object -ComObject WScript.Shell; "
+              "$link=$shell.CreateShortcut($env:UGN_QA_LINK); $link.TargetPath=$env:UGN_QA_TARGET; $link.Save()")
+    powershell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    subprocess.run([str(powershell), "-NoProfile", "-NonInteractive", "-Command", script],
+                   cwd=root, env=dict(env, UGN_QA_LINK=str(path), UGN_QA_TARGET=str(target)),
+                   check=True, timeout=30, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+    check(path.is_file(), "Scratch shortcut was not created")
+
+
 def execute(installer, expected, output):
     check(os.name == "nt", "This acceptance test requires Windows")
     root = portable.unlinked(output)
@@ -262,7 +276,7 @@ def execute(installer, expected, output):
             value = stream.read(1)
             stream.seek(-1, os.SEEK_CUR)
             stream.write(bytes([value[0] ^ 1]))
-        target = root / "install/UGN Worlds Launcher"
+        target = root / "install/UGN Rust Launcher"
         settings = root / "launcher/settings-sentinel.json"
         saved = root / "game/saves/acceptance-sentinel.txt"
         saved.parent.mkdir(parents=True)
@@ -291,8 +305,8 @@ def execute(installer, expected, output):
         report["verified_installed_files"] = verify_files(target, manifest["files"])
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, REGISTRATION) as key:
             check(Path(winreg.QueryValueEx(key, "InstallDir")[0]) == target, "Setup registered an unexpected installation")
-        check((root / "desktop/UGN Worlds Launcher.lnk").is_file(), "Desktop shortcut missing")
-        check((root / "roaming/Microsoft/Windows/Start Menu/Programs/UGN Worlds Launcher.lnk").is_file(), "Start shortcut missing")
+        check((root / "desktop/UGN Rust Launcher.lnk").is_file(), "Desktop shortcut missing")
+        check((root / "roaming/Microsoft/Windows/Start Menu/Programs/UGN Rust Launcher.lnk").is_file(), "Start shortcut missing")
         preserved()
         unowned = target / "keep-user-data.txt"
         backup = target / "horizon-launcher.exe.user-backup"
@@ -303,6 +317,11 @@ def execute(installer, expected, output):
             sentinel = target / name
             sentinel.write_bytes(b"unowned startup-prefix backup\n")
             sentinels[sentinel] = sentinel.read_bytes()
+        legacy_owned = root / "roaming/Microsoft/Windows/Start Menu/Programs/UGN Worlds Launcher.lnk"
+        legacy_retargeted = root / "desktop/UGN Worlds Launcher.lnk"
+        fixture_shortcut(legacy_owned, target / "horizon-launcher.exe", root, env)
+        fixture_shortcut(legacy_retargeted, backup, root, env)
+        sentinels[legacy_retargeted] = legacy_retargeted.read_bytes()
         modified = target / "README.txt"
         modified.write_bytes(b"modified owned notice\n")
         step = run(setup, args, root, env, "modified-update-refused")
@@ -313,6 +332,9 @@ def execute(installer, expected, output):
         step = run(setup, args, root, env, "unchanged-update")
         report["steps"].append(step)
         check(step["exit_code"] == 0, "Updating an unchanged installation failed")
+        check(not legacy_owned.exists(), "Update left the owned legacy product shortcut")
+        report["legacy_owned_shortcut_retired"] = True
+        report["legacy_retargeted_shortcut_preserved"] = legacy_retargeted.read_bytes() == sentinels[legacy_retargeted]
         verify_files(target, manifest["files"])
         preserved()
         report["steps"].append(mcp_startup(target / "horizon-launcher.exe", root, env))
