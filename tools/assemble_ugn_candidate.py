@@ -166,7 +166,7 @@ def assemble(args):
             subprocess.run(["git", "-c", "core.autocrlf=false", "-c", "core.eol=lf", "archive",
                             "--format=zip", "--prefix=UGN-Rust-Launcher-" + args.source_revision[:10] + "/",
                             args.source_revision], cwd=ROOT.resolve(), stdout=destination, check=True)
-        shutil.copyfile(ROOT / "docs/ugn-release-acceptance.md", release / "RELEASE-NOTES.md")
+        shutil.copyfile(ROOT / "packaging/ugn-release-notes.md", release / "RELEASE-NOTES.md")
         binaries = {
             "horizon-launcher.exe": {"sha256": args.launcher_sha256, "source_revision": args.source_revision, "rebuilt": True},
             "horizon-client.exe": {"sha256": args.native_client_sha256, "source_revision": args.native_source_revision, "rebuilt": True},

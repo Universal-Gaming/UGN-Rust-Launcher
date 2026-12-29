@@ -1,16 +1,16 @@
 # UGN Rust Launcher
 
-**UGN Studios · Windows x64 · Preview 5 development candidate**
+**UGN Studios · Windows x64 · Preview 6 experimental UI testing build**
 
-[UGN website](https://universalgaming.us/) · [Historical UGN Worlds previews](https://github.com/Universal-Gaming/UGN-Launcher/releases) · [Installation and troubleshooting](docs/ugn-windows-installer.md) · [Security](SECURITY.md)
+[Testing downloads](https://launcher.universalgaming.us/#download) · [UGN website](https://universalgaming.us/) · [Release archive](https://github.com/Universal-Gaming/UGN-Launcher/releases) · [Installation and troubleshooting](docs/ugn-windows-installer.md) · [Security](SECURITY.md)
 
-Earlier UGN Worlds Preview 4 remains in the historical release archive. The renamed UGN Rust Launcher candidate is under verification and has not been published. Download only artifacts attached to the official UGN-Launcher releases and compare their SHA-256 checksums. Players do not need Rust or a development environment.
+Preview 6 is for UGN branding, launcher-interface and package feedback while Minecraft Services access remains unconfirmed. It is not an accepted gameplay release. Download only files actually offered by the official testing page and attached to official UGN-Launcher releases, and compare their SHA-256 checksums. Earlier UGN Worlds previews remain historical. Players do not need Rust or a development environment.
 
-The [current acceptance record](docs/ugn-release-acceptance.md) tracks this single-application candidate. [Preview 5 R2 verification](docs/ugn-preview5-verification.md) records earlier artifacts and does not verify the renamed build. The local candidate is not a published release.
+The [experimental download policy](docs/ugn-experimental-preview.md) keeps UI testing separate from the full [acceptance gates](docs/ugn-publish-accepted-candidate.md). [Preview 5 verification](docs/ugn-preview-5-verification.md) records the previous renamed candidate's exact engineering results; it does not verify changed Preview 6 binaries. Each offered download needs its own source, hashes and observed test scope. No unperformed owning-account or clean-device gate is counted as passed.
 
 <p align="center"><img src="docs/media/ugn-rust-launcher-banner.svg" width="1000" alt="UGN Rust Launcher by UGN Studios, Universal Gaming Network"></p>
 
-Historical [GUI evidence](docs/ugn-preview5-gui-verification.md) is retained for its exact earlier binaries. Fresh launcher and native-client captures are required for this candidate.
+The [launcher website](https://launcher.universalgaming.us/#candidate-screenshots) includes genuine, source-pinned Preview 5 launcher captures. Historical [earlier GUI evidence](docs/ugn-preview5-gui-verification.md) is retained for its exact binaries. Neither gallery is a Preview 6 gameplay test.
 
 UGN Studios develops a native Rust Minecraft-compatible client and dedicated server. Minecraft Java Edition ownership is required. No Minecraft files are distributed here.
 
