@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 MAGIC = b'UGN-WORLDS-SETUP-V1\0'
 FILENAME = 'UGN-Rust-Launcher-Setup-Windows-x64.exe'
 PARITY = 'mods/horizon/src/test/java/dev/horizonlab/parity'
+RETAINED_SOURCES = 'retained-helper-sources'
 CURRENT_DOCS = {
     'docs/ugn-windows-installer.md', 'docs/ugn-portable.md',
     'docs/ugn-online-preview.md', 'docs/ugn-local-preview.md', 'docs/ugn-native-flow-testing.md',
@@ -69,36 +70,117 @@ def retained_public_file(name):
     return name not in REPLACED and name.split('/')[0].lower() != 'compatibility-provider'
 
 
+def runtime_source(name):
+    return name.startswith(PARITY + '/') or name.startswith('crates/horizon-prepare/')
+
+
+def current_runtime_sources():
+    """All tracked preparer/exporter inputs, including files newer than the donor."""
+    names = subprocess.check_output(['git', 'ls-files', '--', 'crates/horizon-prepare', PARITY],
+                                    cwd=ROOT, text=True, encoding='utf-8').splitlines()
+    require(names and len(names) == len(set(names)), 'Missing or duplicate tracked runtime source')
+    records = {}
+    for name in names:
+        safe_name(name)
+        require(runtime_source(name), 'Unexpected tracked runtime source path')
+        source = unlinked(ROOT / name)
+        records[name] = digest(source)
+    return records
+
+
+def preparer_api(root):
+    text = physical(root / 'crates/horizon-prepare/src/launch_api.rs').read_text(encoding='utf-8')
+    version = re.search(r'pub const VERSION: &str = "([0-9]+\.[0-9]+\.[0-9]+)";', text)
+    require(version is not None, 'Preparer source does not identify its Launch API')
+    return version[1]
+
+
+def retain_helper_sources(records, current, payload):
+    """Keep exact donor bytes separate from the current in-process preparer's source."""
+    sources = {name: record for name, record in records.items()
+               if runtime_source(name) or name in {'research-lock.json', 'SOURCE-REVISION.txt'}}
+    if not any(runtime_source(name) for name in sources):
+        return
+    require('horizon-prepare.exe' in records, 'Retained preparer source has no inventoried helper binary')
+    snapshot = payload / RETAINED_SOURCES
+    for name, (source, checksum) in sources.items():
+        copy_verified(source, snapshot / name, checksum)
+    revision = None
+    if 'SOURCE-REVISION.txt' in sources:
+        revision = physical(snapshot / 'SOURCE-REVISION.txt').read_text(encoding='utf-8').strip()
+        require(re.fullmatch(r'[0-9a-f]{40}', revision), 'Invalid retained donor payload source revision')
+    old_api, new_api = preparer_api(snapshot), preparer_api(ROOT)
+    provenance = {
+        'schema_version': 1,
+        'purpose': 'Exact source inputs retained from verified donor inventories; not current-build sources.',
+        'donor_payload_source_revision': revision,
+        'donor_revision_scope': 'The donor payload record; no unrecorded helper binary build revision is inferred.',
+        'retained_preparer_rebuilt': False,
+        'retained_preparer_launch_api_from_source': old_api,
+        'current_preparer_launch_api_from_source': new_api,
+        'original_files': {name: checksum for name, (_, checksum) in sorted(sources.items())},
+        'unchanged_helper_binaries': {name: checksum for name, (_, checksum) in sorted(records.items())
+                                     if retained_public_file(name) and name.endswith('.exe')},
+        'unchanged_exporter_files': {name: checksum for name, (_, checksum) in sorted(records.items())
+                                    if name.startswith('exporters/')},
+        'current_runtime_sources': current,
+    }
+    physical(snapshot / 'SOURCE-PROVENANCE.json').write_text(
+        json.dumps(provenance, indent=2, sort_keys=True) + '\n', encoding='utf-8')
+    physical(snapshot / 'README.txt').write_text(
+        'Retained native preparer and original exporter source inputs\n\n'
+        'Every original path and SHA-256 is recorded in SOURCE-PROVENANCE.json.\n'
+        'The unchanged horizon-prepare.exe is not rebuilt from the current source.\n'
+        'Retained preparer source Launch API: ' + old_api + '\n'
+        'Current preparer source Launch API: ' + new_api + '\n'
+        'These are exact donor bytes, including its preparer crate, original Java\n'
+        'exporter sources and research-lock.json. The donor payload revision is\n'
+        'recorded only as donor provenance; it is not an invented helper build ID.\n'
+        'The active crates/horizon-prepare and Java source paths outside this folder\n'
+        'come from the current committed source and select the in-process preparer.\n'
+        'The package SOURCE-REVISION.txt identifies that current build.\n'
+        'The original exporter bundle must match both source keys before packaging.\n', encoding='utf-8')
+
+
 def stage_runtime_files(public_root, gui, runtime_root, sdk, payload):
     """Validate both complete input inventories before copying the retained native payload."""
-    for base, records in [(public_root, gui), (runtime_root, sdk)]:
+    for base, incoming in [(public_root, gui), (runtime_root, sdk)]:
         normalized = set()
-        for name, checksum in records.items():
+        for name, checksum in incoming.items():
             safe_name(name)
             require(name.lower() not in normalized, 'Case-aliased public inventory entry')
             normalized.add(name.lower())
             source = unlinked(base / name)
             require(digest(source) == checksum, 'Public donor checksum mismatch: ' + name)
-    for name, checksum in gui.items():
-        if retained_public_file(name):
-            copy_verified(public_root / name, payload / name, checksum)
-    for name, checksum in sdk.items():
-        if not retained_public_file(name):
-            continue
-        # Exporters are rebuilt from their matching tracked public source, never a cached jar.
-        if name.startswith(PARITY + '/') or name.startswith('crates/horizon-prepare/'):
-            source = ROOT / name
-            require(subprocess.run(['git', 'ls-files', '--error-unmatch', name], cwd=ROOT,
-                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0,
-                    'Exporter source is not in the public repository')
-            checksum = digest(source)
-        else:
-            source = runtime_root / name
-            checksum = gui.get(name, checksum)
-        if physical(payload / name).exists():
-            require(digest(payload / name) == checksum, 'Overlapping public inventories differ: ' + name)
-        else:
+    # Resolve the original inventories before any writes. Neither a later input nor
+    # current source substitution may hide a disagreement between retained inputs.
+    records = {}
+    normalized = {}
+    for base, incoming in [(public_root, gui), (runtime_root, sdk)]:
+        for name, checksum in incoming.items():
+            require(name.split('/')[0].lower() != RETAINED_SOURCES,
+                    'Public donor occupies the reserved retained-source namespace')
+            previous = normalized.get(name.lower())
+            require(previous is None or previous == name, 'Case-aliased public inventory entry across inputs')
+            normalized[name.lower()] = name
+            if name in records:
+                if retained_public_file(name) or name in {'research-lock.json', 'SOURCE-REVISION.txt'}:
+                    require(records[name][1] == checksum, 'Overlapping public inventories differ: ' + name)
+            else:
+                records[name] = (base / name, checksum)
+    current = current_runtime_sources() if any(runtime_source(name) for name in records) else {}
+    for name, (source, checksum) in records.items():
+        if retained_public_file(name) and not runtime_source(name):
             copy_verified(source, payload / name, checksum)
+    for name, checksum in current.items():
+        copy_verified(ROOT / name, payload / name, checksum)
+    retain_helper_sources(records, current, payload)
+
+
+def verify_exporter_sources(payload, bundle):
+    require(bundle['key'] == exporter_key(payload / RETAINED_SOURCES),
+            'Original exporter bundle donor source key mismatch')
+    require(bundle['key'] == exporter_key(payload), 'Original exporter bundle current source key mismatch')
 
 
 def verify_public_authorization(archive, files, runtime_directory=None):
@@ -177,7 +259,7 @@ def main():
     require(signature['launcher_product'] == signature['native_product'] == 'UGN Rust Launcher',
             'Compiled launcher/native product metadata does not match the current brand')
     bundle = json.loads(physical(args.exporters / 'manifest.json').read_text(encoding='utf-8'))
-    require(bundle['key'] == exporter_key(payload), 'Original exporter bundle source key mismatch')
+    verify_exporter_sources(payload, bundle)
     expected = {'manifest.json'}
     for name, checksum in bundle['classes'].items():
         part = PurePosixPath(name)

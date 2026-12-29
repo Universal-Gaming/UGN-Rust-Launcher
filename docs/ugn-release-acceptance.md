@@ -1,6 +1,6 @@
 # UGN Rust Launcher Windows candidate acceptance
 
-Updated December 28, 2026 (Pacific time). The current source is the renamed,
+Updated December 29, 2026 (Pacific time). The current source is the renamed,
 single-application UGN Rust Launcher development candidate, version
 `0.1.0-preview.5`. It is not a verified public release. Earlier UGN Worlds
 Preview 4 and Preview 5 R1/R2 binaries, packages and test results are historical;
@@ -12,11 +12,11 @@ The source repository is [Universal-Gaming/UGN-Rust-Launcher](https://github.com
 Distribution remains in the separate [UGN-Launcher release archive](https://github.com/Universal-Gaming/UGN-Launcher/releases).
 The existing website and earlier UGN Worlds downloads are preserved. No new
 UGN Rust Launcher download or successful publication is claimed by this record.
-The older `main` foundation and Android branches remain preserved. The intended
-canonical UGN runtime branch is `ugn-rust-launcher`; the owner will create it at
-the exact tested revision and promote it to default only after final checks.
-This record does not claim that promotion has happened. Minimal UGN workflow
-definitions are available on `main` for manual dispatch. See the
+The canonical UGN runtime branch is `ugn-rust-launcher`, now the repository's
+default branch. It was advanced to revision `b8fa20ec34` and promoted on December 29,
+2026. The older `main` foundation, Android branches and their history remain
+preserved. UGN workflow definitions are available on the canonical default branch
+for manual dispatch. See the
 [canonical-branch candidate build guide](ugn-build-candidate.md). A workflow
 definition, default-branch setting or successful dispatch alone is not acceptance.
 
@@ -78,7 +78,7 @@ package hashes must be recorded after the new builds and assembly complete.
 | Portable dependencies | Pending actual new-package verification. Resolve required signed Microsoft CRT files beside native programs, check PE/import closure and every inventoried file, and keep licensed resources, credentials and worlds out of the payload. |
 | Ordinary first startup | Pending the new complete package's no-argument welcome, navigation, setup and native Play checks. Forced-page or seeded-onboarding captures from R1/R2 do not establish this path. |
 | Privacy and recovery | Pending fresh regression and actual checks of private credential/session storage, cancellation, interrupted-download recovery, atomic installation/update, rollback and preservation of modified/unowned files. |
-| Hosted candidate/publishing workflow | Pending an owner-reviewed rollout compatible with the preserved default branch and a successful exact-source candidate run. No workflow/default-branch decision or acceptance check may be bypassed to publish. |
+| Hosted candidate/publishing workflow | Canonical default-branch promotion completed. A successful exact-source hosted candidate run and all publication acceptance gates remain pending. No workflow/default-branch decision or acceptance check may be bypassed to publish. |
 
 The portable entrypoint is `UGN-Rust-Launcher.exe`; the branded native client is
 `UGN-Rust-Launcher-Client.exe`. Technical crate names, existing data locations and

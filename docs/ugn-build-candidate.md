@@ -1,8 +1,10 @@
 # Build a UGN Rust Launcher Windows candidate
 
-The intended canonical UGN runtime branch is `ugn-rust-launcher`. The owner will create it at the exact tested revision and promote it to default only after final checks; this guide does not claim that promotion has happened. The older `main` foundation and Android branches remain preserved. Minimal UGN workflow definitions are already available on `main` for manual dispatch. GitHub requires a manually dispatched workflow to exist on the default branch, and `--ref` selects the branch to run. See [GitHub's manual workflow documentation](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow).
+The canonical UGN runtime branch is `ugn-rust-launcher`, now the repository's default branch. It was advanced to revision `b8fa20ec34` and promoted on December 29, 2026. The older `main` foundation, Android branches and their history remain preserved. This source-branch promotion does not publish or verify an application release.
 
-After the canonical branch and its intended runtime revision are published, a maintainer with Actions access can run:
+UGN workflow definitions are available on the canonical default branch. GitHub requires a manually dispatched workflow to exist on the default branch, and `--ref` selects the branch to run. See [GitHub's manual workflow documentation](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow).
+
+A maintainer with Actions access can request a candidate build from the canonical branch:
 
 ```sh
 gh workflow run ugn-public-release.yml --repo Universal-Gaming/UGN-Rust-Launcher --ref ugn-rust-launcher
