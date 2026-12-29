@@ -1,0 +1,122 @@
+name: UGN Windows release candidate
+
+on:
+  pull_request:
+    paths:
+      - tools/assemble_ugn_candidate.py
+      - tools/test_assemble_ugn_candidate.py
+      - .github/workflows/ugn-public-release.yml
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Candidate tag matching the committed version (blank uses ugn-worlds-vVERSION)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  packaging-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s tools -p test_assemble_ugn_candidate.py -v
+      - run: python -m unittest discover -s tools -p test_package_ugn_portable.py -v
+
+  windows-candidate:
+    if: github.event_name == 'workflow_dispatch'
+    needs: packaging-tests
+    runs-on: windows-latest
+    timeout-minutes: 180
+    env:
+      CARGO_BUILD_JOBS: '2'
+      RUSTFLAGS: -C target-feature=+crt-static -C debuginfo=0
+      HORIZON_NO_KEYCHAIN: '1'
+      HORIZON_NO_AUDIO: '1'
+      HORIZON_LAUNCHER_NO_SELF_UPDATE: '1'
+      HORIZON_TELEMETRY_URL: 'off'
+      UGN_CANDIDATE_TAG: ${{ inputs.release_tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.100.1'
+          components: rustfmt, clippy
+          targets: x86_64-pc-windows-msvc
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Isolate automated account, launcher and game state
+        shell: pwsh
+        run: |
+          $scratch = Join-Path $env:RUNNER_TEMP 'ugn-candidate-tests'
+          New-Item -ItemType Directory -Force -Path $scratch | Out-Null
+          $locations = @{
+            HORIZON_HOME = 'game'; HORIZON_LAUNCHER_HOME = 'launcher'
+            HORIZON_LAUNCHER_LOCATION_FILE = 'location.json'; XDG_DATA_HOME = 'data'
+            XDG_CONFIG_HOME = 'config'; HORIZON_LAUNCHER_TRASH = 'trash'
+            HORIZON_LAUNCHER_CLIPBOARD = 'clipboard'; HORIZON_LAUNCHER_DESKTOP = 'desktop'
+          }
+          foreach ($item in $locations.GetEnumerator()) {
+            "$($item.Key)=$(Join-Path $scratch $item.Value)" | Add-Content $env:GITHUB_ENV
+          }
+      - name: Check formatting and static launcher test targets
+        shell: pwsh
+        run: |
+          cargo fmt --manifest-path launcher/Cargo.toml --check
+          if ($LASTEXITCODE -ne 0) { throw 'Launcher formatting failed' }
+          cargo clippy --locked --release --target x86_64-pc-windows-msvc --manifest-path launcher/Cargo.toml --all-targets --config profile.release.package.horizon-launcher.debug-assertions=true --config profile.release.package.gpui-fast.debug-assertions=true --config profile.release.package.gpui-fast-macros.debug-assertions=true -- -D warnings
+          if ($LASTEXITCODE -ne 0) { throw 'Launcher lint checks failed' }
+      - name: Run launcher unit and integration tests
+        shell: pwsh
+        run: |
+          cargo test --locked --release --target x86_64-pc-windows-msvc --manifest-path launcher/Cargo.toml --lib --bins --tests --config profile.release.package.horizon-launcher.debug-assertions=true --config profile.release.package.gpui-fast.debug-assertions=true --config profile.release.package.gpui-fast-macros.debug-assertions=true -- --test-threads=1
+          if ($LASTEXITCODE -ne 0) { throw 'Launcher tests failed; candidate packaging is blocked' }
+      - name: Build the committed static Windows launcher
+        run: cargo build --locked --release --target x86_64-pc-windows-msvc --manifest-path launcher/Cargo.toml
+      - name: Download the pinned public Preview 4 donor
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          gh release download ugn-worlds-preview-4-20261215 --repo Universal-Gaming/UGN-Launcher --pattern UGN-Worlds-Setup-Windows-x64.exe --dir inputs
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned public donor download failed' }
+          $actual = (Get-FileHash -LiteralPath inputs/UGN-Worlds-Setup-Windows-x64.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -cne 'ed930a7d4cf8bb983596a696be1e81b251f40c7c69e26985844b597648628f22') { throw 'Pinned donor checksum mismatch' }
+      - name: Locate licensed app-local x64 Microsoft runtime files
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $visualStudio = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$visualStudio) { throw 'Visual Studio REDIST directory is unavailable' }
+          $redist = Join-Path $visualStudio 'VC/Redist/MSVC'
+          $versions = Get-ChildItem -LiteralPath $redist -Directory | Where-Object { $_.Name -match '^\d+\.\d+\.\d+$' } | Sort-Object { [version]$_.Name } -Descending
+          $crt = $versions | ForEach-Object { Get-ChildItem -LiteralPath (Join-Path $_.FullName 'x64') -Directory -Filter 'Microsoft.VC*.CRT' -ErrorAction SilentlyContinue } | Select-Object -First 1
+          if (!$crt) { throw 'Licensed x64 release CRT files were not found' }
+          "UGN_CRT_DIRECTORY=$($crt.FullName)" | Add-Content $env:GITHUB_ENV
+      - name: Assemble and verify installer, portable ZIP and committed source
+        shell: pwsh
+        run: |
+          $launcher = 'launcher/target/x86_64-pc-windows-msvc/release/horizon-launcher.exe'
+          $checksum = (Get-FileHash -LiteralPath $launcher -Algorithm SHA256).Hash.ToLowerInvariant()
+          $arguments = @('tools/assemble_ugn_candidate.py', '--baseline-installer', 'inputs/UGN-Worlds-Setup-Windows-x64.exe', '--launcher', $launcher, '--launcher-sha256', $checksum, '--source-revision', $env:GITHUB_SHA, '--vc-runtime-dir', $env:UGN_CRT_DIRECTORY, '--out', 'dist/candidate')
+          if ($env:UGN_CANDIDATE_TAG) { $arguments += @('--release-tag', $env:UGN_CANDIDATE_TAG) }
+          python @arguments
+          if ($LASTEXITCODE -ne 0) { throw 'Candidate assembly failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UGN-Worlds-Windows-candidate-${{ github.sha }}
+          path: dist/candidate/*
+          if-no-files-found: error
+          retention-days: 30
+
+# Review artifacts only. This workflow has no cross-repository release token,
+# publication job, website mutation, or fabricated interactive acceptance results.
