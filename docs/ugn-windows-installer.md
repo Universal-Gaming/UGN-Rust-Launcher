@@ -59,15 +59,19 @@ command signs in or grants online access.
 
 ## Launcher updates
 
-Preview 4 and later check the official UGN-Launcher `downloads/windows.json`
-over HTTPS in the background at startup. The status bar shows **Up to date**,
+Preview 5 uses the canonical official website's `downloads/windows.json`
+over HTTPS in the background at startup. Preview 4's older GitHub Pages URL
+now redirects to the custom domain; its strict checker refuses that redirect.
+Preview 4 users must install a later verified setup manually from the official
+website when one is published. This candidate is not a published update yet.
+The status bar shows **Up to date**,
 offers a newer version with **Update launcher** and **Not now**, or shows a
 retryable connection error. **Check for updates** checks again. A failed check
 does not stop play. **Update launcher** opens the complete Windows installer in
 the default browser. Save and quit the game, close the launcher, then run setup
 to update the existing installation. Existing worlds and protected sign-in data
-are retained. Preview 3 and earlier need this new installer once to gain the
-startup checker.
+are retained. Older previews require the complete setup once to gain the
+corrected startup checker.
 
 The launcher validates the release schema, semantic version, platform, installer
 filename, checksum, size, source revision and exact official GitHub URLs. It does

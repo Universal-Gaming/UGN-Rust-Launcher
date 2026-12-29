@@ -3,11 +3,15 @@
 ## 0.1.0-preview.5 — candidate, unpublished
 
 - Protect new Windows account/session files with current-user permissions before writing secrets.
+- Add distinct Play, Installations, Servers, Accounts, Settings, Updates, News, Support and About destinations, preserving existing installation/account controls and removing unconfigured upstream promotion.
+- Fix update checks after the website's custom-domain redirect by using the canonical HTTPS metadata endpoint while continuing to refuse redirects.
+- Preserve modified programs and unowned backup/staging files during installation, updates, uninstall and normal launcher startup. Use exclusively reserved staging/rollback paths and persistent Windows file attributes.
 - Add complete, checksum-verified public portable packaging with signed app-local Microsoft runtime libraries.
 - Correct fork-specific test fixtures and add independent current launcher checks without replacing the historical baseline workflow.
+- Add repeatable installer/portable/source candidate assembly and a separate draft-first publishing workflow that requires real acceptance bound to exact artifact hashes.
 - Refresh repository security reporting, issue forms, release acceptance documentation and website help.
 
-Tests, UI completion and fresh-player/clean-Windows acceptance remain gates. Do not treat this entry as a published release announcement.
+Final candidate checks and fresh-player/clean-Windows acceptance remain gates. Do not treat this entry as a published release announcement. Preview 4 users will need to install the next verified setup manually: their older metadata URL now redirects, and its strict checker refuses that response. Existing Preview 4 uninstall/startup can remove unowned launcher backup names; the corrections above belong to this unpublished candidate.
 
 ## 0.1.0-preview.4 — December 15, 2026
 
