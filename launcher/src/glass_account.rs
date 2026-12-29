@@ -10,36 +10,32 @@ use horizon_theme::glass::{ink, radius};
 
 impl Launcher {
     pub(super) fn glass_account(&mut self, cx: &mut Context<Self>) -> Div {
-        let identity = self.microsoft_identity_card(cx);
-        let legacy = self
+        let accounts = self.glass_game_accounts(cx);
+        let identity = self
             .legacy_accounts_expanded
-            .then(|| self.glass_legacy_accounts(cx));
+            .then(|| self.microsoft_identity_card(cx));
         let disclosure = self.legacy_accounts_disclosure(cx);
         div()
             .flex()
             .flex_col()
             .gap(px(24.))
-            .child(identity)
+            .child(accounts)
             .child(disclosure)
-            .children(legacy.map(|legacy| {
+            .children(identity.map(|identity| {
                 div()
                     .flex()
                     .flex_col()
                     .gap(px(12.))
                     .child(
-                        ui::text(14., FontWeight::MEDIUM, ink::NOTE)
-                            .child(tr("Minecraft compatibility accounts")),
-                    )
-                    .child(
                         ui::text(13., FontWeight::NORMAL, ink::QUIET).child(tr(
-                            "The current preview keeps its existing game-account and licensed-resource requirements. These are separate from your UGN Worlds Microsoft identity.",
+                            "This optional UGN identity does not verify Minecraft ownership or enable game access.",
                         )),
                     )
-                    .child(legacy)
+                    .child(identity)
             }))
     }
 
-    fn glass_legacy_accounts(&mut self, cx: &mut Context<Self>) -> Div {
+    fn glass_game_accounts(&mut self, cx: &mut Context<Self>) -> Div {
         let wide = self.window_width >= crate::glass_home::WIDE;
         // Signed out, "who plays" would only repeat the Microsoft card's call to sign in.
         if self.accounts.selected().is_none() {
@@ -140,7 +136,7 @@ impl Launcher {
             || matches!(self.sign_in_state, Some(SignInState::Done(_)));
         let first = !has_accounts && self.sign_in_target.is_none();
         let heading = if first {
-            tr("Play online with your Microsoft account").to_string()
+            tr("Sign in to play UGN Worlds").to_string()
         } else {
             title
         };

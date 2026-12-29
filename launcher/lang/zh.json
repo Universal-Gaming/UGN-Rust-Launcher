@@ -2219,5 +2219,12 @@
   "UGN Worlds keeps diagnostics on this computer. Automatic telemetry uploads and the upstream player-count service are disabled.": "UGN Worlds 将诊断信息保存在此电脑上。已禁用自动遥测上传和上游玩家统计服务。",
   "Disabled in this UGN Worlds preview.": "此 UGN Worlds 预览版已禁用。",
   "UGN Worlds does not send the upstream player-count ping. Diagnostic logs stay on this computer.": "UGN Worlds 不会发送上游玩家统计请求。诊断日志保存在此电脑上。",
-  "{error}; restoring the previous image failed: {rollback}. Preserved at {path}": "{error}；恢复原有程序文件失败：{rollback}。文件已保留在 {path}"
+  "{error}; restoring the previous image failed: {rollback}. Preserved at {path}": "{error}；恢复原有程序文件失败：{rollback}。文件已保留在 {path}",
+  "This UGN preview hasn't enabled Microsoft sign-in for Minecraft yet. Contact UGN Studios. Game ownership verification remains required.": "此 UGN 预览版尚未启用 Minecraft 的 Microsoft 登录。请联系 UGN Studios。仍须验证游戏所有权。",
+  "Sign in to play UGN Worlds": "登录以游玩 UGN Worlds",
+  "UGN identity (optional)": "UGN 身份（可选）",
+  "Hide UGN identity": "隐藏 UGN 身份",
+  "This optional UGN identity does not verify Minecraft ownership or enable game access.": "此可选的 UGN 身份不会验证 Minecraft 所有权，也不会授予游戏访问权限。",
+  "Minecraft account": "Minecraft 账户",
+  "Sign in with the Microsoft account that owns Minecraft: Java Edition. UGN Worlds verifies ownership before preparing or starting the game.": "请使用拥有 Minecraft: Java Edition 的 Microsoft 账户登录。UGN Worlds 会在准备或启动游戏前验证所有权。"
 }

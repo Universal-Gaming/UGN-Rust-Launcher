@@ -745,6 +745,95 @@ fn the_game_plays_only_as_an_account_that_owns_it() {
 }
 
 #[test]
+fn selected_owner_download_gate_requires_a_fresh_answer_and_saves_rotated_credentials() {
+    let store = MemoryStore::default();
+    let accounts = signed_in(&store, &secrets("cached", true));
+    let (m, ep) = mock(|_| {});
+    require_selected_owner_for_download_with(
+        &ep,
+        Some("test-client"),
+        &store,
+        &accounts,
+        &nowhere(),
+    )
+    .unwrap();
+    assert_eq!(kept(&store).refresh_token, "ms-refresh-2");
+    assert_eq!(kept(&store).minecraft_token, "mc-token");
+    let paths: Vec<_> = m
+        .lock()
+        .unwrap()
+        .log
+        .iter()
+        .map(|(_, path, _)| path.clone())
+        .collect();
+    assert_eq!(
+        paths,
+        [
+            "/ms/token",
+            "/xbl",
+            "/xsts",
+            "/mc/launcher/login",
+            "/mc/entitlements/mcstore",
+            "/mc/minecraft/profile"
+        ]
+    );
+}
+
+#[test]
+fn selected_owner_download_gate_refuses_missing_configuration_cached_or_other_ownership() {
+    let store = MemoryStore::default();
+    let mut accounts = signed_in(&store, &secrets("cached", true));
+    let (m, ep) = mock(|_| {});
+    let missing =
+        require_selected_owner_for_download_with(&ep, None, &store, &accounts, &nowhere());
+    assert_eq!(missing.unwrap_err(), NOT_CONFIGURED);
+    assert!(m.lock().unwrap().log.is_empty());
+
+    accounts.accounts.push(Account {
+        uuid: "other".into(),
+        name: "OtherPlayer".into(),
+        skin: None,
+        cape: None,
+    });
+    accounts.selected = Some("other".into());
+    assert!(require_selected_owner_for_download_with(
+        &ep,
+        Some("test-client"),
+        &store,
+        &accounts,
+        &nowhere(),
+    )
+    .is_err());
+    assert!(m.lock().unwrap().log.is_empty());
+    assert!(kept(&store).owns);
+
+    accounts.selected = Some(UUID.into());
+    assert!(require_selected_owner_for_download_with(
+        &offline(),
+        Some("test-client"),
+        &store,
+        &accounts,
+        &nowhere(),
+    )
+    .is_err());
+    assert!(
+        kept(&store).owns,
+        "offline play retains its previous ownership"
+    );
+
+    let (_, ep) = mock(|m| m.owns_game = false);
+    assert!(require_selected_owner_for_download_with(
+        &ep,
+        Some("test-client"),
+        &store,
+        &accounts,
+        &nowhere(),
+    )
+    .is_err());
+    assert!(!kept(&store).owns);
+}
+
+#[test]
 fn files_from_launchers_with_offline_names_load_and_lose_them_on_save() {
     let dir = std::env::temp_dir().join(format!("horizon-old-offline-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);

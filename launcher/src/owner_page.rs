@@ -5,7 +5,7 @@
 use super::*;
 
 impl Launcher {
-    /// A legacy Play refusal may open this sheet; fresh startup leaves UGN identity accessible.
+    /// A Play refusal may open this sheet; fresh startup leaves the launcher accessible.
     /// The data question still comes first.
     pub(crate) fn asking_owner(&self) -> bool {
         (!horizon_launcher::developer_offline::selected() || sign_in_preview())
@@ -64,7 +64,7 @@ impl Launcher {
             .child(
                 shell::text(theme::night::CAPTION, shell::c(n.muted))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(tr("Minecraft compatibility account").to_string()),
+                    .child(tr("Minecraft account").to_string()),
             )
             .child(
                 shell::text(theme::night::TITLE, shell::c(n.ink))
@@ -72,11 +72,7 @@ impl Launcher {
                     .child(tr("Sign in to play").to_string()),
             )
             .child(line(
-                "The inherited preview runtime uses licensed Minecraft: Java Edition resources. This compatibility account is separate from UGN Worlds sign-in.",
-                n.ink_soft,
-            ))
-            .child(line(
-                "Game ownership checks apply to this inherited runtime. UGN Worlds Microsoft sign-in does not satisfy those checks.",
+                "Sign in with the Microsoft account that owns Minecraft: Java Edition. UGN Worlds verifies ownership before preparing or starting the game.",
                 n.ink_soft,
             ));
         let raised = || {
@@ -295,7 +291,7 @@ impl Launcher {
             .w(px(560.))
             .max_w_full()
             .p(px(32.))
-            .child(ui::text(13., FontWeight::MEDIUM, ink::QUIET).child(tr("Minecraft compatibility account")))
+            .child(ui::text(13., FontWeight::MEDIUM, ink::QUIET).child(tr("Minecraft account")))
             .child(
                 div()
                     .mt(px(8.))
@@ -313,10 +309,7 @@ impl Launcher {
                     .flex_col()
                     .gap(px(8.))
                     .child(ui::text(14., FontWeight::NORMAL, ink::BODY).child(tr(
-                        "The inherited preview runtime uses licensed Minecraft: Java Edition resources. This compatibility account is separate from UGN Worlds sign-in.",
-                    )))
-                    .child(ui::text(14., FontWeight::NORMAL, ink::BODY).child(tr(
-                        "Game ownership checks apply to this inherited runtime. UGN Worlds Microsoft sign-in does not satisfy those checks.",
+                        "Sign in with the Microsoft account that owns Minecraft: Java Edition. UGN Worlds verifies ownership before preparing or starting the game.",
 ))),
             );
         card = match state {

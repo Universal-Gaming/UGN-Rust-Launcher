@@ -18,9 +18,9 @@ pub(super) fn background_enabled() -> bool {
 impl Launcher {
     pub(crate) fn legacy_accounts_disclosure(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
         let label = if self.legacy_accounts_expanded {
-            tr("Hide Minecraft compatibility accounts")
+            tr("Hide UGN identity")
         } else {
-            tr("Minecraft compatibility accounts")
+            tr("UGN identity (optional)")
         };
         button(
             "legacy-accounts-disclosure",
@@ -34,24 +34,18 @@ impl Launcher {
         }))
     }
 
-    /// Account navigation must not start an inherited game-account refresh.
+    /// Opening game-account settings never starts an interactive identity sign-in.
     pub(crate) fn open_microsoft_identity(&mut self, cx: &mut Context<Self>) {
         self.go_identity_settings();
         self.settings_query.set(String::new());
         self.settings_pane.scroll_to_top_of_item(2);
-        if !matches!(
-            self.microsoft_identity_status,
-            Status::SignedIn(_) | Status::Checking | Status::WaitingForBrowser
-        ) {
-            self.microsoft_identity_action(Action::SignIn, cx);
-        }
         cx.notify();
     }
 
     pub(crate) fn microsoft_identity_shortcut(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
         let t = self.theme;
-        let control = if let Status::SignedIn(profile) = &self.microsoft_identity_status {
-            let name = account_name(profile);
+        let control = if let Some(account) = self.accounts.selected() {
+            let name = account.name.clone();
             button("ugn-identity-open", name.clone(), Kind::Secondary, &t)
                 .max_w(px(220.))
                 .overflow_hidden()

@@ -10,8 +10,9 @@
 //! Minecraft: Java Edition, as other launchers do, and the game plays as the selected account.
 //! The game binary itself, its harnesses and the servers don't go through the launcher's gate.
 //!
-//! The Azure app (client ID) is Horizon's own and is configuration: `HORIZON_MSA_CLIENT_ID` at
-//! build time, or at run time to override it. Without one, sign-in says it is not configured.
+//! UGN Studios must supply its own Minecraft-approved Microsoft application client ID through
+//! `HORIZON_MSA_CLIENT_ID` at build time, or at run time to override it. No upstream application's
+//! registration or saved sessions are reused. Without an ID, sign-in stops before any request.
 mod private_file;
 pub mod session;
 
@@ -25,7 +26,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 /// The keychain service name every secret is stored under.
 pub const SERVICE: &str = "us.universalgaming.ugn-worlds.launcher";
 const SCOPE: &str = "XboxLive.signin offline_access";
-pub const NOT_CONFIGURED: &str = "UGN Worlds needs a UGN-owned Microsoft public application client ID before sign-in can work. Set HORIZON_MSA_CLIENT_ID for this launcher, then restart it. Never enter a password or token in chat. Minecraft ownership verification remains required.";
+pub const NOT_CONFIGURED: &str = "This UGN preview hasn't enabled Microsoft sign-in for Minecraft yet. Contact UGN Studios. Game ownership verification remains required.";
 /// What every Play says while no account in the launcher owns the game.
 pub const NEEDS_OWNER: &str =
     "Sign in with a Microsoft account that owns Minecraft: Java Edition to play";
@@ -2331,6 +2332,40 @@ static UNSAVED: Mutex<Option<String>> = Mutex::new(None);
 /// What the last launch couldn't save in the keychain, once.
 pub fn take_unsaved() -> Option<String> {
     UNSAVED.lock().unwrap_or_else(|e| e.into_inner()).take()
+}
+
+/// New bundled-game downloads require a fresh ownership answer for the account that will play.
+/// Cached offline ownership and another account's entitlement cannot authorize a download.
+/// No credentials or game-session file leave this operation.
+pub fn require_selected_owner_for_download() -> Result<(), String> {
+    let client_id = client_id().ok_or_else(|| crate::i18n::tr(NOT_CONFIGURED).to_owned())?;
+    require_selected_owner_for_download_with(
+        &Endpoints::live(),
+        Some(&client_id),
+        store(),
+        &Accounts::load(),
+        &Accounts::path(),
+    )
+}
+
+fn require_selected_owner_for_download_with(
+    ep: &Endpoints,
+    client_id: Option<&str>,
+    store: &dyn SecretStore,
+    accounts: &Accounts,
+    path: &Path,
+) -> Result<(), String> {
+    let client_id = client_id.ok_or_else(|| crate::i18n::tr(NOT_CONFIGURED).to_owned())?;
+    let account = accounts
+        .selected()
+        .or_else(|| accounts.accounts.first())
+        .ok_or_else(|| crate::i18n::tr(NEEDS_OWNER).to_owned())?;
+    let status = session::refresh_account(ep, Some(client_id), store, account, path, &|_| {});
+    if status.state == session::State::Ready {
+        Ok(())
+    } else {
+        Err(status.message)
+    }
 }
 
 /// The owner gate: the game starts only while an account in the launcher owns Minecraft: Java
