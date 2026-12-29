@@ -226,9 +226,13 @@ fn place(src: &Path, dest: &Path) -> io::Result<()> {
     if let Err(error) = fs::rename(&staged, dest) {
         if let Some(old) = &old {
             if let Err(rollback) = fs::rename(old, dest) {
-                return Err(io::Error::other(format!(
-                    "{error}; restoring the previous image failed: {rollback}. Preserved at {}",
-                    old.display()
+                return Err(io::Error::other(crate::i18n::trf(
+                    "{error}; restoring the previous image failed: {rollback}. Preserved at {path}",
+                    &[
+                        ("error", &error.to_string()),
+                        ("rollback", &rollback.to_string()),
+                        ("path", &old.display().to_string()),
+                    ],
                 )));
             }
         }
