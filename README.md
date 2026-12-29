@@ -1,5 +1,7 @@
 # UGN Rust Launcher
 
+<p align="center"><img src="docs/media/ugn-rust-launcher-banner.svg" alt="UGN Rust Launcher by UGN Studios, Universal Gaming Network" width="1000"></p>
+
 <p align="center"><strong>Developed by UGN Studios | Universal Gaming Network</strong></p>
 
 A Windows launcher project for UGN's native Rust Minecraft-compatible client. The goal is one UGN application for game-account sign-in, verified file installation, resource preparation, updates and native game launching.
@@ -14,7 +16,7 @@ A Windows launcher project for UGN's native Rust Minecraft-compatible client. Th
 | --- | --- |
 | Windows x64 | Primary development and acceptance target. |
 | Single UGN application | Native account, installation and Play integration is being verified. A second game launcher is not the intended player workflow. |
-| Microsoft game sign-in | Requires UGN's own approved Minecraft application registration. Approval/configuration and fresh owning-account acceptance remain pending. |
+| Microsoft game sign-in | UGN's public application registration is saved with device flow enabled. Minecraft service approval and real owning-account acceptance remain under test. |
 | Game ownership | Minecraft: Java Edition ownership remains required. An optional UGN profile is not a game entitlement. |
 | Public testing release | Requires matching source, complete installer/portable files, checksums and completed acceptance checks. |
 | Android | Experimental work exists; no verified Android APK is offered here. |
@@ -25,7 +27,7 @@ Successful compilation, an earlier UGN Worlds build or upstream gameplay does no
 
 Verified downloads will be announced in the [official release archive](https://github.com/Universal-Gaming/UGN-Launcher/releases), maintained separately from this source repository. Its earlier UGN Worlds assets are historical builds, not a verified UGN Rust Launcher release. No placeholder download or unverified installer is offered on this page. Development work and its current limitations are described on the [Windows branch](https://github.com/Universal-Gaming/UGN-Rust-Launcher/tree/codex/public-preview-5-20261228).
 
-The intended first-run flow stays in UGN: sign in using Microsoft's normal browser/device-code page, verify the selected Minecraft account's ownership, install/prepare authorized resources, then launch the native client. Missing approved application configuration must remain an explicit blocker. Never send passwords, access tokens, client secrets or account files in an issue.
+The intended first-run flow stays in UGN: sign in using Microsoft's normal browser/device-code page, verify the selected Minecraft account's ownership, install/prepare authorized resources, then launch the native client. The existing UGN public app has been renamed for UGN Rust Launcher and configured for public device flow. This does not establish Xbox/Minecraft approval, game ownership or a successful end-to-end game session; those checks remain pending. Never send passwords, access tokens, client secrets or account files in an issue.
 
 ## Source and contributing
 
