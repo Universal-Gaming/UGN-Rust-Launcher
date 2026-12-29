@@ -8,6 +8,8 @@
 
 Preview 4 is the latest published release. Preview 5 changes in this branch are under verification and have not been published. Download only artifacts attached to the official UGN-Launcher releases and compare their SHA-256 checksums. Players do not need Rust or a development environment.
 
+[Preview 5 R2 verification](docs/ugn-preview5-verification.md) records the tested installer, portable ZIP, source archive and remaining clean-Windows/account acceptance. The local candidate is not a published release.
+
 <p align="center"><img src="docs/media/ugn-preview5-launcher.png" width="960" alt="Actual UGN Worlds Preview 5 candidate launcher showing the Updates page on Windows"></p>
 
 *Actual Preview 5 revision 2 candidate launcher, captured on Windows on December 28, 2026. This candidate is not yet published. See [GUI verification and scope](docs/ugn-preview5-gui-verification.md).*
