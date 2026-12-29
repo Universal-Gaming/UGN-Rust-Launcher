@@ -248,7 +248,7 @@ fn send_logging_to(
                 shown = hosts_file_card(service, &host);
                 logged += "; loopback";
             }
-            let _ = writeln!(log, "Horizon: {logged}");
+            let _ = writeln!(log, "UGN Rust Launcher: {logged}");
             return Err(shown);
         }
     };
@@ -1117,7 +1117,7 @@ impl Bounded {
         use std::sync::atomic::Ordering::SeqCst;
         let no_answer = || {
             let said = keyring_no_answer(self.wait);
-            log_line(format_args!("Horizon: {said}"));
+            log_line(format_args!("UGN Rust Launcher: {said}"));
             Err(said)
         };
         if self.stuck.load(SeqCst) > 0 {
@@ -2421,7 +2421,7 @@ fn launch_with_selection(
                     "Can't read {name}'s sign-in: {why}",
                     &[("name", &account.name), ("why", &why)],
                 );
-                log_line(format_args!("Horizon: {said}"));
+                log_line(format_args!("UGN Rust Launcher: {said}"));
                 if plays {
                     pass.offline = Some(said.clone());
                 }
@@ -2744,7 +2744,9 @@ pub fn session_for_game(game_home: &Path) -> Result<GameSession, NoOwner> {
         pass.session.as_ref().map(|(a, _)| a.uuid.as_str()),
     );
     if let Err(e) = accounts.save_renewed() {
-        log_line(format_args!("Horizon: the accounts are not saved: {e}"));
+        log_line(format_args!(
+            "UGN Rust Launcher: the accounts are not saved: {e}"
+        ));
     }
     Ok(session_file(game_home, pass, env))
 }
@@ -2763,7 +2765,9 @@ pub fn session_for_game_as(game_home: &Path, who: &str) -> Result<GameSession, S
         who,
     );
     if let Err(e) = accounts.save_renewed() {
-        log_line(format_args!("Horizon: the accounts are not saved: {e}"));
+        log_line(format_args!(
+            "UGN Rust Launcher: the accounts are not saved: {e}"
+        ));
     }
     let pass = pass?;
     let env = split_sessions(
@@ -2772,7 +2776,9 @@ pub fn session_for_game_as(game_home: &Path, who: &str) -> Result<GameSession, S
         pass.session.as_ref().map(|(a, _)| a.uuid.as_str()),
     );
     if let Err(e) = accounts.save_renewed() {
-        log_line(format_args!("Horizon: the accounts are not saved: {e}"));
+        log_line(format_args!(
+            "UGN Rust Launcher: the accounts are not saved: {e}"
+        ));
     }
     Ok(session_file(game_home, pass, env))
 }
@@ -2966,7 +2972,9 @@ pub fn java_player() -> Result<crate::java_launch::Player, String> {
         &mut accounts,
     );
     if let Err(e) = accounts.save_renewed() {
-        log_line(format_args!("Horizon: the accounts are not saved: {e}"));
+        log_line(format_args!(
+            "UGN Rust Launcher: the accounts are not saved: {e}"
+        ));
     }
     player
 }

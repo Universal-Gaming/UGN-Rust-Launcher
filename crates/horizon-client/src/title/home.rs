@@ -258,23 +258,6 @@ fn cover(ui: &mut Ui, name: &str, [x, y, w, h]: [f32; 4], gui_per_dp: f32) -> bo
     true
 }
 
-fn contain(ui: &mut Ui, name: &str, [x, y, w, h]: [f32; 4], gui_per_dp: f32) -> bool {
-    let Some(sprite) = ui.atlas.sprites.get(name).copied() else {
-        return false;
-    };
-    let scale = (w / sprite.w as f32).min(h / sprite.h as f32);
-    let (iw, ih) = (sprite.w as f32 * scale, sprite.h as f32 * scale);
-    ui.batch.rect_uv(
-        (x + (w - iw) / 2.0) * gui_per_dp,
-        (y + (h - ih) / 2.0) * gui_per_dp,
-        iw * gui_per_dp,
-        ih * gui_per_dp,
-        sprite,
-        u32::MAX,
-    );
-    true
-}
-
 pub(super) fn draw(title: &Title, atlas: &HudAtlas, batch: &mut HudBatch, cursor: (f32, f32)) {
     let (w, h) = (batch.width.ceil(), batch.height.ceil());
     let buttons = buttons(title, w, h);

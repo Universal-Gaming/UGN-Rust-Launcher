@@ -20,7 +20,7 @@ pub const SWITCHES: [(Kind, &str, &str, &str); 4] = [
     (
         Kind::Perf,
         "Performance statistics",
-        "How smoothly Horizon runs on your computer, so slowdowns can be found and fixed.",
+        "How smoothly the game runs on your computer, so slowdowns can be found and fixed.",
         "After each session: how long it lasted, frame-time percentiles and a 14-bucket histogram, tick times, peak memory and startup times, slow frames of 250 ms or more counted by the step of the frame they spent most of their time in (the step's name, how many such frames, and the longest frame and step times), with your machine (OS, CPU and its cores and clocks, memory size, GPU, its memory and driver, drive type, screen size and refresh rate, laptop or desktop, on battery or not) and the settings that change performance.",
     ),
     (
@@ -39,7 +39,7 @@ pub const SWITCHES: [(Kind, &str, &str, &str); 4] = [
         Kind::Benchmark,
         "Benchmark uploads",
         "Your benchmark results, for the community results page.",
-        "The results of benchmarks you run, for the community results on playhorizon.dev.",
+        "Benchmark results stay on this computer. Automatic uploads are disabled in UGN Rust Launcher.",
     ),
 ];
 

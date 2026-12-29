@@ -607,13 +607,13 @@ fn marked_and_not_installed() {
     let versions = versions_of(&index, "glow");
     assert_eq!(
         versions[0].blocked.as_deref(),
-        Some("needs shader API 0.1; this Horizon serves 0.2")
+        Some("needs shader API 0.1; this build serves 0.2")
     );
     assert!(super::super::pick(Kind::Shader, &versions, true).is_none());
     let p = index.project("glow").unwrap();
     assert_eq!(
         newest(&index, p).unwrap_err(),
-        "Soft Glow needs shader API 0.1; this Horizon serves 0.2."
+        "Soft Glow needs shader API 0.1; this build serves 0.2."
     );
     assert!(installable(&index, p).is_none());
     let home = scratch("shader-api");
@@ -621,7 +621,7 @@ fn marked_and_not_installed() {
     // The card, the CLI and MCP give this answer. As everything that can't be installed here,
     // it is left out of the list, and listed last with `everything`.
     let marked =
-        super::super::Support::No("Made for shader API 0.1: this Horizon serves 0.2.".into());
+        super::super::Support::No("Made for shader API 0.1: this build serves 0.2.".into());
     assert_eq!(project.support(), marked);
     assert!(search(&index, &Query::new("", Kind::Shader)).is_empty());
     let everything = Query {
@@ -637,10 +637,7 @@ fn marked_and_not_installed() {
         Some(Blocked::OtherShaderApi(_))
     ));
     let e = install_from(&index, &Files::LOCAL, &project, &home, &|_, _| {}).unwrap_err();
-    assert_eq!(
-        e,
-        "Soft Glow needs shader API 0.1; this Horizon serves 0.2."
-    );
+    assert_eq!(e, "Soft Glow needs shader API 0.1; this build serves 0.2.");
     assert!(!home.join("mod-browser").exists(), "nothing was downloaded");
     assert!(!home.join("shaderpacks").exists());
     fs::remove_dir_all(&home).unwrap();
@@ -804,7 +801,7 @@ fn shader_packs_are_offered_for_the_shader_api_the_installed_game_serves() {
     let ok = |version: &str| Ok(version.to_owned());
     let made_for = |api: &str, served: &str| {
         Err(format!(
-            "Made for shader API {api}: this Horizon serves {served}."
+            "Made for shader API {api}: this build serves {served}."
         ))
     };
 
@@ -877,7 +874,7 @@ fn a_shader_pack_goes_by_the_game_of_the_instance_it_is_for() {
     };
     assert_eq!(
         install(&for_0_2, &kept.home).unwrap_err(),
-        "Soft Glow needs shader API 0.2; this Horizon serves 0.1."
+        "Soft Glow needs shader API 0.2; this build serves 0.1."
     );
     {
         // An operation on one folder that reaches into another (an instance's command that
@@ -898,7 +895,7 @@ fn a_shader_pack_goes_by_the_game_of_the_instance_it_is_for() {
     }
     assert_eq!(
         install(&for_0_1, &selected.home).unwrap_err(),
-        "Soft Glow needs shader API 0.1; this Horizon serves 0.2."
+        "Soft Glow needs shader API 0.1; this build serves 0.2."
     );
     assert_eq!(install(&for_0_2, &selected.home).unwrap(), "1.0.0");
 

@@ -1,92 +1,52 @@
-# UGN Worlds local preview
+# UGN Rust Launcher local test mode
 
-This records the earlier Preview 1 launcher-only local-test package. Current
-complete candidates use the [single UGN application flow](ugn-windows-installer.md);
-the old package/folder names below are historical. Local testing remains an
-explicit single-player mode, not a fallback granting normal game ownership or
-online access. Its old process-wide opt-in description does not establish the
-current normal Play behavior.
+Local preview is an explicit single-player diagnostic for the bundled native
+client. It needs compatible resources already prepared from a licensed local
+installation. It does not authenticate, prove ownership, install missing game
+files or provide online access. Ordinary player setup stays in the
+[single UGN application](ugn-windows-installer.md).
 
-Local preview runs the bundled UGN Worlds Preview 1 client for single-player
-testing with resources already prepared on your computer. Microsoft sign-in is
-separate: it does not establish game ownership or grant UGN service access, and
-it does not enable local preview automatically.
+The production GUI's normal **Play** remains ownership-gated. The optional
+**Play local preview** GUI action is a developer/debug-build control, not the
+normal release workflow or an automatic fallback for failed sign-in. Earlier
+Preview 1 launcher-only ZIP names and process-wide opt-in instructions are
+superseded; [historical checks](ugn-local-preview-verification.md) retain their
+original version and limits.
 
-## Open and play
+## Explicit command-line diagnostic
 
-1. Extract the **entire** `UGN-Worlds-Local-Preview-Windows-x64` folder inside
-   your complete UGN Worlds Preview 1 installation. Keep its executable,
-   documentation and license notices together. This launcher-only ZIP does not
-   contain the game client, prepared resources or your saves.
-2. Open `UGN-Worlds-Local-Preview-Windows-x64/UGN-Worlds-Launcher.exe`.
-3. On **Home**, select a native UGN Worlds instance using **UGN Worlds - Preview
-   1** and press **Play local preview**. That explicitly labeled click opts this
-   launcher process into local testing. Choose or create a single-player world
-   when the game opens.
-
-The normal GUI exposes **Play local preview** for an eligible native preview;
-you do not need a command-line flag to use that button. Merely opening the
-launcher or signing in does not opt in. Close the launcher to end its process-local
-opt-in. Other releases and Java instances are ineligible.
-
-Keep the complete installation's `research-lock.json`, compatible native client,
-and `SOURCE-REVISION.txt` together. The source revision must contain a full
-40-character hexadecimal commit ID. The launcher rechecks existing prepared
-resource readiness before starting. If resources are missing, restore the
-already prepared files from your licensed local installation. This mode does
-not automatically prepare, download or obtain those resources, or assert that
-your Microsoft account owns them. It does not install a newer game version.
-
-## Optional command-line use
-
-From the complete Preview 1 installation folder:
+Keep the complete portable folder together and use a disposable test world:
 
 ```powershell
-.\UGN-Worlds-Local-Preview-Windows-x64\UGN-Worlds-Launcher.exe --local-preview
+.\UGN-Rust-Launcher.exe --local-preview play --world UGNLocalTest --creative
 ```
 
-The optional top-level `--local-preview` flag opts in before opening the GUI. It
-can also start **Play** directly:
+Place `--local-preview` before `play`. `--creative` affects a newly created world.
+The command selects the bundled native client only; Java instances and unrelated
+builds are not eligible. Missing provenance or prepared resources must stop the
+command before game execution or resource download. The complete package keeps
+`research-lock.json`, `SOURCE-REVISION.txt`, the client, helpers and notices together.
 
-```powershell
-.\UGN-Worlds-Local-Preview-Windows-x64\UGN-Worlds-Launcher.exe --local-preview play --world UGNLocalTest --creative
-```
+For automated diagnostics, isolate game/launcher/location/XDG/trash/clipboard/
+desktop homes and use fresh saves. If the launcher is deliberately stored outside
+the complete package, the existing technical `UGN_WORLDS_ROOT` setting may point
+to that package; its legacy name is kept for compatibility. A copied launcher
+executable alone is not a complete installation.
 
-`--creative` applies to a newly created world. `--world` names a folder under the
-selected instance's saves. For automated tests, use a fresh test world and
-isolated game/launcher homes rather than your ordinary profile.
+## Boundaries
 
-Place `--local-preview` before `play`; it is not a Play argument. With this flag,
-the launcher accepts GUI startup or `play` only. Start a separate launcher
-process without the flag to use other CLI commands. A shortcut may supply the
-flag, but the ZIP contains no machine-specific paths or shortcuts.
+The native single-player test mode refuses external server joins, LAN hosting,
+dedicated-server startup and account/session inputs. Do not combine it with
+account, join, server or resource-download options. An optional UGN identity does
+not opt into local testing or establish Minecraft ownership.
 
-If you keep the launcher outside the complete installation, set
-`UGN_WORLDS_ROOT` to that installation before opening it. Moving just this
-launcher folder to another computer does not supply the required game runtime
-and resources.
+Normal GUI Play clears diagnostic intent and performs its own game-account and
+ownership checks. A local test must not leave later normal Play in an account-free
+mode. Close the test game before returning to normal authorized play. This is a
+core-game restriction, not an operating-system sandbox for native mods, hooks or
+wrappers, which run with the player's rights.
 
-## Local testing boundaries
-
-Local preview is limited to the bundled native `v0.1.0-preview.1` release with
-the required local provenance and prepared resources. The launcher requests the
-existing game's `--developer-single-player` mode. The core client refuses
-external server joins, LAN hosting, dedicated-server startup and account/session
-inputs in that mode. Friend invites and compatibility-account launch options are
-also unavailable. Normal compatibility-account and ownership paths retain their
-independent checks outside local preview.
-
-Native mods, launch hooks and wrappers run code with your Windows account's
-rights. Local preview's core game restrictions are not an operating-system
-sandbox for that code; they do not make an untrusted mod safe or prevent it from
-opening its own network connections.
-
-Use the separate [Microsoft identity guide](ugn-microsoft-auth.md) for sign-in
-and local Sign Out. No UGN ownership or entitlement backend is included. Local
-testing does not enable production download hosting, automatic signed updates,
-multiplayer entitlement or Windows code signing. Preserve the project license,
-upstream credits and all distributed third-party notices.
-
-Builds, automated checks and actual game QA outcomes are recorded separately;
-these instructions alone are not a claim of a completed playthrough or
-production readiness.
+These instructions do not establish a successful playthrough or new-build
+acceptance. Follow the [current acceptance checklist](ugn-native-flow-testing.md)
+and record the exact native/package hashes. Never use historical test results as
+proof of the new build's authentication, multiplayer or clean-Windows operation.

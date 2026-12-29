@@ -130,9 +130,9 @@ pub fn check_project(
         .cloned()
         .ok_or_else(|| match versions.iter().find_map(|v| v.blocked.clone()) {
             Some(why) => format!("{} can't be downloaded from here: {why}", project.title),
-            None => format!(
-                "{} has no Fabric, NeoForge or Forge version Horizon can port.",
-                project.title
+            None => crate::i18n::trf(
+                "{pack} has no Fabric, NeoForge or Forge version this client can port.",
+                &[("pack", &project.title)],
             ),
         })?;
     let file = version.file().expect("pick keeps versions with a file");
@@ -281,9 +281,9 @@ impl Job<'_> {
             progress(&format!("Checking {}", project.title), f)
         })?;
         if check.verdict == Verdict::No {
-            return Err(format!(
-                "{} doesn't run in Horizon: {}",
-                project.title, check.summary
+            return Err(crate::i18n::trf(
+                "{pack} doesn't run in this client: {why}",
+                &[("pack", &project.title), ("why", &check.summary)],
             ));
         }
         // Refused before any required mod goes in, and again before publishing: one of those

@@ -1784,7 +1784,7 @@ impl Launcher {
         }
         let header = page_header(
             "Mods",
-            tr("Browse the Horizon Registry and find resource, shader and data packs on Modrinth."),
+            tr("Browse the upstream catalog and find resource, shader and data packs on Modrinth."),
             &t,
         );
         let this = cx.entity().downgrade();
@@ -2371,7 +2371,7 @@ impl Launcher {
             } else if m.searching || !m.searched {
                 tr("Searching…")
             } else if !m.results.is_empty() {
-                tr("Nothing found that runs in Horizon. Show everything lists the rest.")
+                tr("Nothing found that runs in this client. Show everything lists the rest.")
             } else if let Some(target) = m.java_for(m.kind) {
                 return centered(
                     &trf(
@@ -2381,11 +2381,11 @@ impl Launcher {
                     &t,
                 );
             } else if m.source() == SourceId::Horizon {
-                tr("Nothing in Horizon's registry matches yet.")
+                tr("Nothing in the upstream catalog matches yet.")
             } else if m.everything || !m.can_show_everything() {
                 tr("Nothing found.")
             } else {
-                tr("Nothing found that runs in Horizon. Show everything lists the rest.")
+                tr("Nothing found that runs in this client. Show everything lists the rest.")
             };
             let out = div().flex().flex_col().child(centered(line, &t));
             return self.mods_more(out, cx);

@@ -430,9 +430,9 @@ pub fn trust_and_capabilities(
         )
     }];
     lines.push(match &p.key {
-        Some(_) => tr("Signed by its author: Horizon checks it really is theirs").to_string(),
+        Some(_) => tr("Signed by its author: the launcher checks it really is theirs").to_string(),
         None => tr(
-            "Not signed by its author: Horizon checks the download arrives complete and unchanged",
+            "Not signed by its author: the launcher checks the download arrives complete and unchanged",
         )
         .to_string(),
     });
@@ -1010,18 +1010,24 @@ fn newest<'a>(index: &Index, p: &'a index::Project) -> Result<&'a index::Version
 /// What the browser and the installed packs say of a shader pack made for shader API `api`,
 /// which the installed game doesn't serve.
 pub fn made_for_other_shader_api(api: &str) -> String {
-    format!(
-        "Made for shader API {api}: this Horizon serves {}.",
-        crate::game_shader_api::served().join(", ")
+    trf(
+        "Made for shader API {api}: this build serves {served}.",
+        &[
+            ("api", api),
+            ("served", &crate::game_shader_api::served().join(", ")),
+        ],
     )
 }
 
 /// Why a shader pack made for shader API `api` doesn't run: the game's own words for it
 /// (`horizon_shader_api::Manifest::parse`).
 fn other_shader_api(api: &str) -> String {
-    format!(
-        "needs shader API {api}; this Horizon serves {}",
-        crate::game_shader_api::served().join(", ")
+    trf(
+        "needs shader API {api}; this build serves {served}",
+        &[
+            ("api", api),
+            ("served", &crate::game_shader_api::served().join(", ")),
+        ],
     )
 }
 

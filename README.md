@@ -6,11 +6,11 @@
 
 Earlier UGN Worlds Preview 4 remains in the historical release archive. The renamed UGN Rust Launcher candidate is under verification and has not been published. Download only artifacts attached to the official UGN-Launcher releases and compare their SHA-256 checksums. Players do not need Rust or a development environment.
 
-[Preview 5 R2 verification](docs/ugn-preview5-verification.md) records the tested installer, portable ZIP, source archive and remaining clean-Windows/account acceptance. The local candidate is not a published release.
+The [current acceptance record](docs/ugn-release-acceptance.md) tracks this single-application candidate. [Preview 5 R2 verification](docs/ugn-preview5-verification.md) records earlier artifacts and does not verify the renamed build. The local candidate is not a published release.
 
-<p align="center"><img src="docs/media/ugn-preview5-launcher.png" width="960" alt="Actual UGN Worlds Preview 5 candidate launcher showing the Updates page on Windows"></p>
+<p align="center"><img src="docs/media/ugn-rust-launcher-banner.svg" width="1000" alt="UGN Rust Launcher by UGN Studios, Universal Gaming Network"></p>
 
-*Earlier UGN Worlds Preview 5 revision 2 candidate, captured on Windows on December 28, 2026. Its [GUI evidence](docs/ugn-preview5-gui-verification.md) predates the current single-application flow; it does not verify the new build. Preview 5 remains unpublished.*
+Historical [GUI evidence](docs/ugn-preview5-gui-verification.md) is retained for its exact earlier binaries. Fresh launcher and native-client captures are required for this candidate.
 
 A native Rust Minecraft-compatible client and dedicated server developed from Horizon. Minecraft Java Edition ownership is required. No Minecraft files are distributed here.
 

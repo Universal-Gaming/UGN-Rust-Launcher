@@ -6,7 +6,7 @@ manual acceptance record, changes website downloads or publishes a stable releas
 No candidate has passed the manual gates merely because this workflow exists.
 
 First build a candidate with the separate **UGN Windows release candidate**
-workflow. That exact run must complete successfully in `Universal-Gaming/UGN-Worlds`.
+workflow. That exact run must complete successfully in `Universal-Gaming/UGN-Rust-Launcher`.
 Download and test its exact installer and portable ZIP on clean Windows without
 development tools. Use authorized Microsoft/Minecraft account flows and verify
 ownership. Separate UGN profile identity alone is not game ownership.

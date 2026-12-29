@@ -1101,7 +1101,7 @@ mod tests {
         let e = crate::game_shader_api::tests::with_game(&["0.2"], install).unwrap_err();
         assert_eq!(
             e,
-            "Coordinates HUD needs shader API 0.1; this Horizon serves 0.2."
+            "Coordinates HUD needs shader API 0.1; this build serves 0.2."
         );
         assert!(
             fetched

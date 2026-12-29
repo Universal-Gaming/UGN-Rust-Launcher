@@ -184,7 +184,7 @@ fn index(name: &str, linked: &[&Linked]) -> serde_json::Value {
         "game": "minecraft",
         "versionId": "1",
         "name": name,
-        "summary": format!("{name}, exported from Horizon."),
+        "summary": crate::i18n::trf("{name}, exported from UGN Rust Launcher.", &[("name", name)]),
         "files": files,
         "dependencies": { "minecraft": GAME },
     })

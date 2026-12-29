@@ -12,9 +12,10 @@ The source repository is [Universal-Gaming/UGN-Rust-Launcher](https://github.com
 Distribution remains in the separate [UGN-Launcher release archive](https://github.com/Universal-Gaming/UGN-Launcher/releases).
 The existing website and earlier UGN Worlds downloads are preserved. No new
 UGN Rust Launcher download or successful publication is claimed by this record.
-The default branch retains the upstream-derived foundation; its landing-page
-branding update does not merge the separately developed application or release
-workflows into that branch.
+The default branch's upstream-derived runtime foundation is preserved. Minimal
+UGN build workflow definitions can be enabled there while dispatching the
+separate Windows candidate branch, without merging its runtime into the default
+branch. A workflow definition or successful dispatch alone is not acceptance.
 
 The normal player flow must remain in one UGN application: Microsoft game-account
 sign-in, selected-account ownership verification, required-file installation and
