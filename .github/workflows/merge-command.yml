@@ -20,9 +20,9 @@ jobs:
   command:
     # Every other comment skips here, before a runner starts.
     if: >-
-      github.event.issue.pull_request && github.event.comment.user.type != 'Bot' && (
-      startsWith(github.event.comment.body, '/merge') ||
-      startsWith(github.event.comment.body, '🤖 Agent: /merge'))
+      github.repository == 'horizon-rust/horizon' && (
+      github.event.issue.pull_request && github.event.comment.user.type != 'Bot' && ( startsWith(github.event.comment.body, '/merge') || startsWith(github.event.comment.body, '🤖 Agent: /merge'))
+      )
     # Only one workflow can take credit for a queue entry. Keep waiting requests in order on each pull request.
     concurrency:
       group: merge-command-${{ github.event.issue.number }}

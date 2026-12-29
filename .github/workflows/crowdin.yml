@@ -52,7 +52,10 @@ jobs:
     concurrency:
       group: crowdin
       cancel-in-progress: false
-    if: vars.CROWDIN_ENABLED == 'true'
+    if: >-
+      github.repository == 'horizon-rust/horizon' && (
+      vars.CROWDIN_ENABLED == 'true'
+      )
     runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 45
     steps:
@@ -154,7 +157,10 @@ jobs:
           if-no-files-found: ignore
   pull-request:
     needs: import
-    if: needs.import.result == 'success' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.mode == 'both' || inputs.mode == 'download')))
+    if: >-
+      github.repository == 'horizon-rust/horizon' && (
+      needs.import.result == 'success' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.mode == 'both' || inputs.mode == 'download')))
+      )
     concurrency:
       group: crowdin-pull-request
       cancel-in-progress: true

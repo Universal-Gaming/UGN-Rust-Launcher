@@ -108,6 +108,7 @@ env:
 
 jobs:
   decide:
+    if: github.repository == 'horizon-rust/horizon'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -167,7 +168,10 @@ jobs:
 
   build:
     needs: decide
-    if: needs.decide.outputs.release == 'true'
+    if: >-
+      github.repository == 'horizon-rust/horizon' && (
+      needs.decide.outputs.release == 'true'
+      )
     name: build ${{ matrix.name }}
     # Windows ARM64 is new: its failure never holds the other platforms' release (the signing job
     # needs this job, and a failed entry of it would fail it). The release steps leave the missing
@@ -459,6 +463,7 @@ jobs:
         run: ../packaging/macos/keychain.sh lock
 
   sign:
+    if: github.repository == 'horizon-rust/horizon'
     needs: [decide, build]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -499,6 +504,7 @@ jobs:
           retention-days: 3
 
   release:
+    if: github.repository == 'horizon-rust/horizon'
     # Notes and the signature check, on every run: it runs the checked-out commit's code, so its token only reads.
     # Publishing is the publish job's.
     needs: [decide, build, sign]
@@ -550,7 +556,10 @@ jobs:
     # Only main's real release, after the release job checked the signature: the one job whose token writes. It runs
     # no code from the repository, only gh with the files this run built, signed and checked.
     needs: [decide, release]
-    if: needs.decide.outputs.main == 'true' && needs.decide.outputs.dry_run == 'false'
+    if: >-
+      github.repository == 'horizon-rust/horizon' && (
+      needs.decide.outputs.main == 'true' && needs.decide.outputs.dry_run == 'false'
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: release

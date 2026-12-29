@@ -28,6 +28,8 @@ jobs:
           python-version: '3.12'
       - run: python -m unittest discover -s tools -p test_assemble_ugn_candidate.py -v
       - run: python -m unittest discover -s tools -p test_package_ugn_portable.py -v
+      - run: python -m unittest discover -s tools -p test_package_ugn_windows_installer.py -v
+      - run: python -m unittest discover -s tools -p test_verify_ugn_release_acceptance.py -v
 
   windows-candidate:
     if: github.event_name == 'workflow_dispatch'

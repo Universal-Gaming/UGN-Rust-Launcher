@@ -291,6 +291,42 @@ pub fn write_windows_link(
     }
 }
 
+/// Reads only the shell's target field. Never resolves or launches the target;
+/// unreadable, virtual or truncated targets do not establish program ownership.
+#[cfg(windows)]
+pub(crate) fn windows_target(path: &Path) -> Option<PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
+    use windows::core::{Interface, HSTRING};
+    use windows::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, CoUninitialize, IPersistFile, CLSCTX_INPROC_SERVER,
+        COINIT_APARTMENTTHREADED, STGM_READ,
+    };
+    use windows::Win32::UI::Shell::{IShellLinkW, ShellLink, SLGP_RAWPATH};
+
+    // SAFETY: interfaces are confined to this thread and dropped before its
+    // successful COM initialization is balanced. An existing apartment is kept.
+    unsafe {
+        let init = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let found = (|| -> windows::core::Result<Option<PathBuf>> {
+            let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
+            let file: IPersistFile = link.cast()?;
+            file.Load(&HSTRING::from(path.as_os_str()), STGM_READ)?;
+            let mut buffer = vec![0u16; 32768];
+            link.GetPath(&mut buffer, std::ptr::null_mut(), SLGP_RAWPATH.0 as u32)?;
+            let end = buffer.iter().position(|&c| c == 0).unwrap_or(buffer.len());
+            if end == 0 || end == buffer.len() {
+                return Ok(None);
+            }
+            let target = PathBuf::from(std::ffi::OsString::from_wide(&buffer[..end]));
+            Ok(target.is_absolute().then_some(target))
+        })();
+        if init.is_ok() {
+            CoUninitialize();
+        }
+        found.ok().flatten()
+    }
+}
+
 /// Whether the shortcut at `path` plays the instance `id`.
 fn plays(path: &Path, id: &str) -> bool {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");

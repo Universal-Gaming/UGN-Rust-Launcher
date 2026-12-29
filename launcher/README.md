@@ -1,14 +1,31 @@
-# UGN Worlds Launcher - Preview 1
+# UGN Rust Launcher
 
-Developed by UGN Studios. This fork launches the local UGN Worlds client supplied with the package or compiled in this checkout. It never downloads a Horizon client or self-update. Automatic UGN updates are unavailable until a UGN signing authority and verified releases are configured.
+Developed by UGN Studios | Universal Gaming Network.
 
-For a portable build, put `UGN-Worlds-Launcher.exe`, `UGN-Worlds.exe` (or the compatible internal `horizon-client.exe`), the resource preparation tools, and `research-lock.json` together. From a checkout, the launcher detects `target/fast/horizon-client.exe` and `target/release/horizon-client.exe`. `UGN_WORLDS_ROOT` can select another complete build folder. The game uses the existing pinned resource preparation system in that folder.
+UGN Rust Launcher is the single-application Windows x64 development candidate for UGN's native Rust Minecraft-compatible client. Game-account sign-in, ownership checks, required-file preparation and native Play stay in UGN. Microsoft's browser/device-code page is part of sign-in; a second game launcher is not part of this workflow.
 
-Microsoft sign-in, Minecraft Java ownership verification, official Mojang downloads and resource integrity checks remain in the existing implementation. Sign-in occurs in Microsoft's browser flow; passwords and tokens must never be entered in chat. Settings, worlds and launcher accounts use dedicated `ugn-worlds` and `ugn-worlds-launcher` data folders. The Windows Credential Manager service is also isolated from Horizon. Internal `HORIZON_*` overrides remain compatible for automation. Preview telemetry uploads and the upstream player-count ping are disabled.
+**Acceptance is pending.** UGN's public Microsoft application registration is configured with public device flow enabled. This does not establish Xbox/Minecraft service approval, a verified owning-account session or successful gameplay. Minecraft: Java Edition ownership remains required. Optional UGN profile identity does not grant game access. See the [current acceptance record](../docs/ugn-release-acceptance.md) and [single-application testing checklist](../docs/ugn-native-flow-testing.md).
 
-Minecraft resources and account secrets are private local data and are excluded from public distributions. The original Horizon launcher implementation and contributors retain their licenses and credits; the upstream feature reference follows. Features described below require verification on the packaged UGN preview before being treated as release claims.
+## Windows package and first run
 
----
+The candidate's installer aliases are `UGN-Rust-Launcher-Setup.exe` and `UGN-Rust-Launcher-Setup-Windows-x64.exe`. The portable package is `UGN-Rust-Launcher-Portable.zip`; extract the complete archive and open `UGN-Rust-Launcher.exe`. Its matching bundled native client is `UGN-Rust-Launcher-Client.exe`. These filenames describe the candidate contract, not a published or accepted release. Use the package's matching `candidate.json`, source revision and SHA-256 checksums.
+
+Open **Accounts**, select **Sign in with Microsoft** and complete Microsoft's normal sign-in flow yourself. After UGN verifies the selected account's ownership, use **Install required files** (or **Verify and repair files**) on Play to prepare matching authorized resources. **Play** then starts the native client. Unavailable approval, failed sign-in or missing ownership must remain a clear blocked state. No passwords, tokens or account files belong in chat or issues.
+
+Follow the [online setup guide](../docs/ugn-online-preview.md), [installer guide](../docs/ugn-windows-installer.md) or [portable guide](../docs/ugn-portable.md). Explicit [local testing](../docs/ugn-local-preview.md) is separate, single-player only and requires already prepared resources; it does not authorize normal Play, downloads or multiplayer.
+
+## Source and development
+
+The intended canonical branch is `ugn-rust-launcher`. The owner will create it at the exact tested UGN revision and promote it to default only after final checks; this document does not claim that promotion has happened. The former `main` foundation and Android branches remain preserved. See [hosted candidate builds](../docs/ugn-build-candidate.md).
+
+Inherited crate names, compatible resource formats and `HORIZON_*` / `UGN_WORLDS_ROOT` diagnostic overrides remain technical compatibility identifiers. Existing launcher/game data and credential-store identifiers are preserved. Complete packages include the required helper programs and notices; a standalone launcher executable is not a complete player distribution.
+
+Build and run automated checks using the repository's current [development instructions](../README.md) and isolated test homes. The upstream reference below describes the inherited implementation and is not a verification claim for this candidate.
+
+UGN Rust Launcher is based on Horizon. Original authors, copyrights and license grants remain preserved in [LICENSE](../LICENSE), [LICENSES](../LICENSES) and [third-party notices](../THIRD_PARTY_NOTICES.md).
+
+<details>
+<summary>Original Horizon launcher reference and credits</summary>
 
 # Horizon launcher
 
@@ -653,3 +670,5 @@ bundled so the type is the same on every platform.
 ![Versions](docs/versions.png)
 ![Patch notes](docs/patch-notes.png)
 ![Settings](docs/settings.png)
+
+</details>

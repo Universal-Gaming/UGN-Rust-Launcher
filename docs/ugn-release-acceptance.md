@@ -12,10 +12,13 @@ The source repository is [Universal-Gaming/UGN-Rust-Launcher](https://github.com
 Distribution remains in the separate [UGN-Launcher release archive](https://github.com/Universal-Gaming/UGN-Launcher/releases).
 The existing website and earlier UGN Worlds downloads are preserved. No new
 UGN Rust Launcher download or successful publication is claimed by this record.
-The default branch's upstream-derived runtime foundation is preserved. Minimal
-UGN build workflow definitions can be enabled there while dispatching the
-separate Windows candidate branch, without merging its runtime into the default
-branch. A workflow definition or successful dispatch alone is not acceptance.
+The older `main` foundation and Android branches remain preserved. The intended
+canonical UGN runtime branch is `ugn-rust-launcher`; the owner will create it at
+the exact tested revision and promote it to default only after final checks.
+This record does not claim that promotion has happened. Minimal UGN workflow
+definitions are available on `main` for manual dispatch. See the
+[canonical-branch candidate build guide](ugn-build-candidate.md). A workflow
+definition, default-branch setting or successful dispatch alone is not acceptance.
 
 The normal player flow must remain in one UGN application: Microsoft game-account
 sign-in, selected-account ownership verification, required-file installation and
@@ -37,10 +40,13 @@ UGN's existing public Microsoft application ID
 **UGN Rust Launcher**, and saved with public-client/device-flow settings enabled.
 This is application-configuration evidence, not completed game authorization.
 
-Actual Microsoft authorization, Xbox Live/XSTS, Minecraft service approval,
-selected-profile ownership, refresh and a real owning-account game session remain
-under test. No successful end-to-end result is asserted here. A registration
-saved in Entra or a successful profile-only sign-in is not proof of those gates.
+The user-confirmed personal account completed Microsoft, Xbox Live and XSTS
+authorization in an official auth-only probe. Minecraft Services returned HTTP
+403 before ownership/profile checks. The legacy CLI's generic missing-approval
+message does not independently establish the exact service reason. Application
+access, selected-profile ownership, refresh and a real owning-account game
+session remain blocked or unverified; no successful end-to-end result is asserted.
+A registration saved in Entra is not proof of those gates.
 No other launcher's registration, account store or tokens may be substituted;
 public desktop applications must not embed a client secret.
 

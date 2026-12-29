@@ -230,16 +230,17 @@ def mcp_startup(exe, root, env):
             process.stdout.close()
 
 
-def fixture_shortcut(path, target, root, env):
+def fixture_shortcut(path, target, root, env, icon=None):
     """Create only a scratch shell link; never execute its target or change focus."""
     check(path.resolve().is_relative_to(root) and target.resolve().is_relative_to(root),
           "Shortcut fixture escapes QA directory")
     path.parent.mkdir(parents=True, exist_ok=True)
     script = ("$ErrorActionPreference='Stop'; $shell=New-Object -ComObject WScript.Shell; "
-              "$link=$shell.CreateShortcut($env:UGN_QA_LINK); $link.TargetPath=$env:UGN_QA_TARGET; $link.Save()")
+              "$link=$shell.CreateShortcut($env:UGN_QA_LINK); $link.TargetPath=$env:UGN_QA_TARGET; "
+              "$link.IconLocation=$env:UGN_QA_ICON; $link.Save()")
     powershell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
     subprocess.run([str(powershell), "-NoProfile", "-NonInteractive", "-Command", script],
-                   cwd=root, env=dict(env, UGN_QA_LINK=str(path), UGN_QA_TARGET=str(target)),
+                   cwd=root, env=dict(env, UGN_QA_LINK=str(path), UGN_QA_TARGET=str(target), UGN_QA_ICON=str(icon or target)),
                    check=True, timeout=30, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
     check(path.is_file(), "Scratch shortcut was not created")
 
@@ -320,7 +321,7 @@ def execute(installer, expected, output):
         legacy_owned = root / "roaming/Microsoft/Windows/Start Menu/Programs/UGN Worlds Launcher.lnk"
         legacy_retargeted = root / "desktop/UGN Worlds Launcher.lnk"
         fixture_shortcut(legacy_owned, target / "horizon-launcher.exe", root, env)
-        fixture_shortcut(legacy_retargeted, backup, root, env)
+        fixture_shortcut(legacy_retargeted, backup, root, env, icon=target / "horizon-launcher.exe")
         sentinels[legacy_retargeted] = legacy_retargeted.read_bytes()
         modified = target / "README.txt"
         modified.write_bytes(b"modified owned notice\n")

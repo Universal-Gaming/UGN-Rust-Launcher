@@ -23,6 +23,22 @@
       "provenance": "Generated supporting artwork using the owner-supplied UGN Worlds reference."
     },
     {
+      "path": "crates/horizon-theme/icons/ugn-rust-launcher-256.png",
+      "sha256": "bf1d6f35d0cf0b0b76d03cad68424e508232359d8fa95b0c37e9010943a4d449",
+      "width": 256,
+      "height": 256,
+      "sprite": "ugn/home-logo",
+      "source": {
+        "path": "crates/horizon-theme/icons/ugn-rust-launcher.svg",
+        "sha256": "e8df73c0075724770faea9b975ed238775a6eab35cbe950ec936125db74cd59d",
+        "width": 512,
+        "height": 512
+      },
+      "provenance": "UGN Rust Launcher vector mark and matching PNG export created for this fork. Shared with the launcher and Microsoft application branding."
+    }
+  ],
+  "historical_assets": [
+    {
       "path": "crates/horizon-theme/art/ugn-worlds-wordmark-ui.png",
       "sha256": "058de6a6b35a2207a90e30975fbb8b87f6a9fc9381ca432048f888460a4266c5",
       "width": 768,

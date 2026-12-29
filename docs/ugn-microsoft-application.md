@@ -5,14 +5,19 @@ registration `0e6147fc-b8bf-4c73-8c8a-49ca7aa7ddd2` was verified in the owner's
 authenticated Entra session. Its saved display name is **UGN Rust Launcher**,
 its audience is **Personal Microsoft account users**, and **Allow public client
 flows** is **On**, verified again after a browser reload. The existing desktop
-callback was preserved. No duplicate registration, secret, owner assignment or
-API-permission change was made.
+callback was preserved. The UGN logo and `https://launcher.universalgaming.us/`
+homepage were saved and verified after reload. No duplicate registration,
+secret, owner assignment or API-permission change was made.
 
-**Minecraft Services approval and live owning-account acceptance remain
-pending.** The official Microsoft device-code request succeeded, but the
-auth-only probe was stopped before personal consent while the intended account
-is confirmed. No Minecraft entitlement/profile result is claimed. Registration,
-Microsoft profile sign-in and mock tests do not establish Minecraft approval.
+**Minecraft Services access and live owning-account acceptance remain blocked.**
+After the user confirmed the personal account, an official auth-only probe
+completed Microsoft, Xbox Live and XSTS authorization. Minecraft Services then
+returned HTTP 403 before entitlement/profile checks. Ownership was not tested;
+this does not mean the account lacks the game. The older CLI labels every such
+403 as missing approval, so that message alone does not establish the service's
+specific reason. A narrow official diagnostic is checking that reason; no
+successful Minecraft approval, profile, refresh or online game session is claimed.
+The earlier stopped-before-consent probe is superseded by this result.
 
 This is publisher setup, performed once for UGN Studios and maintained for its
 releases. Ordinary players install UGN Rust Launcher, choose **Sign in with Microsoft**,

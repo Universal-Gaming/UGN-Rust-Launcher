@@ -24,6 +24,7 @@ permissions:
   contents: read
 jobs:
   paths:
+    if: github.repository == 'horizon-rust/horizon'
     name: l10n (changed paths)
     runs-on: ubuntu-22.04
     permissions:

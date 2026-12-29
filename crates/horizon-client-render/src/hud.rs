@@ -1775,12 +1775,8 @@ impl HudAtlas {
                 include_bytes!("../../horizon-theme/art/ugn-worlds-hero-ui.png").as_slice(),
             ),
             (
-                "ugn/home-wordmark",
-                include_bytes!("../../horizon-theme/art/ugn-worlds-wordmark-ui.png").as_slice(),
-            ),
-            (
                 "ugn/home-logo",
-                include_bytes!("../../horizon-theme/art/ugn-worlds-emblem.png").as_slice(),
+                include_bytes!("../../horizon-theme/icons/ugn-rust-launcher-256.png").as_slice(),
             ),
         ] {
             let (width, height, pixels) = decode_bytes(png)?;

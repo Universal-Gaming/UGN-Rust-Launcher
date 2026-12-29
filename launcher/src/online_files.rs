@@ -645,7 +645,14 @@ mod tests {
         );
         let before = fs::read(base.join("versions/26.3/26.3.jar")).unwrap();
         let report = scan(temp.path(), &pins, None, vec![base.clone()], Vec::new());
-        assert_eq!(report.preferred_minecraft(), Some(base.clone()));
+        assert_eq!(
+            report
+                .preferred_minecraft()
+                .unwrap()
+                .canonicalize()
+                .unwrap(),
+            base.canonicalize().unwrap()
+        );
         assert!(report.candidates[0].complete);
         assert!(!base.join(".ugn-read-only-detection-unused-import").exists());
         assert_eq!(

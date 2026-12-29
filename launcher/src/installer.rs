@@ -178,15 +178,33 @@ fn write_link(path: &Path, exe: &Path) -> io::Result<()> {
     shortcut::write_windows_link(path, exe, "", APP_NAME).map_err(io::Error::other)
 }
 
-/// Whether the shortcut file names `exe` (its path, as the Shell Link keeps it, in UTF-16).
+/// Only the shell's actual target identifies an owned shortcut. Descriptions,
+/// arguments, icon paths and similarly named backups cannot establish ownership.
 fn points_to(link: &Path, exe: &Path) -> bool {
-    let want: Vec<u8> = exe
-        .to_string_lossy()
-        .encode_utf16()
-        .flat_map(u16::to_le_bytes)
-        .collect();
-    fs::read(link)
-        .is_ok_and(|b| !want.is_empty() && b.windows(want.len()).any(|w| w == want.as_slice()))
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Globalization::{CompareStringOrdinal, CSTR_EQUAL};
+    let Some((target, expected)) = shortcut::windows_target(link)
+        .and_then(|target| target.canonicalize().ok())
+        .zip(exe.canonicalize().ok())
+    else {
+        return false;
+    };
+    if !expected.is_file() {
+        return false;
+    }
+    let target: Vec<u16> = target.as_os_str().encode_wide().collect();
+    let expected: Vec<u16> = expected.as_os_str().encode_wide().collect();
+    // SAFETY: both lengths describe their live UTF-16 buffers. Windows ordinal
+    // case matching preserves non-ASCII paths without lossy string conversion.
+    unsafe {
+        CompareStringOrdinal(
+            target.as_ptr(),
+            target.len() as i32,
+            expected.as_ptr(),
+            expected.len() as i32,
+            1,
+        ) == CSTR_EQUAL
+    }
 }
 
 fn same_path(a: &Path, b: &Path) -> bool {
@@ -970,6 +988,49 @@ mod tests {
             let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
             String::from_utf16_lossy(&buf[..end])
         }
+    }
+
+    #[test]
+    fn only_the_shell_target_identifies_owned_shortcuts() {
+        let root = tempfile::tempdir().unwrap();
+        let directory = backend::plain(root.path().canonicalize().unwrap());
+        let exe = directory.join("horizon-launcher.exe");
+        let backup = directory.join("horizon-launcher.exe.user-backup");
+        let other = directory.join("other.exe");
+        for target in [&exe, &backup, &other] {
+            fs::write(target, b"Non-executable shortcut fixture; never launched").unwrap();
+        }
+        let owned = directory.join("owned.lnk");
+        write_link(&owned, &exe).unwrap();
+        assert!(points_to(&owned, &exe));
+        assert!(points_to(
+            &owned,
+            &PathBuf::from(exe.to_string_lossy().to_uppercase())
+        ));
+        for (name, target) in [
+            ("retargeted-prefix.lnk", &backup),
+            ("description-and-arguments.lnk", &other),
+        ] {
+            let link = directory.join(name);
+            shortcut::write_windows_link(
+                &link,
+                target,
+                &exe.to_string_lossy(),
+                &exe.to_string_lossy(),
+            )
+            .unwrap();
+            let before = fs::read(&link).unwrap();
+            assert!(!points_to(&link, &exe), "{name}");
+            assert_eq!(
+                fs::read(&link).unwrap(),
+                before,
+                "{name} was changed while reading"
+            );
+        }
+        let broken = directory.join("unreadable.lnk");
+        fs::write(&broken, b"not a shell link").unwrap();
+        assert!(!points_to(&broken, &exe));
+        assert!(!points_to(&directory.join("absent.lnk"), &exe));
     }
 
     #[test]

@@ -724,11 +724,11 @@ fn minecraft_token(ep: &Endpoints, xtoken: &str) -> Result<(String, u64), String
     )?;
     match (status, str_field(&mc, "access_token")) {
         (200, Some(token)) => Ok((token, lifetime(&mc))),
-        // New Azure apps are refused until Mojang approves them (Minecraft API access).
-        (403, _) => Err(
-            "The Minecraft services refused this launcher: its app is not approved by Mojang yet."
-                .into(),
-        ),
+        // A forbidden response requires publisher investigation; the status alone
+        // does not distinguish application approval from another access failure.
+        (403, _) => Err(crate::i18n::tr(
+            "Minecraft Services refused UGN Rust Launcher (HTTP 403). UGN Studios must verify this application's Minecraft API access and approval.",
+        ).into()),
         (429, _) => Err("Too many sign-ins in a short time. Wait a minute and try again.".into()),
         _ => Err("The Minecraft services refused the sign-in.".into()),
     }

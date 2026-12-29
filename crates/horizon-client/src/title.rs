@@ -4668,13 +4668,9 @@ mod classic_tests {
                     assert!(quad[0].pos[1].abs() < 0.01);
                 }
             }
-            let retired_wordmark = atlas.sprites.get("ugn/home-wordmark").unwrap();
             assert!(
-                quads.iter().all(
-                    |quad| quad[0].uv != [retired_wordmark.u0, retired_wordmark.v0]
-                        || quad[2].uv != [retired_wordmark.u1, retired_wordmark.v1]
-                ),
-                "the current product must not draw the retired wordmark image"
+                !atlas.sprites.contains_key("ugn/home-wordmark"),
+                "the current product must not embed the retired wordmark image"
             );
             assert!(
                 batch

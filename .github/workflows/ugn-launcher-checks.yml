@@ -9,7 +9,7 @@ on:
       - 'packaging/ugn-worlds-version.txt'
       - '.github/workflows/ugn-launcher-checks.yml'
   push:
-    branches: ['codex/public-preview-5-20261228']
+    branches: ['ugn-rust-launcher']
     paths: ['launcher/**', 'packaging/ugn-worlds-version.txt', '.github/workflows/ugn-launcher-checks.yml']
 permissions:
   contents: read

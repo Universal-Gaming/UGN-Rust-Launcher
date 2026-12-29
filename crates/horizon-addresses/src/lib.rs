@@ -114,12 +114,11 @@ pub const UGN_GITHUB_REPO: &str = "Universal-Gaming/UGN-Rust-Launcher";
 pub const UGN_WEBSITE: &str = "https://universalgaming.us";
 pub const UGN_SOURCE: &str = "https://github.com/Universal-Gaming/UGN-Rust-Launcher";
 pub const UGN_PREVIEW_SOURCE: &str =
-    "https://github.com/Universal-Gaming/UGN-Rust-Launcher/tree/main";
+    "https://github.com/Universal-Gaming/UGN-Rust-Launcher/tree/ugn-rust-launcher";
 pub const UGN_ISSUES: &str = "https://github.com/Universal-Gaming/UGN-Rust-Launcher/issues";
 pub const UGN_LAUNCHER_README: &str =
-    "https://github.com/Universal-Gaming/UGN-Rust-Launcher/tree/main/launcher";
-pub const UGN_AGENT_DOCS: &str =
-    "https://github.com/Universal-Gaming/UGN-Rust-Launcher/blob/main/docs/agent-control.md";
+    "https://github.com/Universal-Gaming/UGN-Rust-Launcher/tree/ugn-rust-launcher/launcher";
+pub const UGN_AGENT_DOCS: &str = "https://github.com/Universal-Gaming/UGN-Rust-Launcher/blob/ugn-rust-launcher/docs/agent-control.md";
 pub const UGN_COMMUNITY_DISCORD: &str = "https://discord.gg/t5j7dQwhzg";
 /// UGN's online compatibility server; DNS/SRV selects its current endpoint.
 pub const UGN_SERVER: &str = "play.universalgaming.us";
