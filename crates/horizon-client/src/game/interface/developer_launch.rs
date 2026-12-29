@@ -5,6 +5,9 @@ use horizon_client::lan::{NetConfig, hub::HubConfig};
 
 impl Options {
     pub(super) fn validate_developer_single_player(&self) -> Result<()> {
+        if self.developer_single_player && !cfg!(feature = "ugn-dev-harness") {
+            return Err(horizon_client::auth::required_message().into());
+        }
         if self.developer_single_player
             && (self.server.is_some()
                 || self.session_stdin

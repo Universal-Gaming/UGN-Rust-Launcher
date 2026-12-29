@@ -3,7 +3,7 @@
 //! Update it with: `HORIZON_WRITE_DOCS=1 cargo test -p horizon-client --lib launch_api`.
 
 /// The Launch API's version (docs/api/stability.md): an addition makes the next patch.
-pub const VERSION: &str = "0.1.1";
+pub const VERSION: &str = "0.1.2";
 
 /// One option of the contract: its name, its value's placeholder (none for a flag), what it does.
 pub struct LaunchOption {
@@ -25,10 +25,11 @@ const fn option(
 /// What a launcher may pass. The game takes more (`--help` lists them), but only these are
 /// promised: they keep their meaning within a line of this API.
 pub const OPTIONS: &[LaunchOption] = &[
+    #[cfg(feature = "ugn-dev-harness")]
     option(
         "--developer-single-player",
         None,
-        "Restricts this run to account-free single-player: no session loading, external connections or LAN hosting. Not a sandbox for native mods.",
+        "Private development builds only: account-free single-player fixtures, without external connections or LAN hosting. Public builds refuse this option.",
     ),
     option(
         "--resources",
@@ -197,6 +198,10 @@ fn reply_value(horizon: &str) -> serde_json::Value {
         "exit_codes": EXIT_CODES.iter().map(|(code, _)| code).collect::<Vec<_>>(),
         "crash_report_line": horizon_client::crash::SAVED_LINE,
         "content": content(),
+        "ugn_authorization": {
+            "required_for_gameplay": !cfg!(feature = "ugn-dev-harness"),
+            "development_harness": cfg!(feature = "ugn-dev-harness"),
+        },
     })
 }
 
@@ -333,29 +338,36 @@ mod tests {
 
     #[test]
     fn developer_single_player_rejects_network_and_account_intents() {
-        let game = parse(&["--developer-single-player", "--world", "DeveloperProof"])
-            .unwrap()
-            .unwrap();
-        assert!(game.developer_single_player);
-        assert!(game.execution_role.is_client());
-        for args in [
-            vec!["--developer-single-player", "--server", "localhost"],
-            vec![
-                "--developer-single-player",
-                "--quickPlayMultiplayer",
-                "localhost",
-            ],
-            vec![
-                "--developer-single-player",
-                "--session-file",
-                "account.json",
-            ],
-            vec!["--developer-single-player", "--session-stdin"],
-            vec!["--developer-single-player", "--dedicated"],
-        ] {
-            assert!(parse(&args).is_err(), "{args:?}");
+        #[cfg(not(feature = "ugn-dev-harness"))]
+        {
+            assert!(parse(&["--developer-single-player"]).is_err());
         }
-        assert!(parse(&["--server", "localhost"]).is_ok());
+        #[cfg(feature = "ugn-dev-harness")]
+        {
+            let game = parse(&["--developer-single-player", "--world", "DeveloperProof"])
+                .unwrap()
+                .unwrap();
+            assert!(game.developer_single_player);
+            assert!(game.execution_role.is_client());
+            for args in [
+                vec!["--developer-single-player", "--server", "localhost"],
+                vec![
+                    "--developer-single-player",
+                    "--quickPlayMultiplayer",
+                    "localhost",
+                ],
+                vec![
+                    "--developer-single-player",
+                    "--session-file",
+                    "account.json",
+                ],
+                vec!["--developer-single-player", "--session-stdin"],
+                vec!["--developer-single-player", "--dedicated"],
+            ] {
+                assert!(parse(&args).is_err(), "{args:?}");
+            }
+            assert!(parse(&["--server", "localhost"]).is_ok());
+        }
     }
 
     #[test]
@@ -496,6 +508,13 @@ mod tests {
         );
         assert_eq!(content["native_mod"]["rebuild"], true);
         assert_eq!(
+            reply["ugn_authorization"],
+            serde_json::json!({
+                "required_for_gameplay": !cfg!(feature = "ugn-dev-harness"),
+                "development_harness": cfg!(feature = "ugn-dev-harness"),
+            })
+        );
+        assert_eq!(
             content["resourcepack"]["format"],
             serde_json::json!(horizon_core::version::RESOURCE_PACK_FORMAT)
         );
@@ -503,6 +522,7 @@ mod tests {
 
     /// docs/api/launch-reference.md is what `markdown` writes.
     #[test]
+    #[cfg(not(feature = "ugn-dev-harness"))]
     fn launch_api_reference_is_current() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../..")

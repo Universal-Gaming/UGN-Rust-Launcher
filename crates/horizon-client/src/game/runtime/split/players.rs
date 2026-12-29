@@ -119,6 +119,25 @@ impl Split<'_> {
 
     /// Add a player driven by `pad`: it picks a profile first, unless `name` is given (tests).
     pub(super) fn join(&mut self, pad: Option<PadId>, name: Option<String>) -> Result<()> {
+        // Public clients must choose an independently verified owner before a guest Game
+        // (and its control endpoint) exists. Private fixtures may still open the profile picker.
+        let name = if cfg!(feature = "ugn-dev-harness") {
+            name
+        } else {
+            let taken = self.taken();
+            let name = name
+                .or_else(|| {
+                    self.accounts
+                        .iter()
+                        .find(|a| {
+                            a.authorized() && !taken.iter().any(|n| n.eq_ignore_ascii_case(&a.name))
+                        })
+                        .map(|a| a.name.clone())
+                })
+                .ok_or_else(horizon_client::auth::required_message)?;
+            self.can_join(&name)?;
+            Some(name)
+        };
         let seat = self.free_seat().ok_or("every seat is taken")?;
         // The first other player: P1 moves to the compositor now (back with nobody joined, if
         // this one can't: `about_to_wait`).
@@ -136,7 +155,13 @@ impl Split<'_> {
             // profile screen it joins into.
             settings.controller.enabled = true;
         }
-        let game = self.start_guest(seat, &options, settings);
+        let account = name.as_ref().and_then(|name| {
+            self.accounts
+                .iter()
+                .find(|account| account.name.eq_ignore_ascii_case(name))
+                .cloned()
+        });
+        let game = self.start_guest(seat, &options, settings, account);
         OPTIONS.set(None);
         horizon_hooks::engine::set_seat(0);
         let mut game = game?;
@@ -187,13 +212,15 @@ impl Split<'_> {
         if self.taken().iter().any(|n| n.eq_ignore_ascii_case(name)) {
             return Err(format!("{name} is already playing."));
         }
-        let Some(address) = self.p1_server() else {
-            return Ok(());
-        };
         let account = self
             .accounts
             .iter()
             .find(|a| a.name.eq_ignore_ascii_case(name));
+        profile_owner_gate(account.is_some_and(|a| a.authorized()))
+            .map_err(|key| horizon_client::lang::get(key).to_owned())?;
+        let Some(address) = self.p1_server() else {
+            return Ok(());
+        };
         let unavailable = launcher::unavailable()
             .iter()
             .any(|a| a.eq_ignore_ascii_case(name));
@@ -234,7 +261,10 @@ impl Split<'_> {
         }
         let mut taken = self.others_taken();
         let options = &self.host.options;
-        taken.insert(0, self.p1_name.get(Instant::now(), || options.player_name()));
+        taken.insert(
+            0,
+            self.p1_name.get(Instant::now(), || options.player_name()),
+        );
         for g in self.guests.iter_mut().filter(|g| on_profiles(&g.game)) {
             g.game.ui.options.split_profiles.taken = taken.clone();
         }
@@ -268,7 +298,11 @@ impl Split<'_> {
     /// The launcher's other Microsoft accounts, then this instance's offline profiles.
     fn profile_names(&self) -> Result<(Vec<String>, Vec<String>)> {
         let profiles = Self::folder()?.join("profiles");
-        let mut offline = horizon_client::split_profiles::store::names(&profiles)?;
+        let mut offline = if cfg!(feature = "ugn-dev-harness") {
+            horizon_client::split_profiles::store::names(&profiles)?
+        } else {
+            Vec::new()
+        };
         let mut accounts: Vec<String> = self.accounts.iter().map(|a| a.name.clone()).collect();
         accounts.extend(launcher::unavailable());
         offline.retain(|n| !accounts.iter().any(|a| a.eq_ignore_ascii_case(n)));
@@ -462,7 +496,10 @@ impl Split<'_> {
         seat: usize,
         options_file: &Path,
         settings: horizon_client::settings::Settings,
+        account: Option<Arc<horizon_client::auth::AuthSession>>,
     ) -> Result<Box<Game<'static>>> {
+        profile_owner_gate(account.as_ref().is_some_and(|session| session.authorized()))
+            .map_err(|_| horizon_client::auth::required_message())?;
         // The players' games borrow P1's resources for the process's lifetime: one copy for all.
         if self.res.is_none() {
             self.res = Some(Box::leak(Box::new(self.host.res.clone())));
@@ -471,6 +508,8 @@ impl Split<'_> {
         let host = &mut self.host;
         std::fs::create_dir_all(options_file.parent().ok_or("bad options path")?)?;
         let mut options = host.options.clone();
+        options.clear_primary_authorization();
+        options.player_name = account.as_ref().map(|session| session.name.clone());
         options.world = None;
         options.server = None;
         // P1's frame-limited test runs end the process; a player's game doesn't.
@@ -516,6 +555,9 @@ impl Split<'_> {
                 None,
             )
         })?;
+        // Present even if the profile UI's later entry fails: its control route can never
+        // fall back to P1's identity or to an account-free profile.
+        guest.split_auth = account;
         guest.renderer = Some(build_renderer(
             window.clone(),
             true,
@@ -627,9 +669,27 @@ fn folder_name(name: &str) -> bool {
     !name.is_empty() && name != "." && !name.contains(['/', '\\']) && !name.contains("..")
 }
 
+/// A local server, an offline-mode server and a caller-chosen display name grant no entitlement.
+fn profile_owner_gate(authorized: bool) -> std::result::Result<(), &'static str> {
+    if authorized || cfg!(feature = "ugn-dev-harness") {
+        Ok(())
+    } else {
+        Err("ugn.authorization.required")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{LOCAL_ONLY, ONLINE_ONLY, folder_name, local_server, server_gate};
+
+    #[test]
+    fn a_split_guest_needs_its_own_verified_owner_even_for_local_play() {
+        assert!(super::profile_owner_gate(true).is_ok());
+        assert_eq!(
+            super::profile_owner_gate(false).is_ok(),
+            cfg!(feature = "ugn-dev-harness")
+        );
+    }
 
     #[test]
     fn a_profile_name_never_leaves_the_profiles_folder() {

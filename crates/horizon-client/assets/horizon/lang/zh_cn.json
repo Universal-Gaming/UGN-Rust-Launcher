@@ -1,4 +1,6 @@
 {
+  "ugn.authorization.required": "游玩前，请通过 UGN Rust Launcher 登录拥有 Minecraft：Java 版的帐户。服务不可用时，之前已验证拥有游戏的帐户可以离线游玩。",
+  "ugn.authorization.denied": "无法验证 Minecraft 所有权或此会话。游玩前，请通过 UGN Rust Launcher 重新登录。",
   "ugn.home.mode.local": "本地单人测试",
   "ugn.home.multiplayer.local": "单人测试模式下不可用",
   "ugn.home.multiplayer.local.tooltip": "此次运行仅限本地单人游戏。若要连接服务器，请返回启动器并使用经过授权的在线启动方式。",

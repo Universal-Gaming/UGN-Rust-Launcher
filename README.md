@@ -12,17 +12,19 @@ The [current acceptance record](docs/ugn-release-acceptance.md) tracks this sing
 
 Historical [GUI evidence](docs/ugn-preview5-gui-verification.md) is retained for its exact earlier binaries. Fresh launcher and native-client captures are required for this candidate.
 
-A native Rust Minecraft-compatible client and dedicated server developed from Horizon. Minecraft Java Edition ownership is required. No Minecraft files are distributed here.
+UGN Studios develops a native Rust Minecraft-compatible client and dedicated server. Minecraft Java Edition ownership is required. No Minecraft files are distributed here.
 
-This checkout continues the published Windows launcher source `bc71cb6d40a50dfc771f8c91b190cedaab5922f6` in an isolated release worktree. The older `development/preview-1` checkout and its uncommitted work remain preserved. Android development has a separate branch; no verified Android download is available.
+Windows x64 is the current release target. Android development has a separate branch; no verified Android download is available.
 
 The UGN launcher selects this fork's locally compiled client and preserves Microsoft authentication and ownership checks. UGN menu identity, cosmic purple/cyan colors, window titles, icons, Windows metadata, credits and diagnostic branding are implemented. Existing technical crate names and resource formats remain compatible. Remote upstream game, launcher and server updates are disabled for this preview.
 
 The pinned game is **Minecraft Java Edition 26.3**, native protocol **777**, with **Java 25** for preparation. A JDK 25 is needed for the original exporters when no precompiled bundle is available. Builds require Rust 1.95+ and Windows x64 MSVC tools.
 
-The current development path uses one UGN application for game-account sign-in, ownership checks, required-file preparation and the bundled native client. New packages omit the separate Horizon compatibility launcher. Microsoft authentication still uses Microsoft's normal browser/device-code page; it does not open a second game launcher. Once configured and authorized, UGN prepares matching licensed resources and starts its native client. The optional featured server is `play.universalgaming.us`.
+The current development path uses one UGN application for game-account sign-in, ownership checks, required-file preparation and the bundled native client. New packages omit the separate compatibility launcher. Microsoft authentication still uses Microsoft's normal browser/device-code page; it does not open a second game launcher. Once configured and authorized, UGN prepares matching licensed resources and starts its native client. The optional featured server is `play.universalgaming.us`.
 
-**UGN's public Microsoft application registration is saved with public device flow enabled.** Xbox/Minecraft service authorization and a real owning-account setup/Play session remain under test. Registration alone does not establish approval or game ownership; normal preparation and Play must still pass the selected game-account checks. UGN's optional profile identity does not establish Minecraft ownership or grant game access. No other launcher's registration or credentials are copied. Existing compatible files can be detected without changing their original installation, but finding files does not establish ownership. A separate explicit local test mode requires already prepared resources and remains single-player only.
+**Minecraft Services access review is pending.** UGN's Microsoft application is configured and its AppID Review request has been submitted. The account test reached Microsoft/Xbox/XSTS, then Minecraft returned HTTP 403 before entitlement/profile checks; its exact reason was not captured. Authenticated installation and gameplay remain unverified. See the [application status](docs/ugn-microsoft-application.md).
+
+Public launcher and native gameplay require verified entitlement and matching identity. Account-free local-preview/developer switches and missing/fake native sessions refuse. Same-account cached offline play requires a matching private owner record, no known revocation and a recognized temporary outage; it never authorizes new downloads. Optional UGN identity, detected files and source/environment markers are not entitlement. Private nondefault `ugn-dev-harness` builds are test-only, rejected by public packaging and excluded from authenticated public acceptance.
 
 See [the single-application acceptance checklist](docs/ugn-native-flow-testing.md) for the pending authorized-account and clean-Windows checks. Never send passwords, tokens or client secrets to developers.
 
@@ -33,120 +35,20 @@ cargo build --locked --profile fast -p horizon-game -p horizon-prepare -p horizo
 cargo build --locked --release --manifest-path launcher/Cargo.toml
 ```
 
-Install and run your licensed Minecraft 26.3 copy through the official launcher first. [Resource preparation](docs/native-client.md) imports that installation and its matching official server JAR with integrity checks. `horizon-prepare --check` checks completeness; preparing again verifies inputs and repairs resources.
+The normal player flow is to sign in through UGN, select **Install required files**, then play. After fresh ownership verification, setup can obtain the matching official game inputs and Java runtime automatically, or reuse a compatible local installation. Players do not need to run the official launcher first. The complete package includes resource exporters; source builds may need a JDK. Live first-run acceptance is pending Minecraft Services access. See [installation and troubleshooting](docs/ugn-windows-installer.md).
 
-Run actual gameplay smoke checks in fresh, retained worlds:
-
-```powershell
-python tools/ugn_preview_smoke.py --game target/fast/horizon-client.exe --scenario survival --scenario creative --scenario lan
-```
-
-JSON results, executable hashes, transcripts, logs and real renderer screenshots stay in ignored `.local/ugn-qa/`. Tests cover mining, inventory crafting, building, movement, save/reload, and two intentionally offline local LAN clients. These checks do not establish Microsoft authentication, live Velocity/Paper gameplay, audio, complete parity or manual playthrough verification.
+Developer diagnostics are documented in the [private harness guide](docs/ugn-local-preview.md). Historical mechanics reports apply to their recorded binaries; they do not establish this candidate's authenticated gameplay or release acceptance.
 
 New candidate filenames are `UGN-Rust-Launcher-Setup.exe`, `UGN-Rust-Launcher-Setup-Windows-x64.exe` (identical installer aliases) and `UGN-Rust-Launcher-Portable.zip`. The portable entrypoint is `UGN-Rust-Launcher.exe`; the branded native client is `UGN-Rust-Launcher-Client.exe`. These names do not imply the pending build has passed acceptance.
 
-The complete installer uses [tools/package_ugn_windows_installer.py](tools/package_ugn_windows_installer.py) and explicit public inventories. It includes the UGN launcher and native client built from matching committed source, resource exporters, verified runtime helpers, graphics support, dependency notices and the signed Microsoft runtime prerequisite. The exact published Preview 4 donor is fully verified before selecting retained helper files; its second launcher is excluded. The fresh native client is verified against its supplied checksum/source, rather than relabeling the old game binary. The portable packager derives the same public payload and verifies every file. Licensed resources, accounts, credentials and worlds are excluded. Runtime helper pins and corresponding sources are recorded in the package; source builds alone are not a complete player distribution.
+The complete installer and portable ZIP include the UGN launcher and native client built from matching committed source, resource exporters, verified runtime helpers, graphics support, dependency notices and the signed Microsoft runtime prerequisite. Packages verify every included file against their inventories. Licensed game resources are acquired separately; accounts, credentials and worlds are excluded. Runtime helper pins and corresponding sources are recorded in the package. See the [candidate build guide](docs/ugn-build-candidate.md).
 
 The older Preview 1 workflow remains historical baseline tooling. See [the release acceptance record](docs/ugn-release-acceptance.md) for current test scope, dependency findings and outstanding gates. A successful compile or an uploaded diagnostic artifact does not establish a verified release.
 
 [Release notes and limitations](docs/ugn-preview-release-notes.md) · [UGN website](https://universalgaming.us) · [Architecture](docs/architecture.md) · [Forking and services](docs/forking.md)
 
-UGN Rust Launcher is an independent UGN Studios fork. Original Horizon authors, copyrights, LGPL/MIT grants and third-party notices are retained below and in [LICENSE](LICENSE), [LICENSES](LICENSES) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Upstream feature descriptions below are historical upstream documentation; they are not a verification claim for this fork.
+[Build a Windows candidate](docs/ugn-build-candidate.md) | [Contributing](CONTRIBUTING.md) | [Report an issue](https://github.com/Universal-Gaming/UGN-Rust-Launcher/issues) | [Installation and support](docs/ugn-windows-installer.md)
 
-<details>
-<summary>Original Horizon README and upstream credits</summary>
+UGN Rust Launcher is an independent UGN Studios fork based on [Horizon](https://github.com/horizon-rust/horizon), founded by Ludovic Marie and built by the Horizon Team and its contributors, including Kacper, Cosmic, levzzz, rdbt, Anthony S and Nikita. Upstream copyright (c) 2026 Ludovic Marie and the Horizon contributors. Original project work is released under the [GNU LGPL, version 3 or later](LICENSE); code merged before the move from MIT remains available under the [MIT license](LICENSES/MIT.txt). Dependencies retain their own licenses in [third-party notices](THIRD_PARTY_NOTICES.md); [GitLab-period credits](docs/gitlab-period-credits.md) are preserved.
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/media/readme/title-dark.png">
-    <img src="docs/media/readme/title-light.png" alt="Horizon" width="320">
-  </picture>
-</p>
-
-<p align="center">
-  <b>Minecraft 26.3, rewritten from scratch in Rust.</b><br>
-  Play on existing worlds and servers.
-</p>
-
-<p align="center">
-  <a href="https://playhorizon.dev/download"><img src="docs/media/readme/download-button.png" alt="Download the Horizon launcher for Windows, macOS and Linux" width="400"></a><br>
-  <sub>You need your own copy of Minecraft: Java Edition. Download Horizon only from playhorizon.dev or this repository's <a href="https://github.com/horizon-rust/horizon/releases">Releases</a>. Other sources are not Horizon. See <a href="docs/security.md#official-download-sources">official download sources</a>.</sub>
-</p>
-
-<p align="center">
-  <a href="https://playhorizon.dev/docs/install"><b>Install guide</b></a> ·
-  <a href="https://playhorizon.dev/docs/"><b>Docs</b></a> ·
-  <a href="https://playhorizon.dev/mods"><b>Mods</b></a> ·
-  <a href="https://discord.gg/playhorizon"><b>Discord</b></a>
-</p>
-
-<p align="center">
-  <img src="docs/media/readme/hero-lookout.webp" alt="A player's view from a wooden lookout over a village: a friend in diamond armour sneaks at the edge while a creeper flashes white behind her, another friend rides a horse between the houses below, and forest, snowy peaks and the sea run to the horizon" width="100%">
-</p>
-
-<p align="center">
-  <img src="docs/media/readme/signs.webp" alt="Three wooden signs: 3.5x faster start than modded Java, 38 percent more FPS than Java with Sodium, and a mod API to port your mods to Rust" width="100%">
-</p>
-
-<p align="center">
-  <sub>*Against Java Edition with Sodium, Lithium, FerriteCore and ImmediatelyFast on a Ryzen 7 9800X3D with an RTX 5080. More computers on the <a href="https://playhorizon.dev/benchmarks">benchmarks page</a>.</sub>
-</p>
-
-<h2 align="center">What you get</h2>
-
-- **Vanilla Minecraft:** survival, creative and hardcore in every dimension, with the same terrain, mobs, villagers and redstone. Your saves open as they are.
-- **Multiplayer:** play on vanilla and Horizon servers or over LAN, or share your world with friends by invite code. You can [host a server](https://playhorizon.dev/docs/hosting) too.
-- **Mods:** Horizon's own mod system, with mods like zoom and a minimap, and shader packs. Browse the [catalogue](https://playhorizon.dev/mods) or [make a mod](https://playhorizon.dev/docs/make-a-mod).
-- **Beyond vanilla:** terrain up to 1,024 chunks away, HDR, controller support, graphics presets and dynamic lights.
-- **Dedicated server:** Server software for high performance, low memory usage, and near instant startup. See [the server benchmark](docs/performance/server-benchmarks.md).
-
-<h2 align="center">What you need</h2>
-
-- **Your own copy of Minecraft: Java Edition.** Horizon ships no Minecraft files. It builds them from the game you bought, so install version 26.3 and start it once.
-- **Windows, macOS or Linux:** Windows on x64 or ARM64, macOS 12 or later, Linux on x86-64.
-
-<h2 align="center">Made by the Horizon Team</h2>
-
-<table align="center">
-  <tr>
-    <td align="center" width="140"><a href="https://github.com/kacpherek"><img src="https://github.com/kacpherek.png?size=160" width="80" alt="Kacper"><br><b>Kacper</b></a></td>
-    <td align="center" width="140"><a href="https://github.com/Online5277"><img src="https://github.com/Online5277.png?size=160" width="80" alt="Cosmic"><br><b>Cosmic</b></a></td>
-    <td align="center" width="140"><a href="https://github.com/levzzz5154"><img src="https://github.com/levzzz5154.png?size=160" width="80" alt="levzzz"><br><b>levzzz</b></a></td>
-    <td align="center" width="140"><a href="https://github.com/rdbtCVS"><img src="https://github.com/rdbtCVS.png?size=160" width="80" alt="rdbt"><br><b>rdbt</b></a></td>
-    <td align="center" width="140"><a href="https://github.com/dezer-x"><img src="https://github.com/dezer-x.png?size=160" width="80" alt="Anthony S"><br><b>Anthony S</b></a></td>
-    <td align="center" width="140"><a href="https://github.com/NikitaMGrimm"><img src="https://github.com/NikitaMGrimm.png?size=160" width="80" alt="Nikita"><br><b>Nikita</b></a></td>
-    <td align="center" width="140"><a href="https://github.com/ludovic111"><img src="https://github.com/ludovic111.png?size=160" width="80" alt="Ludovic Marie"><br><b>Ludovic Marie</b></a><br><sub>Founder</sub></td>
-  </tr>
-</table>
-
-<p align="center">
-  <sub>and everyone who has contributed</sub><br><br>
-  <a href="https://github.com/horizon-rust/horizon/graphs/contributors">Everyone who has contributed to Horizon</a>
-</p>
-
-<p align="center">
-  <sub>Sponsored by</sub><br><br>
-  <a href="https://blacksmith.sh"><img src="docs/media/readme/blacksmith.png" alt="CI powered by Blacksmith" width="280" align="middle"></a>
-  &nbsp;&nbsp;&nbsp;&nbsp;
-  <a href="https://coderabbit.link/horizon">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/media/readme/coderabbit-dark.png">
-      <source media="(prefers-color-scheme: light)" srcset="docs/media/readme/coderabbit-light.png">
-      <img src="docs/media/readme/coderabbit-light.png" alt="Code reviews by CodeRabbit" width="260" align="middle">
-    </picture>
-  </a>
-</p>
-
-<p align="center">
-  <a href="docs/native-client.md#run-from-a-checkout"><b>Build guide</b></a> ·
-  <a href="docs/README.md"><b>Developer docs</b></a> ·
-  <a href="CONTRIBUTING.md"><b>Contributing</b></a> ·
-  <a href="GOVERNANCE.md"><b>Governance</b></a> ·
-  <a href="https://opencollective.com/horizonrust"><b>Sponsor</b></a>
-</p>
-
-<sub>Horizon is released under the [GNU LGPL, version 3 or later](LICENSE), for the project's original work. Code merged before the move from MIT stays available under the [MIT licence](LICENSES/MIT.txt). Dependencies keep their own licences, see the [notices](THIRD_PARTY_NOTICES.md). Founded by [Ludovic Marie](https://lu4ovic.com) and built by the Horizon Team and [its contributors](https://github.com/horizon-rust/horizon/graphs/contributors) (GitLab period: [credits](docs/gitlab-period-credits.md)). You can support it on [Open Collective](https://opencollective.com/horizonrust) (fiscally hosted by [Open Source Collective](https://opencollective.com/opensource)), where every income and expense is public.</sub>
-
-<sub>NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT. Minecraft is a trademark of Mojang Synergies AB; its code and assets belong to Mojang and Microsoft under the [Minecraft EULA](https://www.minecraft.net/en-us/eula).</sub>
-
-</details>
+Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft. Minecraft is a trademark of Mojang Synergies AB; its code and assets belong to Mojang and Microsoft under the [Minecraft EULA](https://www.minecraft.net/en-us/eula).

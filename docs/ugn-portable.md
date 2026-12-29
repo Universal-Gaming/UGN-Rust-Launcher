@@ -18,12 +18,21 @@ included or opened. Normal Microsoft browser/device-code authentication still
 requires internet access and an owning Minecraft: Java Edition account.
 
 The existing UGN public Microsoft application is saved with device flow enabled.
-Its Xbox/Minecraft authorization and real owning-account acceptance remain under
-test. A registered app or optional UGN identity does not grant game ownership.
+Its Minecraft authorization and real owning-account acceptance remain unverified;
+see [the submitted-review and live-probe status](ugn-microsoft-application.md).
+A registered app or optional UGN identity does not grant game ownership.
 Once authorized, missing licensed resources and managed Java are
 obtained privately on the player's PC through UGN's own preparation controls.
 No proprietary prepared data, credentials or worlds are redistributed. See
 [the single-application acceptance checklist](ugn-native-flow-testing.md).
+
+Public launcher/native gameplay requires verified entitlement and matching
+identity. Account-free local-preview/developer switches and direct native
+missing/fake-session gameplay are refused. Same-account cached offline play is
+limited to recognized temporary transport/service outages with a matching
+private owner record and no known revocation; it cannot authorize downloads.
+Private `ugn-dev-harness` builds are test-only, rejected by public packaging and
+excluded from authenticated public acceptance.
 
 Settings, protected account data and saves use the Windows user profile. This
 portable program archive does not transfer them to a different PC or Windows
@@ -64,10 +73,12 @@ It checks the complete installer hash, bounded payload footer, archive hash,
 closed public inventory, every public file's SHA-256, Windows path safety, native
 game alias consistency, PE architecture and transitive app-local dependencies.
 The payload's original version and full source revision are retained. Historical
-Preview 4/provider-bearing inventories remain readable and keep their original
-files and per-directory runtime closure. Reconstructing such an old portable
-package remains that historical version; it is not a new provider-free release.
-New candidate assembly rejects the provider subtree before producing its setup.
+Preview 4/provider-bearing inventories remain readable for exact donor auditing;
+this does not exempt their executables from the current public capability gate.
+Public output probes the actual staged launcher/native metadata in fresh isolated
+homes, requires compiled publisher configuration and ownership enforcement, and
+rejects missing/development capabilities. Verified app-local CRT is staged before
+probing. New candidate assembly also rejects the provider subtree.
 
 The output is `UGN-Rust-Launcher-Portable.zip`, `SHA256SUMS.txt` and `portable.json`.
 Inside the ZIP, `UGN-Public-Payload.json` retains the original installer inventory,

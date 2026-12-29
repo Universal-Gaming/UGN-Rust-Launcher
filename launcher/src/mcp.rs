@@ -129,7 +129,7 @@ impl Session {
                 }
                 let instance = instances::for_launch(arg_str(args, "instance"))?;
                 let tag = instance.resolve_version(arg_str(args, "version"))?;
-                let mut cmd = backend::client(&tag)?;
+                let (mut cmd, session) = backend::client_as_pending(&tag, None)?;
                 instances::apply(&mut cmd, &instance)?;
                 cmd.args(game_tools::control_args());
                 if let Some(world) = arg_str(args, "world") {
@@ -158,7 +158,12 @@ impl Session {
                     Permission::headless(allow_jar_downloads),
                 )
                 .map_err(|error| error.to_string())?;
-                let client = Logged::start(Job::Client, cmd)?;
+                let account::SessionCommand { command, sessions } =
+                    account::SessionCommand::after_preparation(Ok(cmd), session, None)?;
+                let client = Logged::start_prepared(Job::Client, command)?;
+                if let Some(files) = sessions {
+                    files.commit();
+                }
                 // Started once its control socket answers, as horizon-ctl launch waits.
                 let deadline = std::time::Instant::now() + Duration::from_secs(120);
                 while !game_tools::listening() {

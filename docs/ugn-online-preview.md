@@ -5,10 +5,21 @@ sign-in, ownership checks, required-file setup and native game launching. It doe
 not install or open a second Horizon launcher. Earlier provider-based instructions
 are superseded; their results remain in the [historical verification report](ugn-online-preview-verification.md).
 
-UGN's own public Microsoft application is configured for public/device flow.
-Actual Xbox/Minecraft authorization and a real owning-account setup/Play session
-remain acceptance gates. A saved registration or optional UGN identity does not
-prove Minecraft ownership. No approved online-play result is claimed by this guide.
+UGN's public Microsoft registration and device flow are configured. The user
+submitted AppID Review and observed a Mojang thank-you confirmation; final
+submitted values were not re-read. This is not approval. The first live auth-only
+probe passed Microsoft, Xbox Live and XSTS, then Minecraft Services returned
+HTTP 403 before entitlement/profile checks. Its exact reason was not captured.
+A later diagnostic stopped at Microsoft HTTP 400 before Xbox. Real owning-account
+setup, ownership, profile and gameplay remain unverified. See the
+[owner status](ugn-microsoft-application.md).
+
+Public launcher and native gameplay require verified entitlement and matching
+account identity. A missing/fake session, `--local-preview` or developer-offline
+environment switch cannot authorize a public game. Same-account cached offline
+play is restricted to recognized temporary transport/service outages and a
+matching private owner record with no known revocation; denial or identity
+mismatch refuses. Cached offline ownership cannot authorize new downloads.
 
 ## Normal setup and Play
 
@@ -37,10 +48,10 @@ passes a private game session through its existing protected handoff; credential
 must not appear in command lines, public logs or issue reports. No server-side
 forwarding, whitelist or authentication requirement is weakened.
 
-The separate [local test mode](ugn-local-preview.md) is single-player diagnostics
-with already prepared resources. It neither authenticates an account nor enables
-normal Play, required-file downloads or multiplayer. After a local test, normal
-Play still performs its own selected-account checks.
+The separate [private development harness](ugn-local-preview.md) requires the
+nondefault compile-time `ugn-dev-harness` feature. Public packaging rejects it.
+Its account-free diagnostic gameplay does not count as authenticated public
+acceptance, and it never authorizes normal Play, downloads or multiplayer.
 
 Use [the installer guide](ugn-windows-installer.md) and
 [current acceptance checklist](ugn-native-flow-testing.md) for exact package,

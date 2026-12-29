@@ -8,7 +8,7 @@ reference implementation. Proposed in horizon-rust/horizon#3545.
 
 | | |
 | --- | --- |
-| Version | 0.1.1, printed by `horizon-client --launch-api` and `horizon-prepare --launch-api` |
+| Version | 0.1.2, printed by `horizon-client --launch-api` and `horizon-prepare --launch-api` |
 | Level | experimental ([stability.md](stability.md)): preview once preparing and the guide are covered too |
 | Covers | starting `horizon-client`: its options, the session JSON, the exit codes, the crash report's path; preparing with `horizon-prepare`: `--launch-api`, `--output`, `--check`, `--complete`, `--progress json` |
 | Not yet | finding a build (see Not there yet) |
@@ -51,8 +51,16 @@ The account the game joins online-mode servers with ([microsoft-account.md](../m
 - `--session-stdin`: write the JSON to the game's standard input and close it.
 - `--session-file PATH`: a file the game reads once and deletes at once. On Unix its mode must be 0600; a file
   older than two minutes is refused (and deleted).
-- A session the game can't read is reported on stderr (`Horizon: not signed in: …`), and online-mode servers
-  will refuse the player.
+- A missing, unreadable, stale or unverified session refuses public client startup with exit code 2,
+  before native mods, saves or control endpoints start. The native client verifies the actual bearer
+  against the official Minecraft entitlement and profile services and requires the matching UUID.
+- Only a genuinely transient service outage may use the exact matching private UGN owner-cache record.
+  A caller-supplied `owns` or `offline` field grants nothing. A cached offline owner retains its UUID
+  and name, without online account-service capabilities. Explicit authentication, entitlement and
+  profile refusals do not fall back to that cache.
+- Public `--launch-api` reports `ugn_authorization.required_for_gameplay: true` and
+  `ugn_authorization.development_harness: false`. Account-free fixtures require the nondefault
+  compile-time `ugn-dev-harness` feature; public packaging rejects those development binaries.
 
 ## Preparing
 
@@ -120,6 +128,9 @@ test keeps the contract and the code together.
 
 ## Changelog
 
+- 0.1.2: public UGN clients require verified Minecraft ownership before gameplay in every client
+  mode, including local worlds, headless/control runs and each split-screen player. Metadata and
+  dedicated hosting remain separate. Private development builds advertise their opt-out explicitly.
 - 0.1.1: `horizon-client` advertises `--developer-single-player` and the
   `developer_single_player` capability for unsigned developer launches; the shared preparer
   version moves with the game's Launch API.

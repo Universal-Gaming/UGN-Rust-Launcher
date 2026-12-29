@@ -226,7 +226,7 @@ impl SplitProfiles {
         buttons.push(button(
             y,
             tr("horizon.splitscreen.profiles.new_button", "New Profile..."),
-            true,
+            cfg!(any(test, feature = "ugn-dev-harness")),
             Target::New,
         ));
         let cancel = lang::get_or("gui.cancel", "Cancel");

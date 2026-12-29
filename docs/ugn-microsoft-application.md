@@ -9,15 +9,18 @@ callback was preserved. The UGN logo and `https://launcher.universalgaming.us/`
 homepage were saved and verified after reload. No duplicate registration,
 secret, owner assignment or API-permission change was made.
 
-**Minecraft Services access and live owning-account acceptance remain blocked.**
-After the user confirmed the personal account, an official auth-only probe
-completed Microsoft, Xbox Live and XSTS authorization. Minecraft Services then
-returned HTTP 403 before entitlement/profile checks. Ownership was not tested;
-this does not mean the account lacks the game. The older CLI labels every such
-403 as missing approval, so that message alone does not establish the service's
-specific reason. A narrow official diagnostic is checking that reason; no
-successful Minecraft approval, profile, refresh or online game session is claimed.
-The earlier stopped-before-consent probe is superseded by this result.
+**Review submission is not approval.** The user submitted AppID Review and
+observed a Mojang thank-you confirmation. The final submitted values were not
+re-read; this document does not attest their final contents, EULA acceptance,
+legal compliance or a review timetable.
+
+**Minecraft Services access and live owning-account acceptance remain unverified.**
+The first official auth-only probe completed Microsoft, Xbox Live and XSTS, then
+Minecraft Services returned HTTP 403 before entitlement/profile checks. Its exact
+reason was not captured. A fresh diagnostic stopped at Microsoft HTTP 400 before
+Xbox, so it did not resolve the earlier 403. Neither result proves that the
+account lacks the game, that approval was refused, or that Minecraft ownership,
+profile, refresh or gameplay succeeded.
 
 This is publisher setup, performed once for UGN Studios and maintained for its
 releases. Ordinary players install UGN Rust Launcher, choose **Sign in with Microsoft**,
@@ -67,19 +70,13 @@ until live acceptance succeeds.
    does not request Microsoft Graph or the optional profile's OIDC scopes. Adding
    unrelated permissions is not evidence of Minecraft authorization.
 
-4. **Resolve Minecraft Services authorization with the service owner.** The
-   [Minecraft application-review link](https://aka.ms/mce-reviewappid) was checked
-   with read-only HEAD/GET requests: it redirected through `forms.office.com` to
-   `forms.cloud.microsoft` and returned HTTP 200. Its HTML title was **Microsoft
-   Forms**; its questions and submission availability were not readable in this
-   check. The owner must inspect the current form and its instructions before
-   using it. The [application information link](https://aka.ms/AppRegInfo)
-   redirected to a Minecraft Help article, whose substantive content could not
-   be verified here. These checks establish link destinations, not eligibility,
-   an accepted application, approval criteria, or an approval timetable. Preserve
-   the service owner's response for the exact UGN application ID; do not infer
-   approval from Microsoft/Xbox sign-in, a different program membership, or an
-   unrelated application's success. No form was submitted or support message sent.
+4. **Track the submitted Minecraft Services review.** The user submitted the
+   [AppID Review form](https://aka.ms/mce-reviewappid) and observed Mojang's
+   thank-you confirmation. Final submitted values were not re-read. Keep the
+   service owner's response for this exact UGN application ID; confirmation is
+   not approval or a completed entitlement check. Do not infer a deadline,
+   acceptance criteria or legal/EULA attestation from this guide, Microsoft/Xbox
+   sign-in, another membership or another application's success.
 
 5. **Keep the two flows' purposes separate within the shared UGN registration.**
    The optional profile integration in [ugn-microsoft-auth.md](ugn-microsoft-auth.md)
@@ -117,6 +114,15 @@ until live acceptance succeeds.
    Follow [native-flow acceptance](ugn-native-flow-testing.md) and the
    [release acceptance gate](ugn-publish-accepted-candidate.md), tied to the new
    source and artifact hashes. Registration alone never marks these tests passed.
+
+Public binaries require verified entitlement and matching Minecraft identity.
+A direct native missing/fake session or account-free local-preview/developer
+switch must refuse. Same-account cached offline play is allowed only during
+recognized temporary transport/service outages with a matching private owner
+record and no known revocation; a denial or mismatch refuses, and cached offline
+never authorizes downloads. The nondefault `ugn-dev-harness` feature is private
+test tooling; public packaging rejects it and its gameplay is not authenticated
+public acceptance. Optional profile identity is not game authorization.
 
 The inherited [Microsoft-account design](microsoft-account.md) remains useful
 implementation background; its upstream registration name, release assumptions

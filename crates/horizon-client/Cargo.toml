@@ -129,6 +129,8 @@ winit = { version = "0.30.13", features = ["android-native-activity"] }
 wgpu = { version = "30.0.1", default-features = false, features = ["gles"] }
 
 [features]
+# Explicitly opt-in account-free private fixtures; never enabled by a runtime flag alone.
+ugn-dev-harness = ["horizon-client-lib/ugn-dev-harness", "horizon-client-render/ugn-dev-harness"]
 # Source retention only: not compiled/tested on the fork; incompatible with typed residency.
 # Do not enable (including via --all-features); integration is tracked in arismoko/horizon#3491.
 upstream-parallel-mobs = ["horizon-gameplay/upstream-parallel-mobs"]

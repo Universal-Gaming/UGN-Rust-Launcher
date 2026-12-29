@@ -39,8 +39,7 @@ pub enum Msg {
     AccountProgress(String, u64, crate::account::session::Phase),
     AccountHead(String, Option<String>, Option<Vec<[u8; 4]>>, bool),
     AccountRemoved(String, u64, Result<bool, String>),
-    /// The owner gate's answer for the game about to start: the selected account's session
-    /// file (none = offline) and why it plays offline, if it does.
+    /// The owner gate's captured pending handoff (None only for private developer fixtures).
     Session(Result<Option<crate::account::GameSession>, crate::account::NoOwner>),
     JarConsent {
         jars: Vec<horizon_platform::mod_package::manifest::JarRef>,
@@ -50,7 +49,7 @@ pub enum Msg {
     PlayStep(String),
     JarClient {
         run: Option<String>,
-        prepared: Box<Result<Command, String>>,
+        prepared: Box<Result<crate::account::SessionCommand, String>>,
     },
     /// A modpack step's line (`modpacks`).
     PackLine(String),

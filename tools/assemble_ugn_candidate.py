@@ -66,7 +66,7 @@ def validate_launcher(path, expected_sha256):
     return path
 
 
-def canonical_installer(original, launcher, target):
+def canonical_installer(original, launcher, target, runtime_directory=None):
     """Reuse the audited packager payload with fixed ZIP metadata and sorted inventory."""
     target = portable.unlinked(target)
     require(not physical(target).exists(), "Select a fresh canonical installer filename")
@@ -76,6 +76,7 @@ def canonical_installer(original, launcher, target):
                 "New UGN candidates must not contain a compatibility provider launcher")
         require(manifest["files"]["horizon-launcher.exe"] == portable.file_digest(launcher),
                 "Installer payload does not contain the selected new launcher")
+        installer_tool.verify_public_authorization(archive, manifest["files"], runtime_directory)
         payload = physical(target.with_suffix(".payload.zip"))
         with ZipFile(payload, "x", ZIP_DEFLATED, compresslevel=6) as output:
             names = ["UGN-Public-Payload.json", *("payload/" + name for name in sorted(manifest["files"]))]
@@ -142,6 +143,7 @@ def assemble(args):
             "--launcher", str(launcher), "--public-launcher-root", str(donor),
             "--native-client", str(native), "--native-client-sha256", args.native_client_sha256,
             "--native-source-revision", args.native_source_revision,
+            "--vc-runtime-dir", str(args.vc_runtime_dir),
             "--runtime-root", str(donor), "--runtime-manifest", str(donor / "SHA256SUMS.txt"),
             "--exporters", str(donor / "exporters"), "--source-revision", args.source_revision,
             "--release-tag", tag, "--out", str(work / "installer"),
@@ -149,7 +151,7 @@ def assemble(args):
         release = work / "release"
         release.mkdir()
         setup = release / installer_tool.FILENAME
-        canonical_installer(work / "installer" / installer_tool.FILENAME, launcher, setup)
+        canonical_installer(work / "installer" / installer_tool.FILENAME, launcher, setup, args.vc_runtime_dir)
         setup_alias = release / "UGN-Rust-Launcher-Setup.exe"
         shutil.copyfile(setup, setup_alias)
         setup_sha256 = portable.file_digest(setup)

@@ -18,6 +18,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from check_imports import pe_imports, windows_allowed
 from check_pe_arch import pe_machine
+from ugn_public_capabilities import probe_payload
 
 MAGIC = b"UGN-WORLDS-SETUP-V1\0"
 FOOTER = 48 + len(MAGIC)
@@ -229,6 +230,7 @@ def build(installer, expected_sha256, out, runtime_directory=None):
     with public_archive(installer, expected_sha256) as source:
         manifest, raw_manifest, version = verify_payload(source)
         additions, runtime_metadata = app_local_runtime(source, manifest["files"], runtime_directory)
+        probe_payload(source, manifest["files"], additions, verify_runtime=microsoft_runtime)
         files = dict(manifest["files"])
         alias = "UGN-Rust-Launcher.exe"
         require(all(name == alias or name.lower() != alias.lower() for name in files), "Case-aliased launcher filename")
@@ -260,9 +262,10 @@ def build(installer, expected_sha256, out, runtime_directory=None):
         else:
             setup_guidance = (
                 "UGN's game-account, required-file preparation and native Play flow stays in UGN.\n"
-                "An approved UGN Minecraft application ID is required for game sign-in and\n"
-                "ownership-gated setup/Play. None has been supplied for this development candidate;\n"
-                "these actions remain unavailable until configured. UGN identity grants no ownership.\n"
+                "UGN's public application registration is configured; actual service approval and\n"
+                "owning-account setup/Play remain under verification. Every game session requires\n"
+                "verified ownership. Public packages refuse account-free development gameplay.\n"
+                "Optional UGN identity grants no Minecraft ownership.\n"
             )
         additions["README-PORTABLE.txt"] = (
             "UGN Rust Launcher Windows x64 " + version + " - portable development preview\n\n"

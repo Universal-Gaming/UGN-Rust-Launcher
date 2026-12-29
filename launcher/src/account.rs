@@ -16,6 +16,7 @@
 mod private_file;
 pub mod session;
 
+use horizon_platform::ugn_auth;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::net::{SocketAddr, ToSocketAddrs};
@@ -66,7 +67,7 @@ impl Endpoints {
         // token requests at a local mock, to see and screenshot the sign-in panel.
         let microsoft = std::env::var("HORIZON_MSA_MICROSOFT_ENDPOINT")
             .ok()
-            .filter(|_| cfg!(debug_assertions))
+            .filter(|_| cfg!(feature = "ugn-dev-harness"))
             .unwrap_or_else(|| "https://login.microsoftonline.com/consumers/oauth2/v2.0".into());
         Self {
             microsoft,
@@ -120,6 +121,7 @@ fn builder() -> ureq::AgentBuilder {
     ureq::AgentBuilder::new()
         .timeout(Duration::from_secs(20))
         .timeout_connect(Duration::from_secs(10))
+        .redirects(0)
         .resolver(Interleaved(System))
         .user_agent(&format!("horizon-launcher/{}", crate::backend::VERSION))
 }
@@ -195,6 +197,59 @@ fn send(request: Request, body: Option<Body>, service: &str) -> Result<(u16, Val
     send_logging_to(&mut log(), request, body, service)
 }
 
+/// Only an actual temporary transport/service failure may use remembered ownership.
+/// Configuration, malformed responses and explicit refusals fail closed.
+#[derive(Debug, PartialEq, Eq)]
+enum AuthFailure {
+    Unavailable(String),
+    Denied(String),
+}
+impl AuthFailure {
+    fn message(self) -> String {
+        match self {
+            Self::Unavailable(s) | Self::Denied(s) => s,
+        }
+    }
+    fn status(status: u16, message: String) -> Self {
+        if status == 429 || (500..600).contains(&status) {
+            Self::Unavailable(message)
+        } else {
+            Self::Denied(message)
+        }
+    }
+}
+impl From<String> for AuthFailure {
+    fn from(s: String) -> Self {
+        Self::Denied(s)
+    }
+}
+impl From<&str> for AuthFailure {
+    fn from(s: &str) -> Self {
+        Self::Denied(s.into())
+    }
+}
+impl std::ops::Deref for AuthFailure {
+    type Target = str;
+    fn deref(&self) -> &str {
+        match self {
+            Self::Unavailable(s) | Self::Denied(s) => s,
+        }
+    }
+}
+impl std::fmt::Display for AuthFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self)
+    }
+}
+
+fn send_auth(
+    request: Request,
+    body: Option<Body>,
+    service: &str,
+) -> Result<(u16, Value), AuthFailure> {
+    send_auth_logging_to(&mut log(), request, body, service)
+}
+
 /// The launcher's log: stderr, written fallibly (`eprintln!` panics when stderr is closed). Tests
 /// get a sink: libtest captures `eprint!`, not writes to `io::stderr()`, which would split its
 /// own lines.
@@ -219,6 +274,15 @@ fn send_logging_to(
     body: Option<Body>,
     service: &str,
 ) -> Result<(u16, Value), String> {
+    send_auth_logging_to(log, request, body, service).map_err(AuthFailure::message)
+}
+
+fn send_auth_logging_to(
+    log: &mut dyn std::io::Write,
+    request: Request,
+    body: Option<Body>,
+    service: &str,
+) -> Result<(u16, Value), AuthFailure> {
     let Request {
         inner: request,
         proxied,
@@ -249,11 +313,47 @@ fn send_logging_to(
                 logged += "; loopback";
             }
             let _ = writeln!(log, "UGN Rust Launcher: {logged}");
-            return Err(shown);
+            let temporary = ugn_auth::transient_transport(&e);
+            return Err(if temporary {
+                AuthFailure::Unavailable(shown)
+            } else {
+                AuthFailure::Denied(shown)
+            });
         }
     };
     let status = response.status();
-    let text = response.into_string().unwrap_or_default();
+    use std::io::Read;
+    let mut text = String::new();
+    let read = response
+        .into_reader()
+        .take(1024 * 1024 + 1)
+        .read_to_string(&mut text);
+    if let Err(e) = read {
+        // A received refusal remains authoritative even if its optional diagnostic body is
+        // truncated or times out. In particular, 401 must still trigger renewal/refusal and
+        // 403 must never be reclassified as a temporary network outage.
+        if status != 200 && status != 429 && !(500..600).contains(&status) {
+            return Ok((status, Value::Null));
+        }
+        return Err({
+            let message = format!("Could not read the answer from {service}.");
+            if matches!(
+                e.kind(),
+                std::io::ErrorKind::TimedOut
+                    | std::io::ErrorKind::ConnectionReset
+                    | std::io::ErrorKind::ConnectionAborted
+            ) {
+                AuthFailure::Unavailable(message)
+            } else {
+                AuthFailure::Denied(message)
+            }
+        });
+    }
+    if text.len() > 1024 * 1024 {
+        return Err(AuthFailure::Denied(format!(
+            "The answer from {service} was too large."
+        )));
+    }
     Ok((status, serde_json::from_str(&text).unwrap_or(Value::Null)))
 }
 
@@ -607,8 +707,8 @@ pub fn wait_for_sign_in(
     }
 }
 
-fn refresh_ms(ep: &Endpoints, client_id: &str, refresh: &str) -> Result<MsTokens, String> {
-    let (status, v) = send(
+fn refresh_ms(ep: &Endpoints, client_id: &str, refresh: &str) -> Result<MsTokens, AuthFailure> {
+    let (status, v) = send_auth(
         request_to("POST", &format!("{}/token", ep.microsoft)),
         Some(Body::Form(vec![
             ("grant_type", "refresh_token"),
@@ -618,7 +718,22 @@ fn refresh_ms(ep: &Endpoints, client_id: &str, refresh: &str) -> Result<MsTokens
         ])),
         "Microsoft",
     )?;
-    ms_tokens(status, &v)
+    ms_tokens(status, &v).map_err(|e| {
+        if matches!(
+            v.get("error").and_then(Value::as_str),
+            Some(
+                "invalid_grant"
+                    | "invalid_client"
+                    | "unauthorized_client"
+                    | "access_denied"
+                    | "authorization_declined"
+            )
+        ) {
+            AuthFailure::Denied(e)
+        } else {
+            AuthFailure::status(status, e)
+        }
+    })
 }
 
 // ----- Xbox Live, XSTS, Minecraft ----------------------------------------------------------------
@@ -648,9 +763,9 @@ fn minecraft_login(
     ep: &Endpoints,
     ms_access: &str,
     progress: &dyn Fn(session::Phase),
-) -> Result<Minecraft, String> {
+) -> Result<Minecraft, AuthFailure> {
     progress(session::Phase::Xbox);
-    let (status, xbl) = send(
+    let (status, xbl) = send_auth(
         request_to("POST", &ep.xbox_user),
         Some(Body::Json(json!({
             "Properties": {
@@ -665,8 +780,8 @@ fn minecraft_login(
     )?;
     let xbl_token = str_field(&xbl, "Token")
         .filter(|_| status == 200)
-        .ok_or("Xbox Live refused the sign-in.")?;
-    let (status, xsts) = send(
+        .ok_or_else(|| AuthFailure::status(status, "Xbox Live refused the sign-in.".into()))?;
+    let (status, xsts) = send_auth(
         request_to("POST", &ep.xsts),
         Some(Body::Json(json!({
             "Properties": { "SandboxId": "RETAIL", "UserTokens": [xbl_token] },
@@ -676,14 +791,17 @@ fn minecraft_login(
         "Xbox Live",
     )?;
     if let Some(code) = xsts.get("XErr").and_then(Value::as_u64) {
-        return Err(xsts_error(code));
+        return Err(AuthFailure::status(status, xsts_error(code)));
     }
     let claims = xsts.pointer("/DisplayClaims/xui/0");
     let (Some(xsts_token), Some(uhs)) = (
         str_field(&xsts, "Token").filter(|_| status == 200),
         claims.and_then(|c| str_field(c, "uhs")),
     ) else {
-        return Err("Xbox Live refused the sign-in.".into());
+        return Err(AuthFailure::status(
+            status,
+            "Xbox Live refused the sign-in.".into(),
+        ));
     };
     let xuid = claims.and_then(|c| str_field(c, "xid"));
     progress(session::Phase::Minecraft);
@@ -700,9 +818,9 @@ fn minecraft_login(
 /// joining an online-mode server answers "Profile not found" (found and diagnosed by
 /// martipops). `login_with_xbox` stays the fallback, so a sign-in that worked before still does
 /// when the other refuses.
-fn minecraft_token(ep: &Endpoints, xtoken: &str) -> Result<(String, u64), String> {
+fn minecraft_token(ep: &Endpoints, xtoken: &str) -> Result<(String, u64), AuthFailure> {
     let lifetime = |v: &Value| v.get("expires_in").and_then(Value::as_u64).unwrap_or(86400);
-    let launcher = send(
+    let launcher = send_auth(
         request_to("POST", &format!("{}/launcher/login", ep.minecraft)),
         Some(Body::Json(
             json!({ "xtoken": xtoken, "platform": "PC_LAUNCHER" }),
@@ -710,27 +828,40 @@ fn minecraft_token(ep: &Endpoints, xtoken: &str) -> Result<(String, u64), String
         "the Minecraft services",
     );
     if let Ok((200, v)) = &launcher {
-        if let Some(token) = str_field(v, "access_token") {
+        if let Some(token) = str_field(v, "access_token").filter(|t| !t.is_empty()) {
             return Ok((token, lifetime(v)));
         }
     }
-    let (status, mc) = send(
+    let primary_denied = matches!(&launcher, Err(AuthFailure::Denied(_)))
+        || matches!(&launcher, Ok((status, _)) if *status != 404 && *status != 429 && !(500..600).contains(status));
+    let (status, mc) = send_auth(
         request_to(
             "POST",
             &format!("{}/authentication/login_with_xbox", ep.minecraft),
         ),
         Some(Body::Json(json!({ "identityToken": xtoken }))),
         "the Minecraft services",
-    )?;
-    match (status, str_field(&mc, "access_token")) {
+    )
+    .map_err(|e| match e {
+        AuthFailure::Unavailable(message) if primary_denied => AuthFailure::Denied(message),
+        e => e,
+    })?;
+    let failure = |message| {
+        let e = AuthFailure::status(status, message);
+        match e {
+            AuthFailure::Unavailable(message) if primary_denied => AuthFailure::Denied(message),
+            e => e,
+        }
+    };
+    match (status, str_field(&mc, "access_token").filter(|t| !t.is_empty())) {
         (200, Some(token)) => Ok((token, lifetime(&mc))),
         // A forbidden response requires publisher investigation; the status alone
         // does not distinguish application approval from another access failure.
-        (403, _) => Err(crate::i18n::tr(
+        (403, _) => Err(failure(crate::i18n::tr(
             "Minecraft Services refused UGN Rust Launcher (HTTP 403). UGN Studios must verify this application's Minecraft API access and approval.",
-        ).into()),
-        (429, _) => Err("Too many sign-ins in a short time. Wait a minute and try again.".into()),
-        _ => Err("The Minecraft services refused the sign-in.".into()),
+        ).into())),
+        (429, _) => Err(failure("Too many sign-ins in a short time. Wait a minute and try again.".into())),
+        _ => Err(failure("The Minecraft services refused the sign-in.".into())),
     }
 }
 
@@ -741,13 +872,14 @@ fn bearer(request: Request, token: &str) -> Request {
 enum ServiceError {
     Unauthorized,
     Other(String),
+    Unavailable(String),
 }
 
 impl ServiceError {
     fn into_message(self, unauthorized_msg: &str) -> String {
         match self {
             Self::Unauthorized => unauthorized_msg.into(),
-            Self::Other(msg) => msg,
+            Self::Other(msg) | Self::Unavailable(msg) => msg,
         }
     }
 }
@@ -757,10 +889,18 @@ impl From<String> for ServiceError {
         Self::Other(msg)
     }
 }
+impl From<AuthFailure> for ServiceError {
+    fn from(error: AuthFailure) -> Self {
+        match error {
+            AuthFailure::Denied(s) => Self::Other(s),
+            AuthFailure::Unavailable(s) => Self::Unavailable(s),
+        }
+    }
+}
 
 /// Whether the account owns Minecraft: Java Edition (Game Pass included).
 fn owns_game(ep: &Endpoints, token: &str) -> Result<bool, ServiceError> {
-    let (status, v) = send(
+    let (status, v) = send_auth(
         bearer(
             request_to("GET", &format!("{}/entitlements/mcstore", ep.minecraft)),
             token,
@@ -772,9 +912,11 @@ fn owns_game(ep: &Endpoints, token: &str) -> Result<bool, ServiceError> {
         return Err(ServiceError::Unauthorized);
     }
     if status != 200 {
-        return Err(ServiceError::Other(
+        return Err(AuthFailure::status(
+            status,
             "Could not check which games this account owns.".into(),
-        ));
+        )
+        .into());
     }
     Ok(v.get("items")
         .and_then(Value::as_array)
@@ -803,7 +945,7 @@ pub struct Account {
 
 /// The profile; none when the account has none (it doesn't own the game, or never made one).
 fn profile(ep: &Endpoints, token: &str) -> Result<Option<Account>, ServiceError> {
-    let (status, v) = send(
+    let (status, v) = send_auth(
         bearer(
             request_to("GET", &format!("{}/minecraft/profile", ep.minecraft)),
             token,
@@ -817,11 +959,19 @@ fn profile(ep: &Endpoints, token: &str) -> Result<Option<Account>, ServiceError>
     if status == 404 {
         return Ok(None);
     }
+    if status != 200 {
+        return Err(
+            AuthFailure::status(status, "Could not read the Minecraft profile.".into()).into(),
+        );
+    }
     let (Some(uuid), Some(name)) = (str_field(&v, "id"), str_field(&v, "name")) else {
         return Err(ServiceError::Other(
             "Could not read the Minecraft profile.".into(),
         ));
     };
+    let uuid = ugn_auth::normalize_uuid(&uuid)
+        .filter(|_| ugn_auth::valid_name(&name))
+        .ok_or_else(|| ServiceError::Other("Could not read the Minecraft profile.".into()))?;
     let active = |key: &str| {
         v.get(key)
             .and_then(Value::as_array)
@@ -832,7 +982,7 @@ fn profile(ep: &Endpoints, token: &str) -> Result<Option<Account>, ServiceError>
             .cloned()
     };
     Ok(Some(Account {
-        uuid: uuid.replace('-', "").to_lowercase(),
+        uuid,
         name,
         skin: active("skins").and_then(|s| {
             Some((
@@ -856,6 +1006,9 @@ pub struct Secrets {
     minecraft_expires_at: u64,
     #[serde(default)]
     xuid: Option<String>,
+    /// Last matching live profile, inside the private record; optional for old cached owners.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    verified_profile: Option<ugn_auth::Identity>,
     /// The last answer the Minecraft services gave: whether the account owns the game. It is
     /// kept here, beside the tokens, so that no plain file can say yes. Accounts saved before it
     /// existed passed the same check at sign-in, which refuses everyone else.
@@ -881,7 +1034,7 @@ pub fn finish_sign_in_with_progress(
     ms: MsTokens,
     progress: &dyn Fn(session::Phase),
 ) -> Result<(Account, Secrets), String> {
-    let mc = minecraft_login(ep, &ms.access, progress)?;
+    let mc = minecraft_login(ep, &ms.access, progress).map_err(AuthFailure::message)?;
     progress(session::Phase::Ownership);
     if !owns_game(ep, &mc.token)
         .map_err(|e| e.into_message("Could not check which games this account owns."))?
@@ -892,7 +1045,12 @@ pub fn finish_sign_in_with_progress(
     let account = profile(ep, &mc.token)
         .map_err(|e| e.into_message("Could not read the Minecraft profile."))?
         .ok_or(NO_PROFILE)?;
-    Ok((account, Secrets::new(ms.refresh, mc)))
+    let mut secrets = Secrets::new(ms.refresh, mc);
+    secrets.verified_profile = Some(ugn_auth::Identity {
+        uuid: account.uuid.clone(),
+        name: account.name.clone(),
+    });
+    Ok((account, secrets))
 }
 
 impl Secrets {
@@ -903,6 +1061,7 @@ impl Secrets {
             minecraft_token: mc.token,
             minecraft_expires_at: mc.expires_at,
             xuid: mc.xuid,
+            verified_profile: None,
             owns: true,
         }
     }
@@ -914,8 +1073,10 @@ enum Check {
     Owns(Account, Secrets),
     /// The services said it doesn't own the game (or has no profile any more).
     DoesNot(Secrets),
-    /// No answer (no network, a sign-in that can't be renewed): the last answer stands.
+    /// Temporary transport/service outage: only a matching private cached owner may play.
     NoAnswer(String, Secrets),
+    /// An explicit refusal is never a transient outage or an offline authorization.
+    Rejected(String, Secrets),
 }
 
 /// Asks whether `account` owns the game, with a Minecraft token renewed through the refresh token
@@ -929,15 +1090,17 @@ fn renew_secrets(
     client_id: Option<&str>,
     secrets: &mut Secrets,
     progress: &dyn Fn(session::Phase),
-) -> Result<(), String> {
+) -> Result<(), AuthFailure> {
     progress(session::Phase::Microsoft);
     let renewed = client_id
-        .ok_or_else(|| NOT_CONFIGURED.to_string())
+        .ok_or_else(|| AuthFailure::Denied(NOT_CONFIGURED.to_string()))
         .and_then(|id| refresh_ms(ep, id, &secrets.refresh_token));
     let ms = match renewed {
         Ok(ms) => ms,
         Err(e) => {
-            secrets.sign_in_required = e == SIGN_IN_AGAIN;
+            if matches!(&e, AuthFailure::Denied(_)) {
+                secrets.sign_in_required = true;
+            }
             return Err(e);
         }
     };
@@ -975,34 +1138,59 @@ fn check_with(
     force: bool,
     progress: &dyn Fn(session::Phase),
 ) -> Check {
+    let rejected = |message, mut s: Secrets| {
+        s.owns = false;
+        s.sign_in_required = true;
+        s.verified_profile = None;
+        Check::Rejected(message, s)
+    };
     if secrets.sign_in_required {
-        return Check::NoAnswer(SIGN_IN_AGAIN.into(), secrets);
+        return rejected(SIGN_IN_AGAIN.into(), secrets);
     }
+    let cached = secrets.clone();
     let mut refreshed = false;
     if force || secrets.minecraft_expires_at <= now() + RENEW_BEFORE {
         if let Err(e) = renew_secrets(ep, client_id, &mut secrets, progress) {
-            return Check::NoAnswer(e, secrets);
+            return match e {
+                AuthFailure::Unavailable(e) => Check::NoAnswer(e, secrets),
+                AuthFailure::Denied(e) => rejected(e, secrets),
+            };
         }
         refreshed = true;
     }
     let mut result = check_ownership_and_profile(ep, &secrets.minecraft_token, progress);
-    if matches!(result, Err(ServiceError::Unauthorized)) && !refreshed {
+    let prior_token_refused = matches!(result, Err(ServiceError::Unauthorized));
+    if prior_token_refused && !refreshed {
         if let Err(e) = renew_secrets(ep, client_id, &mut secrets, progress) {
-            return Check::NoAnswer(e, secrets);
+            return match e {
+                // An explicit 401 was already received. A failed refresh must not turn it
+                // into a temporary outage and revive that refused token's ownership.
+                AuthFailure::Unavailable(e) | AuthFailure::Denied(e) => rejected(e, secrets),
+            };
         }
         result = check_ownership_and_profile(ep, &secrets.minecraft_token, progress);
     }
     match result {
-        Err(ServiceError::Unauthorized) => Check::NoAnswer(
+        Err(ServiceError::Unauthorized) => rejected(
             "Could not check which games this account owns.".into(),
             secrets,
         ),
-        Err(ServiceError::Other(e)) => Check::NoAnswer(e, secrets),
+        Err(ServiceError::Other(e)) => rejected(e, secrets),
+        Err(ServiceError::Unavailable(e)) if prior_token_refused => rejected(e, secrets),
+        Err(ServiceError::Unavailable(e)) => {
+            // A new access token has not yet passed ownership/profile checks. Keep the
+            // previous proven token/profile for an outage, alongside any rotated MS refresh.
+            secrets.minecraft_token = cached.minecraft_token;
+            secrets.minecraft_expires_at = cached.minecraft_expires_at;
+            secrets.verified_profile = cached.verified_profile;
+            Check::NoAnswer(e, secrets)
+        }
         Ok((None, _)) => Check::DoesNot(Secrets {
             owns: false,
+            verified_profile: None,
             ..secrets
         }),
-        Ok((Some(p), _)) if p.uuid != account.uuid => Check::NoAnswer(
+        Ok((Some(p), _)) if p.uuid != account.uuid => rejected(
             OTHER_PROFILE.into(),
             Secrets {
                 sign_in_required: true,
@@ -1010,9 +1198,13 @@ fn check_with(
             },
         ),
         Ok((Some(p), _)) => Check::Owns(
-            p,
+            p.clone(),
             Secrets {
                 owns: true,
+                verified_profile: Some(ugn_auth::Identity {
+                    uuid: p.uuid.clone(),
+                    name: p.name.clone(),
+                }),
                 ..secrets
             },
         ),
@@ -2247,7 +2439,7 @@ impl Accounts {
         self.selected()
             .into_iter()
             .chain(self.accounts.iter().filter(|a| Some(*a) != self.selected()))
-            .any(|a| secrets_in(store, &a.uuid).is_some_and(|s| s.owns))
+            .any(|a| secrets_in(store, &a.uuid).is_some_and(|s| s.owns && !s.sign_in_required))
     }
 
     /// Cached ownership for the account a native game would use. Another account never
@@ -2256,7 +2448,7 @@ impl Accounts {
         self.selected()
             .or_else(|| self.accounts.first())
             .and_then(|a| secrets_in(store, &a.uuid))
-            .is_some_and(|s| s.owns)
+            .is_some_and(|s| s.owns && !s.sign_in_required)
     }
 
     /// Plays as the signed-in account `uuid`.
@@ -2322,8 +2514,8 @@ impl NoOwner {
 /// The owner gate's pass for one launch.
 #[derive(Debug, Default)]
 pub struct Launch {
-    /// The selected account and its renewed session; none when its sign-in couldn't be renewed
-    /// now (`offline` says why).
+    /// The selected verified account and token, including its matching cached identity during
+    /// a transient outage (`offline` says why); the game independently rechecks authorization.
     pub session: Option<(Account, Secrets)>,
     /// Why the selected account plays without its session this time.
     pub offline: Option<String>,
@@ -2441,10 +2633,11 @@ fn launch_with_selection(
         let before = serde_json::to_string(&secrets).ok();
         let checked = match &operation {
             Ok(_) => check(ep, client_id, &account, secrets),
-            Err(e) => Check::NoAnswer(e.clone(), secrets),
+            Err(e) => Check::Rejected(e.clone(), secrets),
         };
         let (said, secrets) = match checked {
             Check::Owns(renewed, secrets) => {
+                owned = true;
                 accounts.update(renewed.clone());
                 if plays {
                     pass.session = Some((renewed.clone(), secrets.clone()));
@@ -2453,9 +2646,32 @@ fn launch_with_selection(
                 (None, secrets)
             }
             Check::DoesNot(secrets) => (Some(DOES_NOT_OWN.to_string()), secrets),
-            Check::NoAnswer(e, secrets) => (Some(e), secrets),
+            Check::Rejected(e, secrets) => (Some(e), secrets),
+            Check::NoAnswer(e, secrets) => {
+                // A transient outage alone is insufficient: the selected UUID and token
+                // must still match the actual private record read above.
+                let proof = serde_json::to_string(&secrets).ok().and_then(|text| {
+                    ugn_auth::cache::identity_from_secret(
+                        &account.uuid,
+                        &secrets.minecraft_token,
+                        &text,
+                    )
+                    .ok()
+                    .flatten()
+                });
+                if let Some(proof) = proof {
+                    owned = true;
+                    if plays {
+                        let identity = proof.identity(&account.name);
+                        let mut cached = account.clone();
+                        cached.uuid = identity.uuid;
+                        cached.name = identity.name;
+                        pass.session = Some((cached, secrets.clone()));
+                    }
+                }
+                (Some(e), secrets)
+            }
         };
-        owned = secrets.owns;
         if plays {
             pass.offline = said;
         }
@@ -2464,7 +2680,13 @@ fn launch_with_selection(
             if let Some(text) = after {
                 // Only a valid owner's launch needs a warning about its next sign-in. A
                 // refused account does not start a game, even when saving that refusal fails.
-                if let Some(e) = store.set(&account.uuid, &text).err().filter(|_| owned) {
+                let saved = store.set(&account.uuid, &text);
+                // If recording a denial fails, removing the old proof is safer than leaving
+                // an older owns=true record available to a later offline read.
+                if saved.is_err() && !secrets.owns {
+                    let _ = store.delete(&account.uuid);
+                }
+                if let Some(e) = saved.err().filter(|_| owned) {
                     let said = format!(
                         "{}'s renewed sign-in couldn't be saved in the keychain ({e}): you may \
                          have to sign in again next time.",
@@ -2481,10 +2703,9 @@ fn launch_with_selection(
     } else {
         Err(NoOwner {
             keyring: unreadable.or_else(|| {
-                selected_only
-                    .then_some(pass.offline)
-                    .flatten()
-                    .filter(|said| said != DOES_NOT_OWN)
+                // The selected account's explicit sign-in refusal remains useful even for
+                // the compatibility any-owner lookup when no account can authorize play.
+                pass.offline.filter(|said| said != DOES_NOT_OWN)
             }),
         })
     }
@@ -2514,6 +2735,10 @@ pub fn write_session_file(
     account: &Account,
     secrets: &Secrets,
 ) -> Result<PathBuf, String> {
+    write_session_handoff(dir, &GameHandoff::capture(account, secrets))
+}
+
+fn write_session_handoff(dir: &Path, handoff: &GameHandoff) -> Result<PathBuf, String> {
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     // The folder too is this user's only (the files already are).
     #[cfg(unix)]
@@ -2521,14 +2746,11 @@ pub fn write_session_file(
         use std::os::unix::fs::PermissionsExt;
         let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
     }
-    // Leftovers of games that never started (refused by the game after two minutes anyway).
+    // Cold leftovers use only the exact reserved writer namespace, never arbitrary files in
+    // this folder. This convention is cleanup policy, not an ownership/entitlement proof.
     if let Ok(entries) = std::fs::read_dir(dir) {
         for e in entries.flatten() {
-            let old = e
-                .metadata()
-                .and_then(|m| m.modified())
-                .is_ok_and(|m| m.elapsed().is_ok_and(|age| age > Duration::from_secs(120)));
-            if old {
+            if expired_handoff(&e.path()) {
                 let _ = std::fs::remove_file(e.path());
             }
         }
@@ -2539,16 +2761,60 @@ pub fn write_session_file(
         "session-{}.json",
         name.iter().map(|b| format!("{b:02x}")).collect::<String>()
     ));
-    let mut file = private_file::create(&path).map_err(|e| e.to_string())?;
     let body = json!({
-        "name": account.name,
-        "uuid": account.uuid,
-        "access_token": secrets.minecraft_token,
+        "name": handoff.name,
+        "uuid": handoff.uuid,
+        "access_token": handoff.token,
         "user_type": "msa",
-        "xuid": secrets.xuid,
+        "xuid": handoff.xuid,
     });
-    std::io::Write::write_all(&mut file, body.to_string().as_bytes()).map_err(|e| e.to_string())?;
+    let body = body.to_string();
+    if body.len() > 64 * 1024 {
+        return Err(crate::i18n::tr("Could not read the saved sign-in. Sign in again.").into());
+    }
+    let mut file = private_file::create(&path).map_err(|e| e.to_string())?;
+    if let Err(error) = std::io::Write::write_all(&mut file, body.as_bytes()) {
+        // Close first: Windows does not allow deleting this non-shared private handle.
+        drop(file);
+        let _ = std::fs::remove_file(&path);
+        return Err(error.to_string());
+    }
     Ok(path)
+}
+
+fn expired_handoff(path: &Path) -> bool {
+    let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+        return false;
+    };
+    let Some(nonce) = name
+        .strip_prefix("session-")
+        .and_then(|name| name.strip_suffix(".json"))
+    else {
+        return false;
+    };
+    if nonce.len() != 24
+        || !nonce
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
+        return false;
+    }
+    let Ok(metadata) = std::fs::symlink_metadata(path) else {
+        return false;
+    };
+    if !metadata.is_file() || metadata.file_type().is_symlink() {
+        return false;
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if metadata.file_attributes() & 0x400 != 0 {
+            return false;
+        }
+    }
+    metadata
+        .modified()
+        .is_ok_and(|modified| modified.elapsed().is_ok_and(|age| age > SESSION_FILE_LIFE))
 }
 
 /// How long a game takes a session file: it refuses one older than this (the game's
@@ -2562,12 +2828,8 @@ const SESSION_FILE_LIFE: Duration = Duration::from_secs(120);
 static UNREAD: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
 /// [`write_session_file`] for a game this launcher is about to start (see [`UNREAD`]).
-fn write_launch_session_file(
-    dir: &Path,
-    account: &Account,
-    secrets: &Secrets,
-) -> Result<PathBuf, String> {
-    let path = write_session_file(dir, account, secrets)?;
+fn write_launch_session_file(dir: &Path, handoff: &GameHandoff) -> Result<PathBuf, String> {
+    let path = write_session_handoff(dir, handoff)?;
     let mut unread = UNREAD.lock().unwrap_or_else(|e| e.into_inner());
     if unread.is_empty() {
         // One reaper while files wait; it ends with the list (under its lock, so a file added
@@ -2718,18 +2980,155 @@ impl SignIn {
 }
 
 /// What the game about to start gets from the accounts.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct GameSession {
-    /// The playing account's session (`--session-file`); none: offline.
-    pub file: Option<PathBuf>,
     /// Why the account plays offline this time, if it does.
     pub offline: Option<String>,
-    /// The other accounts' sessions, for splitscreen players (`account_sessions`).
-    pub env: Vec<(&'static str, String)>,
+    dir: PathBuf,
+    primary: GameHandoff,
+    others: Vec<PendingSplitSession>,
+    account_home: String,
 }
 
-/// The owner gate for the game about to start, then the selected account's session in a file
-/// for it, and the other accounts' for its splitscreen players.
+#[derive(Debug)]
+enum PendingSplitSession {
+    Ready(GameHandoff),
+    Skipped(Account, String),
+}
+
+/// Only the game's existing handoff fields survive preparation, never Microsoft's refresh token.
+struct GameHandoff {
+    uuid: String,
+    name: String,
+    token: String,
+    xuid: Option<String>,
+}
+
+impl std::fmt::Debug for GameHandoff {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GameHandoff")
+            .field("uuid", &self.uuid)
+            .field("name", &self.name)
+            .field("token", &"<hidden>")
+            .finish_non_exhaustive()
+    }
+}
+
+impl GameHandoff {
+    fn capture(account: &Account, secrets: &Secrets) -> Self {
+        Self {
+            uuid: account.uuid.clone(),
+            name: account.name.clone(),
+            token: secrets.minecraft_token.clone(),
+            xuid: secrets.xuid.clone(),
+        }
+    }
+}
+
+/// Fresh files for one start. Failure, cancellation or a dropped GUI message removes only
+/// this start's files. A successful spawn hands unread-file expiry back to the existing reaper.
+#[derive(Debug)]
+pub struct SessionFiles {
+    pub file: PathBuf,
+    pub env: Vec<(&'static str, String)>,
+    files: Vec<PathBuf>,
+    cleanup: bool,
+}
+
+impl SessionFiles {
+    pub(crate) fn apply(&self, command: &mut std::process::Command) -> Result<(), String> {
+        crate::run_leases::append_game_arguments(
+            command,
+            &[
+                std::ffi::OsString::from("--session-file"),
+                self.file.as_os_str().to_owned(),
+            ],
+        )
+        .map_err(|e| e.to_string())?;
+        command.envs(self.env.iter().map(|(key, value)| (*key, value)));
+        Ok(())
+    }
+
+    pub fn commit(mut self) {
+        self.cleanup = false;
+    }
+}
+
+impl Drop for SessionFiles {
+    fn drop(&mut self) {
+        if self.cleanup {
+            for file in &self.files {
+                let _ = std::fs::remove_file(file);
+            }
+        }
+    }
+}
+
+/// A final command plus its launch-owned handoff cleanup, kept together until spawn succeeds.
+#[derive(Debug)]
+pub struct SessionCommand {
+    pub command: crate::backend::PreparedCommand,
+    pub sessions: Option<SessionFiles>,
+}
+
+impl SessionCommand {
+    pub fn plain(command: crate::backend::PreparedCommand) -> Self {
+        Self {
+            command,
+            sessions: None,
+        }
+    }
+
+    pub fn materialize(
+        mut command: crate::backend::PreparedCommand,
+        session: Option<GameSession>,
+    ) -> Result<Self, String> {
+        let Some(session) = session else {
+            return Ok(Self::plain(command));
+        };
+        let sessions = session.materialize()?;
+        sessions.apply(command.command_mut())?;
+        Ok(Self {
+            command,
+            sessions: Some(sessions),
+        })
+    }
+
+    pub fn after_preparation(
+        prepared: Result<std::process::Command, String>,
+        session: Option<GameSession>,
+        stop: Option<&std::sync::atomic::AtomicBool>,
+    ) -> Result<Self, String> {
+        crate::launch::unless_stopped(prepared, stop)
+            .and_then(crate::backend::PreparedCommand::new)
+            .and_then(|command| crate::launch::unless_stopped(Ok(command), stop))
+            .and_then(|command| Self::materialize(command, session))
+    }
+}
+
+impl GameSession {
+    /// The resolved credential namespace is a locator, safe for profile/pre-hook setup too.
+    pub fn apply_locator(&self, command: &mut std::process::Command) {
+        command.env("HORIZON_LAUNCHER_HOME", &self.account_home);
+    }
+    /// Issue the captured account's handoff after preparation/consent and Windows pre-hooks.
+    /// No selection or keychain read occurs here: an unsaved live owner keeps its checked token.
+    pub fn materialize(self) -> Result<SessionFiles, String> {
+        let file = write_launch_session_file(&self.dir, &self.primary)?;
+        let mut out = SessionFiles {
+            file: file.clone(),
+            files: vec![file],
+            cleanup: true,
+            env: vec![("HORIZON_LAUNCHER_HOME", self.account_home)],
+        };
+        let other = materialize_split_sessions(&self.dir, self.others, &mut out.files);
+        out.env.extend(other);
+        Ok(out)
+    }
+}
+
+/// The owner gate for the game about to start. Capture its selected account and optional
+/// split accounts in memory; issue the private read-once files after preparation finishes.
 pub fn session_for_game(game_home: &Path) -> Result<GameSession, NoOwner> {
     let mut accounts = Accounts::load();
     let pass = launch_for_game(
@@ -2738,7 +3137,7 @@ pub fn session_for_game(game_home: &Path) -> Result<GameSession, NoOwner> {
         store(),
         &mut accounts,
     )?;
-    let env = split_sessions(
+    let others = split_sessions(
         game_home,
         &mut accounts,
         pass.session.as_ref().map(|(a, _)| a.uuid.as_str()),
@@ -2748,7 +3147,7 @@ pub fn session_for_game(game_home: &Path) -> Result<GameSession, NoOwner> {
             "UGN Rust Launcher: the accounts are not saved: {e}"
         ));
     }
-    Ok(session_file(game_home, pass, env))
+    session_file(game_home, pass, others)
 }
 
 /// [`session_for_game`] for one launch as `who` (`play --account`, a signed-in account): who
@@ -2770,7 +3169,7 @@ pub fn session_for_game_as(game_home: &Path, who: &str) -> Result<GameSession, S
         ));
     }
     let pass = pass?;
-    let env = split_sessions(
+    let others = split_sessions(
         game_home,
         &mut accounts,
         pass.session.as_ref().map(|(a, _)| a.uuid.as_str()),
@@ -2780,7 +3179,7 @@ pub fn session_for_game_as(game_home: &Path, who: &str) -> Result<GameSession, S
             "UGN Rust Launcher: the accounts are not saved: {e}"
         ));
     }
-    Ok(session_file(game_home, pass, env))
+    session_file(game_home, pass, others).map_err(|e| e.to_string())
 }
 
 /// The owner gate as `who`, on `accounts`, which keeps its choice of player.
@@ -2800,38 +3199,54 @@ fn launch_as(
 }
 
 /// The game's session files for a launch that passed the gate.
-fn session_file(game_home: &Path, pass: Launch, env: Vec<(&'static str, String)>) -> GameSession {
-    let mut out = GameSession {
-        env,
+fn session_file(
+    game_home: &Path,
+    pass: Launch,
+    others: Vec<PendingSplitSession>,
+) -> Result<GameSession, NoOwner> {
+    // The child reads the same credential namespace after resolving a configured data location.
+    // This path is a locator, not an ownership grant: exact private UUID/token proof is required.
+    // Bind relative overrides to this process before the game changes its working directory.
+    let account_home = std::path::absolute(crate::backend::data_dir()).map_err(|e| NoOwner {
+        keyring: Some(e.to_string()),
+    })?;
+    let account_home = account_home.to_str().ok_or_else(|| NoOwner {
+        // The existing environment handoff is UTF-8. Refuse an unrepresentable location
+        // instead of silently looking in another directory after lossy conversion.
+        keyring: Some(std::io::Error::from(std::io::ErrorKind::InvalidData).to_string()),
+    })?;
+    let (account, secrets) = pass.session.ok_or_else(NoOwner::default)?;
+    let primary = GameHandoff::capture(&account, &secrets);
+    Ok(GameSession {
+        dir: std::path::absolute(game_home)
+            .map_err(|e| NoOwner {
+                keyring: Some(e.to_string()),
+            })?
+            .join("sessions"),
+        primary,
+        others,
+        account_home: account_home.to_owned(),
         offline: pass.offline,
-        ..GameSession::default()
-    };
-    if let Some((account, secrets)) = pass.session {
-        match write_launch_session_file(&game_home.join("sessions"), &account, &secrets) {
-            Ok(file) => out.file = Some(file),
-            Err(e) => out.offline = Some(e),
-        }
-    }
-    out
+    })
 }
 
 fn split_sessions(
     game_home: &Path,
     accounts: &mut Accounts,
     playing: Option<&str>,
-) -> Vec<(&'static str, String)> {
+) -> Vec<PendingSplitSession> {
     if splitscreen_on(game_home) {
         // The launch may override the saved player.
         let selected = std::mem::replace(&mut accounts.selected, playing.map(str::to_owned));
-        let env = account_sessions(
+        let pending = pending_account_sessions_until(
             &Endpoints::live(),
             client_id().as_deref(),
             store(),
-            &game_home.join("sessions"),
             accounts,
+            Instant::now() + OTHERS_WAIT,
         );
         accounts.selected = selected;
-        env
+        pending
     } else {
         Vec::new()
     }
@@ -2854,6 +3269,7 @@ fn splitscreen_on(game_home: &Path) -> bool {
 /// offered only with a token that still holds (no request starts; one under way finishes).
 const OTHERS_WAIT: Duration = Duration::from_secs(10);
 
+#[cfg(test)]
 fn account_sessions(
     ep: &Endpoints,
     client_id: Option<&str>,
@@ -2871,6 +3287,7 @@ fn account_sessions(
     )
 }
 
+#[cfg(test)]
 fn account_sessions_until(
     ep: &Endpoints,
     client_id: Option<&str>,
@@ -2879,6 +3296,17 @@ fn account_sessions_until(
     accounts: &mut Accounts,
     deadline: Instant,
 ) -> Vec<(&'static str, String)> {
+    let pending = pending_account_sessions_until(ep, client_id, store, accounts, deadline);
+    materialize_split_sessions(dir, pending, &mut Vec::new())
+}
+
+fn pending_account_sessions_until(
+    ep: &Endpoints,
+    client_id: Option<&str>,
+    store: &dyn SecretStore,
+    accounts: &mut Accounts,
+    deadline: Instant,
+) -> Vec<PendingSplitSession> {
     let others: Vec<Account> = accounts
         .accounts
         .iter()
@@ -2887,8 +3315,9 @@ fn account_sessions_until(
         .collect();
     let mut list = Vec::new();
     for account in others {
+        let original = account.clone();
         let skipped =
-            |reason: &str| json!({ "name": account.name, "uuid": account.uuid, "skipped": reason });
+            |reason: &str| PendingSplitSession::Skipped(original.clone(), reason.to_owned());
         // Under the account lock, as every renewal is: a refresh token Microsoft rotates here is
         // not lost to another launcher renewing the same account at once. Still busy at the
         // deadline: no request, the token while it holds.
@@ -2920,6 +3349,13 @@ fn account_sessions_until(
                     (Some(renewed), secrets)
                 }
                 Check::DoesNot(secrets) => (None, secrets),
+                Check::Rejected(e, secrets) => {
+                    log_line(format_args!(
+                        "{}'s session for splitscreen: {e}",
+                        account.name
+                    ));
+                    (None, secrets)
+                }
                 Check::NoAnswer(e, secrets) => {
                     log_line(format_args!(
                         "{}'s session for splitscreen: {e}",
@@ -2934,20 +3370,46 @@ fn account_sessions_until(
         // A renewed token, or the services' answer, kept for the next launch.
         let after = serde_json::to_string(&secrets).ok();
         if let (true, Some(text)) = (after != before, after) {
-            let _ = store.set(&uuid, &text);
+            if store.set(&uuid, &text).is_err() && !secrets.owns {
+                // Still holding the account-operation lock: a failed denial save must not
+                // leave this account's older positive cache available during a later outage.
+                let _ = store.delete(&uuid);
+            }
         }
         drop(operation);
         let Some(account) = account else {
-            list.push(if secrets.owns { fallback } else {
-                json!({ "name": fallback["name"], "uuid": uuid, "skipped": "This account needs Minecraft: Java Edition ownership confirmed in the launcher." })
+            list.push(if secrets.sign_in_required || secrets.owns { fallback } else {
+                skipped("This account needs Minecraft: Java Edition ownership confirmed in the launcher.")
             });
             continue;
         };
-        match write_launch_session_file(dir, &account, &secrets) {
-            Ok(file) => {
-                list.push(json!({ "name": account.name, "uuid": account.uuid, "file": file }))
+        list.push(PendingSplitSession::Ready(GameHandoff::capture(
+            &account, &secrets,
+        )));
+    }
+    list
+}
+
+fn materialize_split_sessions(
+    dir: &Path,
+    pending: Vec<PendingSplitSession>,
+    files: &mut Vec<PathBuf>,
+) -> Vec<(&'static str, String)> {
+    let mut list = Vec::new();
+    for pending in pending {
+        let handoff = match pending {
+            PendingSplitSession::Ready(handoff) => handoff,
+            PendingSplitSession::Skipped(account, reason) => {
+                list.push(json!({"name":account.name,"uuid":account.uuid,"skipped":reason}));
+                continue;
             }
-            Err(_) => list.push(fallback),
+        };
+        match write_launch_session_file(dir, &handoff) {
+            Ok(file) => {
+                files.push(file.clone());
+                list.push(json!({ "name": handoff.name, "uuid": handoff.uuid, "file": file }))
+            }
+            Err(_) => list.push(json!({"name":handoff.name,"uuid":handoff.uuid,"skipped":"Sign in again in the launcher."})),
         }
     }
     if list.is_empty() {

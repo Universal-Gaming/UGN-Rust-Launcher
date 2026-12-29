@@ -14,12 +14,63 @@ pub const DEFAULT_DISCOVERY: &str = "https://discovery.minecraftservices.com/min
 /// A session file older than this is refused: it can't be replayed later.
 const MAX_SESSION_FILE_AGE: Duration = Duration::from_secs(120);
 
+/// Startup runs before resource languages are installed, so this refusal needs a fallback.
+pub fn required_message() -> String {
+    crate::lang::get_or(
+        "ugn.authorization.required",
+        "Sign in through UGN Rust Launcher with an account that owns Minecraft: Java Edition before playing. A previously verified owner can play offline when the services are unavailable.",
+    )
+}
+
+fn denied_message() -> String {
+    crate::lang::get_or(
+        "ugn.authorization.denied",
+        "Minecraft ownership or this session could not be verified. Sign in again through UGN Rust Launcher before playing.",
+    )
+}
+
+fn verify_for_play_with(
+    token: &str,
+    uuid: &str,
+    verify: impl FnOnce(&str, &str) -> ugn_auth::OnlineOutcome,
+    invalidate: impl FnOnce(&str, &str),
+) -> ugn_auth::OnlineOutcome {
+    let outcome = verify(token, uuid);
+    if matches!(
+        &outcome,
+        ugn_auth::OnlineOutcome::Denied(
+            ugn_auth::Denial::InvalidSession
+                | ugn_auth::Denial::DoesNotOwn
+                | ugn_auth::Denial::NoProfile
+                | ugn_auth::Denial::DifferentProfile
+        )
+    ) {
+        invalidate(uuid, token);
+    }
+    outcome
+}
+
+fn verify_for_play(token: &str, uuid: &str) -> ugn_auth::OnlineOutcome {
+    verify_for_play_with(token, uuid, ugn_auth::verify_online, |uuid, token| {
+        // Best effort only: a failed cache write never changes this launch's refusal.
+        let _ = ugn_auth::cache::invalidate_matching_owner(uuid, token);
+    })
+}
+
 /// A signed-in account (vanilla's User with type msa).
 pub struct AuthSession {
     pub name: String,
     pub uuid: u128,
     pub xuid: Option<String>,
     access_token: String,
+    authorization: Authorization,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Authorization {
+    Unverified,
+    Online,
+    CachedOffline,
 }
 impl std::fmt::Debug for AuthSession {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -47,6 +98,7 @@ impl AuthSession {
             uuid,
             xuid: None,
             access_token: access_token.to_owned(),
+            authorization: Authorization::Unverified,
         }
     }
 
@@ -76,7 +128,60 @@ impl AuthSession {
             uuid,
             xuid: field("xuid").map(str::to_owned),
             access_token: access_token.to_owned(),
+            authorization: Authorization::Unverified,
         })
+    }
+    /// Session JSON alone grants nothing. A live official ownership/profile answer wins;
+    /// only a service outage may use the matching private UGN owner cache instead.
+    pub fn authorize(self) -> Result<Self, String> {
+        self.authorize_with(verify_for_play, |uuid, token, name| {
+            ugn_auth::cache::cached_owner(uuid, token)
+                .ok()
+                .flatten()
+                .map(|owner| owner.identity(name))
+        })
+    }
+
+    fn authorize_with(
+        mut self,
+        online: impl FnOnce(&str, &str) -> ugn_auth::OnlineOutcome,
+        cached: impl FnOnce(&str, &str, &str) -> Option<ugn_auth::Identity>,
+    ) -> Result<Self, String> {
+        use ugn_auth::OnlineOutcome;
+        let uuid = format!("{:032x}", self.uuid);
+        let identity = match online(&self.access_token, &uuid) {
+            OnlineOutcome::Verified(identity) => {
+                self.authorization = Authorization::Online;
+                identity
+            }
+            OnlineOutcome::Unavailable(_) => {
+                let identity =
+                    cached(&uuid, &self.access_token, &self.name).ok_or_else(required_message)?;
+                self.authorization = Authorization::CachedOffline;
+                // An offline owner keeps the owned UUID, not an online bearer capability.
+                self.access_token.clear();
+                self.xuid = None;
+                identity
+            }
+            OnlineOutcome::Denied(_) => {
+                return Err(denied_message());
+            }
+        };
+        if ugn_auth::normalize_uuid(&identity.uuid).as_deref() != Some(uuid.as_str())
+            || !ugn_auth::valid_name(&identity.name)
+        {
+            return Err(denied_message());
+        }
+        self.name = identity.name;
+        Ok(self)
+    }
+
+    pub fn authorized(&self) -> bool {
+        self.authorization != Authorization::Unverified
+    }
+
+    pub fn cached_offline(&self) -> bool {
+        self.authorization == Authorization::CachedOffline
     }
     /// Read the session file the launcher wrote and delete it at once. It
     /// must be fresh and, on Unix, readable by its owner only.
@@ -86,6 +191,9 @@ impl AuthSession {
             let _ = std::fs::remove_file(path);
             Err(format!("{}: {why}", path.display()))
         };
+        if meta.len() > 64 * 1024 {
+            return refuse("the session is too large");
+        }
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -101,7 +209,17 @@ impl AuthSession {
         if age > MAX_SESSION_FILE_AGE {
             return refuse("it is too old (start the game from the launcher)");
         }
-        let text = std::fs::read_to_string(path);
+        let text = (|| {
+            use std::io::Read;
+            let mut text = String::new();
+            std::fs::File::open(path)?
+                .take(64 * 1024 + 1)
+                .read_to_string(&mut text)?;
+            if text.len() > 64 * 1024 {
+                return Err(std::io::Error::other("the session is too large"));
+            }
+            Ok(text)
+        })();
         let _ = std::fs::remove_file(path);
         Self::parse(&text.map_err(|e| format!("{}: {e}", path.display()))?)
     }
@@ -109,6 +227,9 @@ impl AuthSession {
     /// service would refuse it. A token that doesn't read as a JWT counts as good: the server
     /// says.
     pub fn expired(&self) -> bool {
+        if self.cached_offline() {
+            return true;
+        }
         let exp = self
             .access_token
             .split('.')
@@ -126,11 +247,25 @@ impl AuthSession {
 static CURRENT: OnceLock<Arc<AuthSession>> = OnceLock::new();
 
 /// The account this game was started with (set once at start).
-pub fn set_current(session: AuthSession) {
-    let _ = CURRENT.set(Arc::new(session));
+pub fn set_current(session: AuthSession) -> Result<(), String> {
+    if !session.authorized() {
+        return Err(required_message());
+    }
+    match CURRENT.set(Arc::new(session)) {
+        Ok(()) => Ok(()),
+        Err(_) => Err(denied_message()),
+    }
 }
-pub fn current() -> Option<Arc<AuthSession>> {
+/// The owned identity, including a verified cached offline owner. Its offline bearer is empty.
+pub fn identity() -> Option<Arc<AuthSession>> {
     CURRENT.get().cloned()
+}
+/// Online account services are unavailable to a cached offline identity.
+pub fn current() -> Option<Arc<AuthSession>> {
+    CURRENT
+        .get()
+        .filter(|session| !session.cached_offline())
+        .cloned()
 }
 
 /// The longest wait a `Retry-After` header may ask for: enough for the
@@ -332,6 +467,9 @@ pub fn endpoint(doc: &serde_json::Value, service: &str, name: &str) -> Option<St
 /// to no actions, as vanilla does. Blocks: call it off the main thread.
 pub fn fetch_account_status(session: &AuthSession) -> crate::ban_notice::AccountStatus {
     use crate::ban_notice::{AccountStatus, parse_profile_actions, parse_properties};
+    if session.cached_offline() {
+        return AccountStatus::default();
+    }
     let Ok(doc) = discovery() else {
         return AccountStatus::default();
     };
@@ -395,6 +533,9 @@ fn with_one_retry(
 /// account is joining the server whose hash is `server_hash`. Horizon tries
 /// twice when the service doesn't answer; vanilla asks the player to.
 pub fn join_server(session: &AuthSession, server_hash: &str) -> Result<(), JoinError> {
+    if session.cached_offline() {
+        return Err(JoinError::InvalidSession);
+    }
     with_one_retry(
         || join_server_once(session, server_hash),
         Duration::from_millis(500),
@@ -526,6 +667,9 @@ pub fn parse_certificates(body: &str) -> Option<ChatKeyPair> {
 /// UserApiService.getKeyPair: the certificates endpoint, POSTed with the
 /// access token.
 pub fn fetch_chat_keys(session: &AuthSession) -> Result<ChatKeyPair, JoinError> {
+    if session.cached_offline() {
+        return Err(JoinError::InvalidSession);
+    }
     let doc = discovery()?;
     let url = endpoint(&doc, "player", "getCertificates").ok_or(JoinError::Unavailable)?;
     let body = match agent()
@@ -574,6 +718,9 @@ pub fn prepare_chat_keys(now: bool) {
 
 /// Prepare keys for this player, independently of the other local accounts.
 pub fn prepare_chat_keys_for(session: Arc<AuthSession>, now: bool) {
+    if session.cached_offline() {
+        return;
+    }
     let uuid = session.uuid;
     let mut accounts = CHAT_KEYS.lock().unwrap();
     let keys = accounts.entry(uuid).or_default();
@@ -643,6 +790,9 @@ const MINECRAFT_PROFILE: &str = "https://api.minecraftservices.com/minecraft/pro
 /// Single-player and integrated servers often send no `textures` property, or
 /// one without the equipped cape; the client asks the profile endpoint once.
 pub fn own_textures(session: &AuthSession) -> Option<crate::skins::Textures> {
+    if session.cached_offline() {
+        return None;
+    }
     let response = agent()
         .get(MINECRAFT_PROFILE)
         .set("Authorization", &format!("Bearer {}", session.access_token))
@@ -742,6 +892,200 @@ mod tests {
     use super::*;
 
     const UUID: u128 = 0x069a79f444e94726a5befca90e38aaf5;
+
+    #[test]
+    fn a_session_document_cannot_assert_its_own_entitlement() {
+        let session = AuthSession::parse(r#"{"name":"Invented","uuid":"069a79f444e94726a5befca90e38aaf5","access_token":"made-up","owns":true,"offline":true,"authorized":true}"#).unwrap();
+        assert!(!session.authorized());
+        assert!(set_current(session).is_err());
+        for denial in [
+            ugn_auth::Denial::InvalidInput,
+            ugn_auth::Denial::InvalidSession,
+            ugn_auth::Denial::DoesNotOwn,
+            ugn_auth::Denial::NoProfile,
+            ugn_auth::Denial::DifferentProfile,
+            ugn_auth::Denial::InvalidResponse,
+            ugn_auth::Denial::ServiceRefused,
+        ] {
+            let result = AuthSession::new("Invented", UUID, "made-up").authorize_with(
+                |_, _| ugn_auth::OnlineOutcome::Denied(denial),
+                |_, _, _| panic!("an explicit refusal must not consult an old owner cache"),
+            );
+            assert!(result.is_err());
+        }
+    }
+
+    #[test]
+    fn an_authoritative_native_refusal_invalidates_only_matching_prior_proof() {
+        use ugn_auth::{Denial, OnlineOutcome, Unavailability, cache::identity_from_secret};
+        let uuid = format!("{UUID:032x}");
+        let record = std::cell::RefCell::new(serde_json::json!({
+            "minecraft_token":"private-token", "owns":true, "sign_in_required":false,
+        }));
+        let invalidate = |key: &str, token: &str| {
+            let matches = identity_from_secret(key, token, &record.borrow().to_string())
+                .unwrap()
+                .is_some();
+            if matches {
+                record.borrow_mut()["owns"] = false.into();
+            }
+        };
+        assert_eq!(
+            verify_for_play_with(
+                "unrelated-fake-token",
+                &uuid,
+                |_, _| OnlineOutcome::Denied(Denial::InvalidSession),
+                invalidate
+            ),
+            OnlineOutcome::Denied(Denial::InvalidSession)
+        );
+        assert!(
+            identity_from_secret(&uuid, "private-token", &record.borrow().to_string())
+                .unwrap()
+                .is_some()
+        );
+        for denial in [
+            Denial::InvalidInput,
+            Denial::InvalidResponse,
+            Denial::ServiceRefused,
+        ] {
+            assert_eq!(
+                verify_for_play_with(
+                    "private-token",
+                    &uuid,
+                    |_, _| OnlineOutcome::Denied(denial),
+                    |_, _| panic!("caller/protocol failures do not invalidate an owner")
+                ),
+                OnlineOutcome::Denied(denial)
+            );
+        }
+        assert_eq!(
+            verify_for_play_with(
+                "private-token",
+                &uuid,
+                |_, _| OnlineOutcome::Denied(Denial::DoesNotOwn),
+                invalidate
+            ),
+            OnlineOutcome::Denied(Denial::DoesNotOwn)
+        );
+        let later = AuthSession::new("Owner", UUID, "private-token").authorize_with(
+            |_, _| OnlineOutcome::Unavailable(Unavailability::Transport),
+            |key, token, name| {
+                identity_from_secret(key, token, &record.borrow().to_string())
+                    .ok()
+                    .flatten()
+                    .map(|owner| owner.identity(name))
+            },
+        );
+        assert!(
+            later.is_err(),
+            "a later outage revived revoked cached ownership"
+        );
+        let denied = verify_for_play_with(
+            "private-token",
+            &uuid,
+            |_, _| OnlineOutcome::Denied(Denial::InvalidSession),
+            |_, _| {},
+        );
+        assert_eq!(
+            denied,
+            OnlineOutcome::Denied(Denial::InvalidSession),
+            "a failed persistence operation changed the authoritative refusal"
+        );
+    }
+
+    #[test]
+    fn online_ownership_does_not_depend_on_a_keychain_write() {
+        let session = AuthSession::new("OldName", UUID, "online-bearer")
+            .authorize_with(
+                |token, uuid| {
+                    assert_eq!(token, "online-bearer");
+                    assert_eq!(uuid, "069a79f444e94726a5befca90e38aaf5");
+                    ugn_auth::OnlineOutcome::Verified(ugn_auth::Identity {
+                        uuid: uuid.into(),
+                        name: "CurrentName".into(),
+                    })
+                },
+                |_, _, _| panic!("a live owner needs no persistent cache"),
+            )
+            .unwrap();
+        assert!(session.authorized());
+        assert!(!session.cached_offline());
+        assert_eq!(session.name, "CurrentName");
+        assert_eq!(session.access_token(), "online-bearer");
+    }
+
+    #[test]
+    fn only_a_matching_cached_owner_survives_an_outage_without_online_capabilities() {
+        let session = AuthSession::new("Owner", UUID, "cached-bearer")
+            .authorize_with(
+                |_, _| ugn_auth::OnlineOutcome::Unavailable(ugn_auth::Unavailability::Transport),
+                |uuid, token, name| {
+                    assert_eq!(
+                        (uuid, token, name),
+                        ("069a79f444e94726a5befca90e38aaf5", "cached-bearer", "Owner")
+                    );
+                    Some(ugn_auth::Identity {
+                        uuid: uuid.into(),
+                        name: "Owner".into(),
+                    })
+                },
+            )
+            .unwrap();
+        assert!(session.authorized() && session.cached_offline() && session.expired());
+        assert_eq!(session.uuid, UUID);
+        assert_eq!(session.name, "Owner");
+        assert_eq!(session.access_token(), "");
+        assert_eq!(
+            join_server(&session, "unused"),
+            Err(JoinError::InvalidSession)
+        );
+        assert!(matches!(
+            fetch_chat_keys(&session),
+            Err(JoinError::InvalidSession)
+        ));
+        assert!(own_textures(&session).is_none());
+        let unknown = AuthSession::new("Owner", UUID, "unowned-bearer").authorize_with(
+            |_, _| ugn_auth::OnlineOutcome::Unavailable(ugn_auth::Unavailability::Service),
+            |_, _, _| None,
+        );
+        assert!(unknown.is_err());
+    }
+
+    #[test]
+    fn stale_and_malformed_sessions_are_consumed_but_cannot_start() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("session.json");
+        std::fs::write(&file, "not JSON").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
+        }
+        assert!(AuthSession::load(&file).is_err());
+        assert!(!file.exists());
+        std::fs::write(
+            &file,
+            r#"{"name":"Owner","uuid":"069a79f444e94726a5befca90e38aaf5","access_token":"unused"}"#,
+        )
+        .unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
+        }
+        std::fs::File::options()
+            .write(true)
+            .open(&file)
+            .unwrap()
+            .set_times(
+                std::fs::FileTimes::new()
+                    .set_modified(SystemTime::now() - Duration::from_secs(121)),
+            )
+            .unwrap();
+        assert!(AuthSession::load(&file).unwrap_err().contains("too old"));
+        assert!(!file.exists());
+    }
 
     /// Runs `with_one_retry` over these answers, in order: the result and how
     /// many it asked for.

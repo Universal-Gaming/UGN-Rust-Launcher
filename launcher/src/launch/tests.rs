@@ -163,6 +163,34 @@ fn nothing_to_add_leaves_the_command_as_it_is() {
 }
 
 #[test]
+fn instance_variables_preserve_the_resolved_private_account_store() {
+    let launch = Launch {
+        env: BTreeMap::from([
+            ("HORIZON_LAUNCHER_HOME".into(), "different-store".into()),
+            ("FROM_INSTANCE".into(), "yes".into()),
+        ]),
+        ..Launch::default()
+    };
+    for resolved in [Some("resolved-private-store"), None] {
+        let mut game = Command::new("unstarted-test-game");
+        match resolved {
+            Some(value) => game.env("HORIZON_LAUNCHER_HOME", value),
+            None => game.env_remove("HORIZON_LAUNCHER_HOME"),
+        };
+        let out = wrap(game, &launch).unwrap();
+        let environment: BTreeMap<_, _> = out.get_envs().collect();
+        assert_eq!(
+            environment.get(OsStr::new("HORIZON_LAUNCHER_HOME")),
+            Some(&resolved.map(OsStr::new)),
+        );
+        assert_eq!(
+            environment.get(OsStr::new("FROM_INSTANCE")),
+            Some(&Some(OsStr::new("yes"))),
+        );
+    }
+}
+
+#[test]
 fn only_the_end_of_a_noisy_commands_output_is_kept() {
     let mut tail = hook::Tail::default();
     for i in 0..100_000 {

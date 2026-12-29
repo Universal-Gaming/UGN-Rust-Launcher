@@ -1,14 +1,37 @@
 """Behavioral tests of trusted-donor extraction and repeatable installer output."""
 from pathlib import Path
+import json
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import assemble_ugn_candidate as candidate
 import package_ugn_portable as portable
+import ugn_public_capabilities as capability
+from test_ugn_public_capabilities import synthetic_metadata
 from test_package_ugn_portable import fixture, pe_x64
 
 
 class CandidateTests(unittest.TestCase):
+    def setUp(self):
+        process = patch.object(capability, "_run_metadata", side_effect=synthetic_metadata)
+        process.start()
+        self.addCleanup(process.stop)
+
+    def test_canonical_output_refuses_ungated_launcher_despite_matching_binary_hashes(self):
+        for metadata in [{}, {"gameplay_requires_owner": False, "development_harness": True}]:
+            with self.subTest(metadata=metadata), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                launcher = root / "launcher.exe"
+                launcher.write_bytes(pe_x64())
+                setup, _ = fixture(root)
+                def process(command, *, cwd, env):
+                    return (json.dumps(metadata).encode() if command[1:] == ["--json", "account"]
+                            else synthetic_metadata(command, cwd=cwd, env=env))
+                with patch.object(capability, "_run_metadata", side_effect=process), self.assertRaisesRegex(ValueError, "ownership gate"):
+                    candidate.canonical_installer(setup, launcher, root / "out.exe")
+                self.assertFalse((root / "out.exe").exists())
+
     def test_donor_requires_the_independent_release_pin_before_creating_output(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

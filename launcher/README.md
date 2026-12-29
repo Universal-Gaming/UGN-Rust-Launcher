@@ -12,7 +12,7 @@ The candidate's installer aliases are `UGN-Rust-Launcher-Setup.exe` and `UGN-Rus
 
 Open **Accounts**, select **Sign in with Microsoft** and complete Microsoft's normal sign-in flow yourself. After UGN verifies the selected account's ownership, use **Install required files** (or **Verify and repair files**) on Play to prepare matching authorized resources. **Play** then starts the native client. Unavailable approval, failed sign-in or missing ownership must remain a clear blocked state. No passwords, tokens or account files belong in chat or issues.
 
-Follow the [online setup guide](../docs/ugn-online-preview.md), [installer guide](../docs/ugn-windows-installer.md) or [portable guide](../docs/ugn-portable.md). Explicit [local testing](../docs/ugn-local-preview.md) is separate, single-player only and requires already prepared resources; it does not authorize normal Play, downloads or multiplayer.
+Follow the [online setup guide](../docs/ugn-online-preview.md), [installer guide](../docs/ugn-windows-installer.md) or [portable guide](../docs/ugn-portable.md). Public binaries refuse account-free local-preview/developer switches and native gameplay with missing or fake sessions. Verified entitlement and matching identity are required. Previously verified same-account cached offline play is limited to recognized temporary outages with a matching private owner record and no known revocation; it never authorizes downloads. The nondefault `ugn-dev-harness` [private harness](../docs/ugn-local-preview.md) is test-only, rejected by public packaging and excluded from authenticated public acceptance.
 
 ## Source and development
 

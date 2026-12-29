@@ -48,6 +48,22 @@ pub(super) use export_clock::ExportLockstep;
 
 /// How long the window waits for the server thread to answer a `call`.
 const CALL_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Local persistence follows the verified player identity even when its online bearer is
+/// unavailable. Only private account-free fixtures use a name-derived offline UUID.
+fn world_player(
+    identity: Option<&horizon_client::auth::AuthSession>,
+    offline_name: impl FnOnce() -> String,
+) -> (String, u128) {
+    match identity {
+        Some(identity) => (identity.name.clone(), identity.uuid),
+        None => {
+            let name = offline_name();
+            let uuid = offline_uuid(&name);
+            (name, uuid)
+        }
+    }
+}
 /// The error of a `call` without an answer: the server stopped, or it was
 /// busy past `CALL_TIMEOUT` (the log says which).
 pub(super) const NO_ANSWER: &str =
@@ -540,23 +556,18 @@ impl Game<'_> {
         horizon_client::command::vanilla::set_horizon_commands(
             self.options.pregen || horizon_hooks::engine::pregen_command(),
         );
-        let auth = horizon_client::auth::current();
-        let player = auth
-            .as_ref()
-            .map_or_else(|| self.options.player_name(), |a| a.name.clone());
+        let auth = self.auth();
+        let (player, owner) = world_player(auth.as_deref(), || self.options.player_name());
         let new_world = create.is_some();
         let rule_registry = create.map_or_else(
             || Arc::new(crate::game::api_values::game_rule_registry()),
             |options| options.rules.registry().clone(),
         );
         // `IntegratedServer`'s constructor: `setSingleplayerProfile(minecraft.getGameProfile())`
-        // — the signed-in account's own UUID. Only an offline start names its player by the
-        // offline profile. The owner is the world's player, so a world without
+        // — the verified account's own UUID, including cached offline owners. The owner is
+        // the world's player, so a world without
         // `singleplayer_uuid` (a Realms download, `renameAndDropPlayer`) finds the owner's
         // `players/data/<uuid>.dat` instead of starting a new player.
-        let owner = auth
-            .as_ref()
-            .map_or_else(|| offline_uuid(&player), |a| a.uuid);
         let launch = Launch {
             rule_registry: rule_registry.clone(),
             folder: folder.to_owned(),
@@ -566,7 +577,7 @@ impl Game<'_> {
             create: create.cloned(),
             owner,
             player: player.clone(),
-            owner_profile: auth.as_ref().map(|a| {
+            owner_profile: auth.as_ref().filter(|a| !a.cached_offline()).map(|a| {
                 let id = a.uuid;
                 Arc::new(OwnerProfile::new(move || {
                     horizon_client::skins::fetch_own_properties(id)
@@ -1716,6 +1727,41 @@ pub(super) fn with_export_clock(test: impl FnOnce(&Integrated)) {
 pub(super) mod tests {
     use super::*;
     use mod_api::prelude::*;
+
+    #[test]
+    fn an_owner_without_an_online_bearer_keeps_existing_world_playerdata() {
+        use horizon_client::{auth::AuthSession, lan::playerdata::uuid_ints, save::Level};
+        let root = tempfile::tempdir().unwrap();
+        let uuid = 0x0123_4567_89ab_cdef_0123_4567_89ab_cdef;
+        let mut level = Level {
+            player_uuid: Some(uuid_ints(uuid)),
+            health: 7.0,
+            ..Default::default()
+        };
+        level.write(root.path()).unwrap();
+        let player_file = root
+            .path()
+            .join("players/data/01234567-89ab-cdef-0123-456789abcdef.dat");
+        let before = std::fs::read(&player_file).unwrap();
+        // This is an identity-selection fixture, not an ownership grant. The authorization
+        // tests independently establish that a cached owner has no online bearer capability.
+        let identity = AuthSession::new("OwnedPlayer", uuid, "");
+        let (name, owner) = world_player(Some(&identity), || panic!("an owner lost its identity"));
+        assert_eq!((name.as_str(), owner), ("OwnedPlayer", uuid));
+        assert_ne!(owner, offline_uuid("OwnedPlayer"));
+        let mut reopened = Level::read(root.path()).unwrap();
+        reopened.player_uuid = Some(uuid_ints(owner));
+        reopened.write_without_player(root.path()).unwrap();
+        let reloaded = Level::read(root.path()).unwrap();
+        assert_eq!(reloaded.player_uuid, Some(uuid_ints(uuid)));
+        assert_eq!(reloaded.health, 7.0);
+        assert_eq!(std::fs::read(player_file).unwrap(), before);
+        let guest = AuthSession::new("GuestOwner", 42, "");
+        assert_eq!(
+            world_player(Some(&guest), || "HostName".into()),
+            ("GuestOwner".into(), 42)
+        );
+    }
 
     fn jail() -> mod_api::PermissionNode {
         mod_api::PermissionNode::new("test.jail", mod_api::PermissionValueType::Boolean)

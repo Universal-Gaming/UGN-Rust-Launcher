@@ -16,6 +16,14 @@ Mojang game data, prepared licensed resources, credentials, account stores, worl
 or one particular user's paths. Internet access is needed for first-run setup.
 This remains an unsigned development preview.
 
+Public launcher/native gameplay requires verified entitlement and matching
+identity. Account-free local-preview/developer switches and direct native
+missing/fake-session gameplay are refused. Same-account cached offline play is
+limited to recognized temporary transport/service outages with a matching
+private owner record and no known revocation; it cannot authorize downloads.
+Private `ugn-dev-harness` builds are test-only, rejected by public packaging and
+excluded from authenticated public acceptance.
+
 ## First run
 
 Open **UGN Rust Launcher** from the Start menu or desktop and complete its
@@ -25,8 +33,9 @@ opened for setup or Play.
 
 **Current registration status:** UGN's own public Microsoft application has
 been renamed for UGN Rust Launcher and saved with public device flow enabled.
-Xbox/Minecraft service authorization and real owning-account acceptance remain
-under test. A saved registration does not establish Minecraft approval or
+Minecraft authorization and real owning-account acceptance remain unverified;
+[the owner record](ugn-microsoft-application.md) records the submitted review and
+incomplete live probes. A saved registration does not establish approval or
 ownership. Game sign-in, required-file setup and normal Play must each succeed
 through the selected game account before they can be described as verified.
 **UGN identity (optional)** does not grant game access. Do not use another
@@ -43,7 +52,7 @@ Once game-service authorization is established, the acceptance path is:
 3. Prepare required files inside UGN. Downloads, managed Java and the native
    resource preparer use the launcher's progress/error/retry controls. Existing
    installations remain unchanged; private licensed data stays on the player's PC.
-4. Start **Play UGN Rust Launcher** after ownership and preparation succeed. It launches
+4. Start **Play** after ownership and preparation succeed. It launches
    the bundled UGN native client. Optional **Join UGN server** uses the same
    authenticated native session for `play.universalgaming.us`.
 5. Refresh, switch or sign out of the Minecraft account in UGN's account controls.
@@ -51,9 +60,9 @@ Once game-service authorization is established, the acceptance path is:
 
 These are acceptance steps, not a claim that real-account or clean-PC testing has
 passed. Follow [the current testing checklist](ugn-native-flow-testing.md).
-The separate explicit local preview is a single-player development test requiring
-existing prepared resources. It does not authenticate, download missing game
-resources or replace the normal ownership gate. Close it before a normal session.
+The [private local harness](ugn-local-preview.md) is available only in explicit
+nondefault development builds. It is not included in a public player package and
+cannot replace an owning-account acceptance test.
 
 Detection reads known installation locations and validated custom folders. It
 does not scan entire drives, run programs from discovered folders, or copy accounts

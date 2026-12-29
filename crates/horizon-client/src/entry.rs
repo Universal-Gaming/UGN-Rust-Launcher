@@ -20,7 +20,8 @@ impl Startup {
 
 /// Holder mode runs first. The game's sole Options validation reads arguments/environment
 /// and resource marker metadata only: no logging, account loading, mods or worker threads.
-/// Account IO, cwd changes and command registration remain in Options::read, after leases.
+/// Account authorization runs after leases and before any native mod is loaded. Cwd changes
+/// and command registration remain in Options::read.
 pub fn prepare() -> Startup {
     #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     horizon_mod_package::holder::enter();
@@ -43,6 +44,10 @@ pub fn prepare() -> Startup {
     let capture = horizon_mod_package::holder::acquire(&launch);
     #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     let capture = None;
+    let options = game::Options::authorize(options).unwrap_or_else(|error| {
+        eprintln!("UGN Rust Launcher: {error}");
+        std::process::exit(game::exit_code::USAGE);
+    });
     Startup {
         launch,
         options,

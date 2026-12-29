@@ -1,3 +1,22 @@
+> **Current UGN public-build contract:** public launcher/native gameplay requires
+> verified entitlement and matching identity. Missing/fake native sessions and
+> account-free local-preview/developer switches refuse. Cached offline play needs
+> the same account's matching private owner record, no known revocation and a
+> recognized temporary outage; denial or mismatch refuses. Nondefault
+> `ugn-dev-harness` builds are private tests, rejected by public packaging and
+> excluded from authenticated public acceptance. See the [UGN owner status](ugn-microsoft-application.md)
+> and [acceptance checklist](ugn-native-flow-testing.md).
+>
+> Current UGN handoffs retain the captured account in memory through preparation,
+> consent and Windows pre-launch hooks, then issue fresh private files immediately
+> before owned spawn. The native 120-second age limit remains; delayed external
+> wrappers and Unix post-spawn hooks can still exceed it and fail closed. See the
+> [current handoff scope](ugn-native-flow-testing.md#authorized-game-account-acceptance).
+>
+> The inherited upstream reference below is historical. Its registration names,
+> approval timing, bypass descriptions and bad-session offline fallback do not
+> describe the current UGN public contract.
+
 # Microsoft account sign-in and online-mode play
 
 Horizon signs players in with their Microsoft account in the launcher and joins online-mode

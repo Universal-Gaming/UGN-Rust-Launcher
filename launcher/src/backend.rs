@@ -1394,7 +1394,7 @@ fn listed_asset<'a>(
 }
 
 mod developer_play;
-pub use developer_play::client_as;
+pub use developer_play::{client_as, client_as_pending};
 
 /// Downloads `release`'s archive for this platform, checks it against `sha256` (its signed
 /// checksum), and unpacks it as the installed version `tag`.
@@ -1922,6 +1922,12 @@ fn write_data_file(resources: &Path) -> std::io::Result<()> {
 /// game reads a snapshot that is still valid for its build and sources and writes only the others,
 /// so an install that changed nothing they depend on costs a load and no more.
 fn prepare_game_caches(tag: &str) -> std::io::Result<()> {
+    // Public client startup requires a verified owner handoff. This optional
+    // background optimization has no account/session; normal authenticated Play
+    // builds these caches on first use instead.
+    if !cfg!(feature = "ugn-dev-harness") {
+        return Ok(());
+    }
     if !prepared_at(&resources(tag)) {
         return Ok(());
     }
@@ -2245,7 +2251,9 @@ fn download_for_owner(
         &mut accounts,
     );
     if let Err(e) = accounts.save_renewed() {
-        log(format!("Horizon: the accounts are not saved: {e}"));
+        log(format!(
+            "UGN Rust Launcher: the accounts are not saved: {e}"
+        ));
     }
     download_for(pins, dir, pass, !accounts.accounts.is_empty(), fetch, log)
 }
@@ -2655,7 +2663,11 @@ pub fn preparer(
                 log,
             );
             if reused {
-                assets_folder(resolved, &chosen, &version, log)
+                if tag == crate::preview::TAG {
+                    native_preparation::reused_inputs(resolved, &pins, &own, &fetch, log)?
+                } else {
+                    assets_folder(resolved, &chosen, &version, log)
+                }
             } else {
                 match resolved? {
                     sources::Resolved::Folder(dir) => dir,
@@ -3852,8 +3864,12 @@ pub const LOG_KEEP: usize = 2000;
 
 impl Logged {
     pub fn start(job: Job, cmd: Command) -> Result<Self, String> {
+        Self::start_prepared(job, PreparedCommand::new(cmd)?)
+    }
+
+    pub fn start_prepared(job: Job, command: PreparedCommand) -> Result<Self, String> {
         let (tx, rx) = std::sync::mpsc::channel();
-        let running = spawn(job, cmd, tx)?;
+        let running = spawn_prepared(job, command, tx)?;
         let log = Arc::new(Mutex::new(std::collections::VecDeque::new()));
         let exit = Arc::new(Mutex::new(None));
         let (l, e) = (log.clone(), exit.clone());
@@ -5051,6 +5067,38 @@ pub struct RuntimeGuard {
     _windows: Option<crate::windows_runtime::Guard>,
 }
 
+/// Controlled runtime staging and leases are complete. Keep the guard until child exit;
+/// only the final account handoff and stdio setup remain before spawning.
+pub struct PreparedCommand {
+    command: Command,
+    runtime: RuntimeGuard,
+}
+
+impl std::fmt::Debug for PreparedCommand {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PreparedCommand")
+            .field("program", &self.command.get_program())
+            .finish_non_exhaustive()
+    }
+}
+
+impl PreparedCommand {
+    pub fn new(command: Command) -> Result<Self, String> {
+        let (command, runtime) = prepare_command(command)?;
+        Ok(Self { command, runtime })
+    }
+
+    pub fn command(&self) -> &Command {
+        &self.command
+    }
+    pub(crate) fn command_mut(&mut self) -> &mut Command {
+        &mut self.command
+    }
+    pub fn take_warning(&mut self) -> Option<String> {
+        self.runtime.warning.take()
+    }
+}
+
 pub use crate::run_leases::control::startup_cleanup;
 
 pub fn prepare_command(cmd: Command) -> Result<(Command, RuntimeGuard), String> {
@@ -5112,8 +5160,25 @@ pub fn spawn_attached(cmd: &mut Command) -> std::io::Result<std::process::Child>
     crate::run_leases::spawn(cmd, false)
 }
 
+pub fn spawn_attached_prepared(
+    command: &mut PreparedCommand,
+) -> std::io::Result<std::process::Child> {
+    spawn_attached(&mut command.command)
+}
+
 pub fn spawn(job: Job, cmd: Command, tx: Sender<Msg>) -> Result<Running, String> {
-    let (mut cmd, mut runtime) = prepare_command(cmd)?;
+    spawn_prepared(job, PreparedCommand::new(cmd)?, tx)
+}
+
+pub fn spawn_prepared(
+    job: Job,
+    prepared: PreparedCommand,
+    tx: Sender<Msg>,
+) -> Result<Running, String> {
+    let PreparedCommand {
+        command: mut cmd,
+        mut runtime,
+    } = prepared;
     if let Some(warning) = runtime.warning.take() {
         let _ = tx.send(Msg::Line(job, warning));
     }

@@ -13,6 +13,8 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 import verify_ugn_release_acceptance as gate
 import package_ugn_portable as package
+import ugn_public_capabilities as capability
+from test_ugn_public_capabilities import synthetic_metadata
 from test_package_ugn_portable import pe_x64
 
 SOURCE = "a" * 40
@@ -100,6 +102,22 @@ def record_fixture(candidate):
 
 
 class AcceptanceTests(unittest.TestCase):
+    def setUp(self):
+        process = patch.object(capability, "_run_metadata", side_effect=synthetic_metadata)
+        process.start()
+        self.addCleanup(process.stop)
+
+    def test_actual_capability_refusal_blocks_even_a_hash_consistent_candidate(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            candidate_fixture(root)
+            for metadata in [{}, {"ugn_authorization": {"required_for_gameplay": False, "development_harness": True}}]:
+                def process(command, *, cwd, env):
+                    return (json.dumps(metadata).encode() if command[1:] == ["--launch-api"]
+                            else synthetic_metadata(command, cwd=cwd, env=env))
+                with self.subTest(metadata=metadata), patch.object(capability, "_run_metadata", side_effect=process), self.assertRaisesRegex(ValueError, "ownership gate"):
+                    gate.verify_candidate(root, SOURCE)
+
     def test_matching_record_binds_every_artifact_and_successful_run(self):
         with tempfile.TemporaryDirectory() as temporary:
             candidate = candidate_fixture(Path(temporary))

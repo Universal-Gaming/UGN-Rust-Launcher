@@ -84,6 +84,9 @@ pub(crate) struct Options {
     pub(super) session_file: Option<String>,
     /// `--session-stdin`: the session file's JSON comes on standard input instead.
     pub(super) session_stdin: bool,
+    /// Set only after the native ownership gate, before native packages or gameplay start.
+    authorized: bool,
+    authorized_identity: Option<(u128, String)>,
 }
 
 impl Options {
@@ -112,40 +115,15 @@ impl Options {
     /// The command line, then what it asks of the process: the game folder, the account.
     /// A bad command line is a [`launch_api::UsageError`] (exit code 2, no crash report).
     pub(super) fn read(mut o: Self) -> Result<Self> {
+        o = Self::authorize(o)?;
         if o.pregen {
             horizon_client::command::vanilla::set_horizon_commands(true);
-        }
-        // The launcher's account: online-mode servers need it. A bad file
-        // only leaves the game offline.
-        let session = if o.developer_single_player {
-            Ok(None)
-        } else if o.session_stdin {
-            let mut text = String::new();
-            std::io::Read::read_to_string(&mut std::io::stdin(), &mut text)
-                .map_err(|e| e.to_string())
-                .and_then(|_| horizon_client::auth::AuthSession::parse(&text))
-                .map(Some)
-        } else {
-            o.session_file
-                .take()
-                .filter(|p| !p.is_empty())
-                .map(|path| horizon_client::auth::AuthSession::load(path.as_ref()))
-                .transpose()
-        };
-        match session {
-            Ok(Some(session)) => {
-                o.player_name = Some(session.name.clone());
-                horizon_client::auth::set_current(session);
-                // The chat key pair, ready before the first join.
-                horizon_client::auth::prepare_chat_keys(true);
-            }
-            Ok(None) => {}
-            Err(e) => eprintln!("UGN Rust Launcher: not signed in: {e}"),
         }
         if let Some(name) = &o.player_name {
             horizon_client::telemetry::note_player(name);
         }
-        if !o.developer_single_player {
+        if o.execution_role.is_client() && !o.developer_single_player {
+            horizon_client::auth::prepare_chat_keys(true);
             split::launcher::read_now();
         }
         if let Some(dir) = o.game_dir.take() {
@@ -168,6 +146,79 @@ impl Options {
             }
         }
         Ok(o)
+    }
+    /// Run after runtime leases, before native mods, saves, control sockets or world loading.
+    /// `run_with` also calls this for clients that use the library entry directly.
+    pub(crate) fn authorize(mut o: Self) -> Result<Self> {
+        if !o.execution_role.is_client() || o.reuses_primary_authorization() {
+            return Ok(o);
+        }
+        o.authorized = false;
+        o.authorized_identity = None;
+        if o.session_stdin && o.session_file.is_some() {
+            return Err(launch_api::UsageError(horizon_client::auth::required_message()).into());
+        }
+        if o.developer_single_player {
+            if !cfg!(feature = "ugn-dev-harness") {
+                return Err(
+                    launch_api::UsageError(horizon_client::auth::required_message()).into(),
+                );
+            }
+            o.authorized = true;
+            return Ok(o);
+        }
+        let session = if o.session_stdin {
+            let mut text = String::new();
+            std::io::Read::read_to_string(
+                &mut std::io::Read::take(std::io::stdin(), 64 * 1024 + 1),
+                &mut text,
+            )
+            .map_err(|_| horizon_client::auth::required_message())?;
+            if text.len() > 64 * 1024 {
+                return Err(horizon_client::auth::required_message().into());
+            }
+            horizon_client::auth::AuthSession::parse(&text)
+        } else {
+            o.session_file
+                .take()
+                .filter(|path| !path.is_empty())
+                .ok_or_else(horizon_client::auth::required_message)
+                .and_then(|path| horizon_client::auth::AuthSession::load(path.as_ref()))
+        };
+        // Session failures are expected refusals, not crash reports with account details.
+        let session = session
+            .and_then(horizon_client::auth::AuthSession::authorize)
+            .map_err(|_| launch_api::UsageError(horizon_client::auth::required_message()))?;
+        o.player_name = Some(session.name.clone());
+        o.authorized_identity = Some((session.uuid, session.name.clone()));
+        horizon_client::auth::set_current(session)?;
+        o.session_stdin = false;
+        o.authorized = true;
+        Ok(o)
+    }
+
+    fn reuses_primary_authorization(&self) -> bool {
+        if !self.authorized || self.split_guest || self.session_file.is_some() || self.session_stdin
+        {
+            return false;
+        }
+        if self.developer_single_player {
+            return cfg!(feature = "ugn-dev-harness");
+        }
+        let Some((uuid, name)) = &self.authorized_identity else {
+            return false;
+        };
+        self.player_name.as_ref() == Some(name)
+            && horizon_client::auth::identity().is_some_and(|session| {
+                session.authorized() && session.uuid == *uuid && session.name == *name
+            })
+    }
+
+    pub(super) fn clear_primary_authorization(&mut self) {
+        self.authorized = false;
+        self.authorized_identity = None;
+        self.session_file = None;
+        self.session_stdin = false;
     }
     /// Explicit timeouts apply to every run; only frame-limited runs get a default.
     pub(super) fn time_limit(&self) -> Option<Duration> {
@@ -250,6 +301,8 @@ impl Options {
             quick_play: None,
             session_file: std::env::var("HORIZON_SESSION_FILE").ok(),
             session_stdin: false,
+            authorized: false,
+            authorized_identity: None,
         };
         for argument in rest {
             match argument {
@@ -409,6 +462,78 @@ impl Options {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_client_entry_requires_an_owner_before_creating_game_files() {
+        let root = tempfile::tempdir().unwrap();
+        for args in [
+            vec![],
+            vec!["--headless"],
+            vec!["--offscreen"],
+            vec!["--control-socket", "owner-gate.sock"],
+            vec!["--world", "MustNotExist"],
+            vec!["--benchmark", "travel"],
+            vec!["--warm-cache"],
+        ] {
+            let mut options = Options::parse(args.into_iter().map(str::to_owned))
+                .unwrap()
+                .unwrap();
+            let game = root.path().join("uncreated-game");
+            options.game_dir = Some(game.clone());
+            options.session_file = None;
+            options.session_stdin = false;
+            assert!(Options::read(options).is_err());
+            assert!(!game.exists(), "a refused client created its game folder");
+        }
+        let dedicated = Options::parse(["--dedicated"].into_iter().map(str::to_owned))
+            .unwrap()
+            .unwrap();
+        assert!(Options::authorize(dedicated).is_ok());
+        for flag in ["--help", "--launch-api"] {
+            assert!(
+                Options::parse([flag].into_iter().map(str::to_owned))
+                    .unwrap()
+                    .is_none()
+            );
+        }
+    }
+
+    #[test]
+    fn a_guest_cannot_reuse_the_primary_startup_grant_or_replace_its_handoff() {
+        let mut host = Options::parse(std::iter::empty()).unwrap().unwrap();
+        host.authorized = true;
+        host.authorized_identity = Some((1, "HostOwner".into()));
+        host.player_name = Some("HostOwner".into());
+        host.session_file = None;
+        for (guest, name, file) in [
+            (true, "HostOwner", None),
+            (true, "OtherOwner", Some("a-different-session.json")),
+            (true, "Invented", Some("a-fake-token-session.json")),
+            (false, "HostOwner", Some("a-replaced-handoff.json")),
+        ] {
+            let mut options = host.clone();
+            options.split_guest = guest;
+            options.player_name = Some(name.into());
+            options.session_file = file.map(str::to_owned);
+            assert!(!options.reuses_primary_authorization());
+        }
+        let mut guest = host;
+        guest.split_guest = true;
+        guest.clear_primary_authorization();
+        assert!(Options::authorize(guest).is_err());
+    }
+
+    #[test]
+    fn competing_handoffs_are_refused_without_consuming_a_session() {
+        let root = tempfile::tempdir().unwrap();
+        let file = root.path().join("unconsumed-session.json");
+        std::fs::write(&file, "session sentinel").unwrap();
+        let mut options = Options::parse(std::iter::empty()).unwrap().unwrap();
+        options.session_stdin = true;
+        options.session_file = Some(file.to_string_lossy().into_owned());
+        assert!(Options::authorize(options).is_err());
+        assert_eq!(std::fs::read(&file).unwrap(), b"session sentinel");
+    }
 
     fn limit(args: &[&str]) -> Option<Duration> {
         Options::parse(args.iter().map(|arg| arg.to_string()))

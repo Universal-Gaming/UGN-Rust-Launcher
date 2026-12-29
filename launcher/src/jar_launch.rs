@@ -20,6 +20,7 @@ pub fn client(
     launch: Launch,
     stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
     run: Option<String>,
+    session: Option<horizon_launcher::account::GameSession>,
     tx: Sender<Msg>,
 ) {
     std::thread::spawn(move || {
@@ -36,6 +37,11 @@ pub fn client(
             .map_err(|error| error.to_string())
             .and_then(|()| launch::wrap_stoppable(command, &launch, &stop))
         });
+        let prepared = horizon_launcher::account::SessionCommand::after_preparation(
+            prepared,
+            session,
+            Some(&stop),
+        );
         let _ = tx.send(Msg::JarClient {
             run,
             prepared: Box::new(prepared),
@@ -122,6 +128,7 @@ mod tests {
             Launch::default(),
             Default::default(),
             run,
+            None,
             tx,
         );
         let wait = std::time::Duration::from_secs(30);

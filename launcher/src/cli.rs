@@ -45,6 +45,7 @@ struct Cli {
     #[arg(long, global = true)]
     json: bool,
     /// Test the bundled UGN preview in single-player using existing prepared resources only
+    #[cfg(feature = "ugn-dev-harness")]
     #[arg(long)]
     local_preview: bool,
     #[command(subcommand)]
@@ -1186,6 +1187,7 @@ pub fn run() -> Option<i32> {
         }
     }
     let cli = Cli::from_arg_matches(&definition.get_matches()).unwrap_or_else(|e| e.exit());
+    #[cfg(feature = "ugn-dev-harness")]
     if cli.local_preview {
         if cli
             .command
@@ -1229,13 +1231,30 @@ fn json(value: serde_json::Value) {
 
 /// Runs a game process in this terminal and reports how it ended.
 fn attached(cmd: Command) -> Result<i32, String> {
-    let (mut cmd, mut runtime) = backend::prepare_command(cmd)?;
-    if let Some(warning) = runtime.warning.take() {
+    attached_with_session(cmd, None)
+}
+
+fn attached_with_session(
+    cmd: Command,
+    session: Option<account::GameSession>,
+) -> Result<i32, String> {
+    let mut prepared = backend::PreparedCommand::new(cmd)?;
+    if let Some(warning) = prepared.take_warning() {
         eprintln!("warning: {warning}");
     }
-    let status = backend::spawn_attached(&mut cmd)
-        .and_then(|mut child| child.wait())
-        .map_err(|e| format!("Could not start {:?}: {e}", cmd.get_program()))?;
+    let account::SessionCommand {
+        command: mut cmd,
+        sessions,
+    } = account::SessionCommand::materialize(prepared, session)?;
+    let mut child = backend::spawn_attached_prepared(&mut cmd)
+        .map_err(|e| format!("Could not start {:?}: {e}", cmd.command().get_program()))?;
+    if let Some(files) = sessions {
+        files.commit();
+    }
+    let status = child
+        .wait()
+        .map_err(|e| format!("Could not wait for {:?}: {e}", cmd.command().get_program()))?;
+    drop(cmd);
     #[cfg(unix)]
     {
         horizon_launcher::process::supervisor::exit_code(status).map_err(|error| error.to_string())
@@ -1633,7 +1652,7 @@ fn execute(command: Cmd, as_json: bool) -> Result<i32, String> {
                 ),
                 None => None,
             };
-            let mut cmd = backend::client_as(
+            let (mut cmd, session) = backend::client_as_pending(
                 &instance.resolve_version(version.as_deref())?,
                 who.as_deref(),
             )?;
@@ -1662,7 +1681,8 @@ fn execute(command: Cmd, as_json: bool) -> Result<i32, String> {
                 horizon_launcher::jars::Permission::headless(allow_jar_downloads),
             )
             .map_err(|error| error.to_string())?;
-            let played = horizon_launcher::launch::wrap(cmd, &instance.launch).and_then(attached);
+            let played = horizon_launcher::launch::wrap(cmd, &instance.launch)
+                .and_then(|cmd| attached_with_session(cmd, session));
             if let Err(e) = instances::record_play(&instance.id, started.elapsed()) {
                 eprintln!("Play time not saved: {e}");
             }
@@ -2073,6 +2093,8 @@ fn account_command(action: AccountCmd, as_json: bool) -> Result<(), String> {
                         "authentication": account::session::status(account::store(), &a.uuid),
                     })).collect::<Vec<_>>(),
                     "sign_in_configured": account::client_id().is_some(),
+                    "development_harness": cfg!(feature = "ugn-dev-harness"),
+                    "gameplay_requires_owner": !cfg!(feature = "ugn-dev-harness"),
                     "owner": accounts.has_owner(account::store()),
                 }));
             } else if accounts.accounts.is_empty() {
@@ -3779,7 +3801,7 @@ fn modpack(action: ModpackCmd, as_json: bool) -> Result<i32, String> {
                 Err(e) => return Err(format!("{}: {e}", registry.display())),
             };
             let tag = instances::pack_for_launch(&work)?.resolve_version(version.as_deref())?;
-            let mut cmd = backend::client(&tag)?;
+            let (mut cmd, session) = backend::client_as_pending(&tag, None)?;
             modpacks::apply_profile(&mut cmd, &work)?;
             horizon_launcher::jars::prepare_launch(
                 &mut cmd,
@@ -3787,7 +3809,7 @@ fn modpack(action: ModpackCmd, as_json: bool) -> Result<i32, String> {
                 horizon_launcher::jars::Permission::headless(allow_jar_downloads),
             )
             .map_err(|error| error.to_string())?;
-            return attached(cmd);
+            return attached_with_session(cmd, session);
         }
         ModpackCmd::Remove { pack } => modpacks::remove(&work(&pack)?)?,
     }
@@ -3802,6 +3824,7 @@ mod tests {
     use clap::Parser;
 
     #[test]
+    #[cfg(feature = "ugn-dev-harness")]
     fn local_preview_requires_an_explicit_top_level_flag() {
         assert!(
             !Cli::try_parse_from(["horizon-launcher"])
@@ -3817,6 +3840,23 @@ mod tests {
             assert!(!subcommand
                 .get_arguments()
                 .any(|arg| arg.get_id() == "local_preview"));
+        }
+    }
+
+    #[test]
+    #[cfg(not(feature = "ugn-dev-harness"))]
+    fn public_launcher_rejects_account_free_preview_cli() {
+        for args in [
+            vec!["horizon-launcher", "--local-preview"],
+            vec!["horizon-launcher", "--local-preview", "play"],
+        ] {
+            assert_eq!(
+                Cli::try_parse_from(args)
+                    .err()
+                    .expect("public build must reject private flag")
+                    .kind(),
+                clap::error::ErrorKind::UnknownArgument
+            );
         }
     }
 

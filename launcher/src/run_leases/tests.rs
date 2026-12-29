@@ -2,6 +2,53 @@ use super::*;
 use std::io::{BufRead, Write};
 use std::process::{Child, Stdio};
 
+#[test]
+fn late_handoff_arguments_reach_the_wrapper_and_the_original_game_without_reparsing() {
+    let root = tempfile::tempdir().unwrap();
+    let mut game = Command::new("native-game");
+    game.args(["--world", "a world & \"quoted\" %VALUE%"]);
+    mark(&mut game, root.path());
+    snapshot(&mut game);
+    let encoded = override_value(&game, GAME).flatten().unwrap().to_owned();
+    let original: Vec<_> = std::iter::once(game.get_program().to_owned())
+        .chain(game.get_args().map(std::ffi::OsStr::to_owned))
+        .collect();
+    let mut wrapper = Command::new("wrapper");
+    wrapper
+        .arg("--wrapper-word")
+        .args(&original)
+        .env(GAME, encoded);
+    let late = vec![
+        std::ffi::OsString::from("--session-file"),
+        root.path()
+            .join("private session & %not-expanded%.json")
+            .into_os_string(),
+    ];
+    append_game_arguments(&mut wrapper, &late).unwrap();
+    let wrapped: Vec<_> = wrapper.get_args().map(std::ffi::OsStr::to_owned).collect();
+    let expected: Vec<_> = std::iter::once(std::ffi::OsString::from("--wrapper-word"))
+        .chain(original.clone())
+        .chain(late.clone())
+        .collect();
+    assert_eq!(wrapped, expected);
+    let recorded = game_snapshot(&wrapper).unwrap().unwrap();
+    let expected: Vec<_> = original.into_iter().skip(1).chain(late).collect();
+    assert_eq!(
+        recorded
+            .get_args()
+            .map(std::ffi::OsStr::to_owned)
+            .collect::<Vec<_>>(),
+        expected
+    );
+    assert_eq!(
+        wrapped
+            .iter()
+            .filter(|word| *word == "--session-file")
+            .count(),
+        1
+    );
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 fn spawn_errors_distinguish_missing_working_directory_and_program() {

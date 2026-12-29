@@ -29,7 +29,7 @@ impl Game<'_> {
     pub(super) fn auth_body(&self) -> Option<std::sync::Arc<horizon_client::auth::AuthSession>> {
         match self.options.split_guest {
             true => self.split_auth.clone(),
-            false => horizon_client::auth::current(),
+            false => horizon_client::auth::identity(),
         }
     }
     /// Connected to a server in online mode (its Login): each player needs its own account.

@@ -269,18 +269,31 @@ pub(super) fn refresh_account(
     accounts: &Path,
     progress: &dyn Fn(Phase),
 ) -> Status {
+    refresh_account_data(ep, client_id, store, account, accounts, progress).0
+}
+
+fn refresh_account_data(
+    ep: &Endpoints,
+    client_id: Option<&str>,
+    store: &dyn SecretStore,
+    account: &Account,
+    accounts: &Path,
+    progress: &dyn Fn(Phase),
+) -> (Status, Option<(Account, Secrets)>) {
     let result = (|| {
         progress(Phase::Queued);
         let _operation = lock(store)?;
         progress(Phase::Keychain);
         let Some(secrets) = read(store, &account.uuid)? else {
-            return Ok(Status::from_secrets(None));
+            return Ok((Status::from_secrets(None), None));
         };
         let before =
             serde_json::to_string(&secrets).map_err(|_| "Could not read the saved sign-in.")?;
+        let mut handoff = None;
         let (mut status, secrets) =
             match check_with(ep, client_id, account, secrets, true, progress) {
                 Check::Owns(renewed, s) => {
+                    handoff = Some((renewed.clone(), s.clone()));
                     // A new name or skin goes to accounts.json, as launch() saves it, so the
                     // row and its profile head follow the refresh, not the next Play.
                     let mut saved = Accounts::load_from(accounts);
@@ -295,6 +308,11 @@ pub(super) fn refresh_account(
                     (Status::from_secrets(Some(&s)), s)
                 }
                 Check::DoesNot(s) => (Status::from_secrets(Some(&s)), s),
+                Check::Rejected(e, s) => {
+                    let mut status = Status::from_secrets(Some(&s));
+                    status.message = e;
+                    (status, s)
+                }
                 Check::NoAnswer(e, s) => {
                     let mut status = Status::from_secrets(Some(&s));
                     if !s.sign_in_required {
@@ -310,14 +328,18 @@ pub(super) fn refresh_account(
             progress(Phase::Saving);
         }
         if before != after && store.set(&account.uuid, &after).is_err() {
-            status.state = State::Retry;
+            if !secrets.owns {
+                let _ = store.delete(&account.uuid);
+            }
+            // A live verified owner stays ready for this run, even if persistence fails.
+            // A denied account retains its refusal instead of becoming a retry/offline grant.
             status.message =
                 "The renewed sign-in could not be saved in the keychain. Unlock it and retry."
                     .into();
         }
-        Ok::<_, String>(status)
+        Ok::<_, String>((status, handoff))
     })();
-    result.unwrap_or_else(|e| Status::failed(&e))
+    result.unwrap_or_else(|e| (Status::failed(&e), None))
 }
 
 /// Renew `who` for a game already running (a server refused its session, or a splitscreen
@@ -346,15 +368,14 @@ pub(super) fn renew_for_game_with(
     accounts: &Path,
     dir: &Path,
 ) -> Result<PathBuf, Status> {
-    let status = refresh_account(ep, client_id, store, account, accounts, &|_| {});
+    let (status, handoff) = refresh_account_data(ep, client_id, store, account, accounts, &|_| {});
     if status.state != State::Ready {
         return Err(status);
     }
-    let _operation = lock(store).map_err(|e| Status::failed(&e))?;
-    let secrets = read(store, &account.uuid)
-        .map_err(|e| Status::failed(&e))?
-        .ok_or_else(|| Status::from_secrets(None))?;
-    write_session_file(dir, account, &secrets).map_err(|e| Status::failed(&e))
+    let (account, secrets) = handoff.ok_or_else(|| Status::from_secrets(None))?;
+    // Use the live checked result. A failed secret write must not revive a stale token
+    // by rereading the previous keychain record after successful online authorization.
+    write_session_file(dir, &account, &secrets).map_err(|e| Status::failed(&e))
 }
 
 /// Mojang's session server: what an online-mode server asks to check that a player is who they
@@ -390,14 +411,11 @@ pub(super) fn join_server_with(
     accounts: &Path,
     server_id: &str,
 ) -> Result<(), String> {
-    let status = refresh_account(ep, client_id, store, account, accounts, &|_| {});
+    let (status, handoff) = refresh_account_data(ep, client_id, store, account, accounts, &|_| {});
     if status.state != State::Ready {
         return Err(status.message);
     }
-    let secrets = {
-        let _operation = lock(store)?;
-        read(store, &account.uuid)?.ok_or("Sign in with a Minecraft account first.")?
-    };
+    let (account, secrets) = handoff.ok_or("Sign in with a Minecraft account first.")?;
     let body = json!({
         "accessToken": secrets.minecraft_token,
         "selectedProfile": account.uuid,
@@ -410,7 +428,25 @@ pub(super) fn join_server_with(
         "Mojang's session server",
     )? {
         (200..=299, _) => Ok(()),
-        (403, _) => Err("Mojang could not confirm your account. Sign in again and retry.".into()),
+        (401 | 403, _) => {
+            let _operation = lock(store)?;
+            // The join request runs without the account lock. Preserve a newer sign-in,
+            // refresh or sign-out that completed while its old token was in flight.
+            if let Ok(Some(mut current)) = read(store, &account.uuid) {
+                if current.minecraft_token == secrets.minecraft_token {
+                    current.owns = false;
+                    current.sign_in_required = true;
+                    current.verified_profile = None;
+                    if serde_json::to_string(&current)
+                        .ok()
+                        .is_none_or(|text| store.set(&account.uuid, &text).is_err())
+                    {
+                        let _ = store.delete(&account.uuid);
+                    }
+                }
+            }
+            Err("Mojang could not confirm your account. Sign in again and retry.".into())
+        }
         _ => Err("Mojang's session server is not answering. Try again later.".into()),
     }
 }

@@ -154,6 +154,11 @@ def verify_native_payloads(directory, files, source_revision, version, launcher_
             listed[name] = checksum
         require(listed == {name: checksum for name, checksum in actual.items() if name != "SHA256SUMS.txt"},
                 "Portable checksum inventory differs")
+        # These exact executable hashes were also checked against the installer above.
+        # Re-execute their compiled metadata with verified app-local CRT; no report JSON
+        # or user-supplied capability assertion can replace this Windows check.
+        package.probe_payload(archive, recorded, prefix=package.FOLDER + "/",
+                              verify_runtime=package.microsoft_runtime)
 
 
 def verify_candidate(directory, source_revision):

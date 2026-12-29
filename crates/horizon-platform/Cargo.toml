@@ -24,8 +24,11 @@ mod-package = ["dep:horizon-mod-package"]
 mod-index = ["mod-package", "horizon-mod-package/index"]
 mod-prebuilt = ["mod-package", "horizon-mod-package/prebuilt"]
 mod-runtime-process = ["mod-package", "horizon-mod-package/runtime-process"]
+# Shared client authorization exposed without a direct Horizon-to-engine edge.
+ugn-auth = ["dep:ugn-auth"]
 
 [dependencies]
+ugn-auth = { path = "../ugn-auth", optional = true }
 horizon-guest-stack = { path = "../horizon-guest-stack" }
 horizon-mod-api-gen = { path = "../horizon-mod-api-gen", optional = true }
 horizon-mod-package = { path = "../horizon-mod-package", default-features = false, optional = true }

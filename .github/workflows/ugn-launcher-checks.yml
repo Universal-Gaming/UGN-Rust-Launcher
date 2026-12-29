@@ -6,11 +6,13 @@ on:
       - 'launcher/**'
       - 'crates/horizon-addresses/**'
       - 'crates/horizon-theme/**'
+      - 'crates/horizon-platform/**'
+      - 'crates/ugn-auth/**'
       - 'packaging/ugn-worlds-version.txt'
       - '.github/workflows/ugn-launcher-checks.yml'
   push:
     branches: ['ugn-rust-launcher']
-    paths: ['launcher/**', 'packaging/ugn-worlds-version.txt', '.github/workflows/ugn-launcher-checks.yml']
+    paths: ['launcher/**', 'crates/horizon-platform/**', 'crates/ugn-auth/**', 'packaging/ugn-worlds-version.txt', '.github/workflows/ugn-launcher-checks.yml']
 permissions:
   contents: read
 concurrency:
@@ -59,6 +61,8 @@ jobs:
           }
       - name: Format
         run: cargo fmt --manifest-path launcher/Cargo.toml --check
+      - name: Shared ownership verification and private cache tests
+        run: cargo test --locked --release --target x86_64-pc-windows-msvc -p ugn-auth --lib -- --test-threads=1
       - name: Full launcher unit and headless UI suite
         run: >-
           cargo test --locked --release --target x86_64-pc-windows-msvc --manifest-path launcher/Cargo.toml

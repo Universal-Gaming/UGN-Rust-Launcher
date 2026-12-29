@@ -1,9 +1,14 @@
 """Full-donor verification and provider-free native installer staging."""
 from pathlib import Path
+import json
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import package_ugn_windows_installer as installer
+import package_ugn_portable as portable
+import ugn_public_capabilities as capability
+from test_ugn_public_capabilities import synthetic_metadata
 
 
 def public_files(root, files):
@@ -17,6 +22,25 @@ def public_files(root, files):
 
 
 class NativeInstallerStagingTests(unittest.TestCase):
+    def test_public_installer_checks_actual_binary_capabilities_after_inventory_verification(self):
+        from test_package_ugn_portable import fixture
+        for allowed in [True, False, None]:
+            with self.subTest(allowed=allowed), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                setup, checksum = fixture(root)
+                def process(command, *, cwd, env):
+                    if command[1:] == ["--launch-api"] and allowed is not True:
+                        return json.dumps({} if allowed is None else {"ugn_authorization": {
+                            "required_for_gameplay": False, "development_harness": True}}).encode()
+                    return synthetic_metadata(command, cwd=cwd, env=env)
+                with portable.public_archive(setup, checksum) as archive, patch.object(capability, "_run_metadata", side_effect=process):
+                    inventory, _, _ = portable.verify_payload(archive)
+                    if allowed:
+                        installer.verify_public_authorization(archive, inventory["files"])
+                    else:
+                        with self.assertRaisesRegex(ValueError, "ownership gate"):
+                            installer.verify_public_authorization(archive, inventory["files"])
+
     def test_rebuilt_native_requires_an_exact_hash_source_and_x64_binary(self):
         from test_package_ugn_portable import pe_x64
         with tempfile.TemporaryDirectory() as temporary:

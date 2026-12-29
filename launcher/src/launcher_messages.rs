@@ -167,24 +167,29 @@ impl Launcher {
                     self.starting_instance = None;
                     let stop = self.pre_launch_stop.take();
                     match horizon_launcher::launch::unless_stopped(*prepared, stop.as_deref()) {
-                        Ok(cmd) => {
-                            self.client_home = cmd.get_current_dir().map(|d| d.to_path_buf());
-                            match backend::spawn(Job::Client, cmd, self.tx.clone()) {
+                        Ok(account::SessionCommand {
+                            command: cmd,
+                            sessions,
+                        }) => {
+                            self.client_home =
+                                cmd.command().get_current_dir().map(|d| d.to_path_buf());
+                            match backend::spawn_prepared(Job::Client, cmd, self.tx.clone()) {
                                 Ok(r) => {
+                                    if let Some(files) = sessions {
+                                        files.commit();
+                                    }
                                     self.client = Some(r);
                                     self.client_run = run.map(|id| (id, Instant::now()));
                                     self.step_aside(cx);
                                 }
                                 Err(e) => {
                                     self.client_error = Some(e);
-                                    account::discard_unread_sessions();
                                 }
                             }
                         }
                         // A start that does not happen leaves no session file behind.
                         Err(e) => {
                             self.client_error = Some(e);
-                            account::discard_unread_sessions();
                         }
                     }
                 }

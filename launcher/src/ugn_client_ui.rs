@@ -90,7 +90,7 @@ impl Launcher {
                     .child(install),
             );
         // Diagnostic play remains a deliberate developer action, never an account fallback.
-        if cfg!(debug_assertions) && self.bundled_client_selected() && ready && !busy {
+        if cfg!(feature = "ugn-dev-harness") && self.bundled_client_selected() && ready && !busy {
             card = card.child(
                 button(
                     "ugn-local-diagnostic",

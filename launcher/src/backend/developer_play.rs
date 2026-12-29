@@ -3,6 +3,20 @@ use super::*;
 
 /// [`client`], playing as `who` for this launch only (`play --account`).
 pub fn client_as(tag: &str, who: Option<&str>) -> Result<Command, String> {
+    let (mut cmd, session) = client_as_pending(tag, who)?;
+    if let Some(session) = session {
+        let files = session.materialize()?;
+        files.apply(&mut cmd)?;
+        files.commit();
+    }
+    Ok(cmd)
+}
+
+/// The ordinary launch pipeline keeps credentials in memory until its last preparation phase.
+pub fn client_as_pending(
+    tag: &str,
+    who: Option<&str>,
+) -> Result<(Command, Option<account::GameSession>), String> {
     if crate::preview_play::requested() {
         crate::preview_play::require_prepared(tag)?;
         if who.is_some() {
@@ -37,12 +51,9 @@ pub fn client_as(tag: &str, who: Option<&str>) -> Result<Command, String> {
     complete_assets(tag);
     crate::browser::horizon::before_play(&game_home());
     let mut cmd = client_command(tag);
-    if let Some(session) = session {
-        if let Some(file) = session.file {
-            cmd.arg("--session-file").arg(file);
-        }
-        cmd.envs(session.env);
-        if let Some(e) = session.offline {
+    if let Some(session) = &session {
+        session.apply_locator(&mut cmd);
+        if let Some(e) = &session.offline {
             eprintln!("Playing offline: {e}");
         }
         if let Some(e) = account::take_unsaved() {
@@ -53,5 +64,5 @@ pub fn client_as(tag: &str, who: Option<&str>) -> Result<Command, String> {
         eprintln!("{}", crate::i18n::tr(crate::developer_offline::NOTICE));
     }
     append_game_args(&mut cmd);
-    Ok(cmd)
+    Ok((cmd, session))
 }

@@ -77,14 +77,11 @@ impl Launcher {
                     return;
                 }
             };
-            if let Some(account::GameSession { file, offline, env }) = pass {
+            if let Some(session) = &pass {
                 self.owner = Some(true);
-                if let Some(file) = file {
-                    cmd.arg("--session-file").arg(file);
-                }
-                cmd.envs(env);
+                session.apply_locator(&mut cmd);
                 // Still play, offline, and say why.
-                if let Some(e) = offline {
+                if let Some(e) = &session.offline {
                     self.client_error = Some(format!("Playing offline: {e}"));
                 } else if let Some(e) = account::take_unsaved() {
                     self.client_error = Some(e);
@@ -164,7 +161,7 @@ impl Launcher {
             // The jar phase keeps the row of the started instance on Starting.
             self.starting_instance = run.clone();
             let stop = self.pre_launch_stop_for(&launch);
-            jar_launch::client(cmd, profile, launch, stop, run, self.tx.clone());
+            jar_launch::client(cmd, profile, launch, stop, run, pass, self.tx.clone());
         }
     }
 }

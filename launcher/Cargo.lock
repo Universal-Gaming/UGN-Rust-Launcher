@@ -3652,6 +3652,7 @@ dependencies = [
  "horizon-server-files",
  "horizon-system",
  "horizon-world",
+ "ugn-auth",
 ]
 
 [[package]]
@@ -8398,6 +8399,24 @@ dependencies = [
  "memoffset",
  "tempfile",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "ugn-auth"
+version = "0.1.0"
+dependencies = [
+ "chacha20poly1305",
+ "dirs",
+ "futures-lite",
+ "getrandom 0.3.4",
+ "keyring",
+ "oo7",
+ "rustix",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "ureq",
 ]
 
 [[package]]

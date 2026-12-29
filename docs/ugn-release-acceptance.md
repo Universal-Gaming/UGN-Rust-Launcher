@@ -29,24 +29,32 @@ provider APIs retained in source do not authorize a normal handoff.
 
 The optional UGN identity is separate from the selected Minecraft game account.
 Profile identity alone grants no Minecraft ownership or game-service access.
-Explicit local testing is single-player only, uses already prepared resources,
-and must not silently enable normal Play, downloads or authenticated multiplayer.
-Normal Play after a local test must still pass its own account and ownership gate.
+Public launcher and native gameplay require verified entitlement and matching
+Minecraft identity. Account-free local-preview/developer switches and direct
+native missing/fake sessions must refuse. Same-account cached offline play needs
+a matching private owner record, no known revocation and a recognized temporary
+transport/service outage; denial or mismatch refuses and cached offline never
+authorizes downloads. The nondefault `ugn-dev-harness` feature is private test
+tooling, rejected by public packaging; its gameplay does not count as
+authenticated public acceptance.
 
 ## Registration and authorization status
 
 UGN's existing public Microsoft application ID
-`0e6147fc-b8bf-4c73-8c8a-49ca7aa7ddd2` has been identified as UGN-owned, renamed
-**UGN Rust Launcher**, and saved with public-client/device-flow settings enabled.
-This is application-configuration evidence, not completed game authorization.
+`0e6147fc-b8bf-4c73-8c8a-49ca7aa7ddd2` is UGN-owned, renamed **UGN Rust Launcher**,
+and saved with public-client/device-flow settings, UGN logo and homepage. The
+user submitted AppID Review and observed Mojang's thank-you confirmation. Final
+submitted values were not re-read. Submission is not approval, and this record
+makes no EULA/legal-compliance attestation or review-timetable claim.
 
-The user-confirmed personal account completed Microsoft, Xbox Live and XSTS
-authorization in an official auth-only probe. Minecraft Services returned HTTP
-403 before ownership/profile checks. The legacy CLI's generic missing-approval
-message does not independently establish the exact service reason. Application
-access, selected-profile ownership, refresh and a real owning-account game
-session remain blocked or unverified; no successful end-to-end result is asserted.
-A registration saved in Entra is not proof of those gates.
+The first official auth-only probe passed Microsoft, Xbox Live and XSTS, then
+Minecraft Services returned HTTP 403 before entitlement/profile checks. Its exact
+reason was not captured. A fresh diagnostic stopped at Microsoft HTTP 400 before
+Xbox and did not resolve that reason. No Minecraft approval, ownership, matching
+profile or real owning-account game session is established by these results.
+Refresh, switching, logout and full end-to-end acceptance remain unverified.
+See the [owner record](ugn-microsoft-application.md).
+
 No other launcher's registration, account store or tokens may be substituted;
 public desktop applications must not embed a client secret.
 
@@ -65,6 +73,7 @@ package hashes must be recorded after the new builds and assembly complete.
 | Fresh native client | Required. Verify the explicitly supplied native client SHA-256 and matching source revision. Do not relabel the old donor game or its gameplay evidence as newly built. All packaged aliases must contain the selected new client bytes. |
 | Trusted historical inputs | Candidate assembly must verify the complete exact published Preview 4 donor and its original bounded inventory before selecting retained helper files. Preserve each unchanged helper's own provenance. Donor verification does not establish new application acceptance. |
 | One-application payload | New installer and portable inventories must omit the complete compatibility-provider subtree and its second launcher. Preserve native helpers, required licenses and credits. Dormant older files may remain on upgrade for data preservation; the application must not invoke them. |
+| Public authorization capabilities | Source gates are implemented; final production-byte checks remain pending. Packaging must execute the staged launcher/native metadata, require compiled publisher configuration and owner enforcement, and reject development/missing capabilities. Public account-free/fake-session negatives and real cached-owner outage behavior require validation. |
 | Complete player distribution | Pending assembly and actual checks of `UGN-Rust-Launcher-Setup.exe`, its byte-identical `UGN-Rust-Launcher-Setup-Windows-x64.exe` alias, `UGN-Rust-Launcher-Portable.zip`, matching source archive and checksum/metadata files. No Rust or development tools may be required by players. |
 | Portable dependencies | Pending actual new-package verification. Resolve required signed Microsoft CRT files beside native programs, check PE/import closure and every inventoried file, and keep licensed resources, credentials and worlds out of the payload. |
 | Ordinary first startup | Pending the new complete package's no-argument welcome, navigation, setup and native Play checks. Forced-page or seeded-onboarding captures from R1/R2 do not establish this path. |

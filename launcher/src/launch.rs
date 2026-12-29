@@ -544,6 +544,17 @@ pub fn wrap_stoppable(
         }
         out.envs(switch_env(launch, &found));
         apply_environment(out, launch);
+        // This is the launcher's resolved cache locator, not an ownership grant.
+        // Keep its operation lock/cache context aligned after instance overrides.
+        for (key, value) in cmd
+            .get_envs()
+            .filter(|(key, _)| *key == OsStr::new("HORIZON_LAUNCHER_HOME"))
+        {
+            match value {
+                Some(value) => out.env(key, value),
+                None => out.env_remove(key),
+            };
+        }
     };
     let mut out = match plan(launch, words, cfg!(windows), &found) {
         Plan::Direct(words) => direct(&words),

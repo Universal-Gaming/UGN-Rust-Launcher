@@ -1,4 +1,6 @@
 {
+  "ugn.authorization.required": "Sign in through UGN Rust Launcher with an account that owns Minecraft: Java Edition before playing. A previously verified owner can play offline when the services are unavailable.",
+  "ugn.authorization.denied": "Minecraft ownership or this session could not be verified. Sign in again through UGN Rust Launcher before playing.",
   "ugn.home.mode.local": "Local single-player test",
   "ugn.home.multiplayer.local": "Unavailable in single-player test mode",
   "ugn.home.multiplayer.local.tooltip": "This run is restricted to local single-player. Return to the launcher and use an authorized online launch to connect to a server.",

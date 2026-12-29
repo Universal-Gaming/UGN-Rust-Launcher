@@ -1,52 +1,48 @@
-# UGN Rust Launcher local test mode
+# UGN Rust Launcher private local harness
 
-Local preview is an explicit single-player diagnostic for the bundled native
-client. It needs compatible resources already prepared from a licensed local
-installation. It does not authenticate, prove ownership, install missing game
-files or provide online access. Ordinary player setup stays in the
-[single UGN application](ugn-windows-installer.md).
+Public packages require a verified owning Minecraft account. They refuse
+account-free `--local-preview`, the developer-offline environment switch and
+direct native gameplay with a missing or fabricated session. A source-revision
+file, optional UGN identity or an environment variable is not ownership proof.
+Use the [normal UGN setup flow](ugn-online-preview.md) for player installations.
 
-The production GUI's normal **Play** remains ownership-gated. The optional
-**Play local preview** GUI action is a developer/debug-build control, not the
-normal release workflow or an automatic fallback for failed sign-in. Earlier
-Preview 1 launcher-only ZIP names and process-wide opt-in instructions are
-superseded; [historical checks](ugn-local-preview-verification.md) retain their
-original version and limits.
+## Private development only
 
-## Explicit command-line diagnostic
+`ugn-dev-harness` is an explicit, nondefault compile-time feature for private
+launcher/native testing. Both relevant test binaries must be built with that
+feature; a debug build alone does not enable account-free play. Public packaging
+runs the actual binaries' metadata commands and rejects harness builds. Do not
+ship a private harness as an installer, portable package or accepted release.
 
-Keep the complete portable folder together and use a disposable test world:
+Within such a private harness, the explicit diagnostic remains single-player
+only and needs matching resources already prepared from a licensed installation.
+It neither verifies ownership nor authorizes resource downloads or multiplayer.
+For example, from a complete private test layout with the private launcher:
 
 ```powershell
-.\UGN-Rust-Launcher.exe --local-preview play --world UGNLocalTest --creative
+.\horizon-launcher.exe --local-preview play --world UGNLocalTest --creative
 ```
 
-Place `--local-preview` before `play`. `--creative` affects a newly created world.
-The command selects the bundled native client only; Java instances and unrelated
-builds are not eligible. Missing provenance or prepared resources must stop the
-command before game execution or resource download. The complete package keeps
-`research-lock.json`, `SOURCE-REVISION.txt`, the client, helpers and notices together.
+The flag belongs before `play`; `--creative` affects a new world. Keep helper,
+resource and source files consistent. Isolate game/launcher/location/XDG/trash/
+clipboard/desktop homes, use disposable saves and retain the exact private
+binary hashes. The technical `UGN_WORLDS_ROOT` name remains a compatibility
+setting, not permission to bypass public ownership checks.
 
-For automated diagnostics, isolate game/launcher/location/XDG/trash/clipboard/
-desktop homes and use fresh saves. If the launcher is deliberately stored outside
-the complete package, the existing technical `UGN_WORLDS_ROOT` setting may point
-to that package; its legacy name is kept for compatibility. A copied launcher
-executable alone is not a complete installation.
+The diagnostic blocks external joins, LAN hosting, dedicated-server startup and
+account/session inputs. It is not an operating-system sandbox for native code.
+Normal Play must clear test intent and perform its own account checks.
 
-## Boundaries
+## What counts as public acceptance
 
-The native single-player test mode refuses external server joins, LAN hosting,
-dedicated-server startup and account/session inputs. Do not combine it with
-account, join, server or resource-download options. An optional UGN identity does
-not opt into local testing or establish Minecraft ownership.
+Private harness gameplay is a developer test, not authenticated public gameplay
+acceptance. Production validation must use the actual public binaries, the
+selected verified account and their exact package hashes. Previously verified
+same-account cached offline play is a separate public feature: it is allowed
+only during recognized temporary transport/service outages, with a matching
+private owner record and no known sign-in revocation. A denial, identity mismatch
+or missing owner cache must refuse. It cannot authorize new resource downloads.
 
-Normal GUI Play clears diagnostic intent and performs its own game-account and
-ownership checks. A local test must not leave later normal Play in an account-free
-mode. Close the test game before returning to normal authorized play. This is a
-core-game restriction, not an operating-system sandbox for native mods, hooks or
-wrappers, which run with the player's rights.
-
-These instructions do not establish a successful playthrough or new-build
-acceptance. Follow the [current acceptance checklist](ugn-native-flow-testing.md)
-and record the exact native/package hashes. Never use historical test results as
-proof of the new build's authentication, multiplayer or clean-Windows operation.
+See the [current acceptance checklist](ugn-native-flow-testing.md). Earlier
+[local-preview checks](ugn-local-preview-verification.md) remain historical and
+do not verify this public/private boundary or a new release.

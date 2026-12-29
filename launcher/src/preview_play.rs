@@ -14,7 +14,7 @@ pub const RESTRICTED_OPTIONS: &str = "Local preview is single-player only and do
 /// Called only after parsing the explicit launcher flag. Nothing is persisted or
 /// inherited by a later launcher process.
 pub fn enable() {
-    REQUESTED.store(true, Ordering::Release);
+    REQUESTED.store(cfg!(feature = "ugn-dev-harness"), Ordering::Release);
 }
 
 /// Normal authenticated play must never inherit a prior diagnostic launch's permission.
@@ -33,7 +33,8 @@ pub fn enabled(tag: &str) -> bool {
 /// Display eligibility only. Merely inspecting the preview, rendering a button,
 /// or signing in never opts the player into account-free local testing.
 pub fn available(tag: &str) -> bool {
-    tag == preview::TAG
+    cfg!(feature = "ugn-dev-harness")
+        && tag == preview::TAG
         && preview::LOCAL_ONLY
         && preview::root().is_some_and(|root| provenance_in(&root))
 }
@@ -59,7 +60,7 @@ pub fn require_prepared(tag: &str) -> Result<(), String> {
     backend::need_prepared(tag).map_err(|_| tr(NEED_RESOURCES).into())
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "ugn-dev-harness"))]
 mod tests {
     use super::*;
     use std::process::Command;
@@ -195,6 +196,18 @@ mod tests {
         assert!(
             !requested(),
             "the child opt-in must not change this process"
+        );
+    }
+}
+
+#[cfg(all(test, not(feature = "ugn-dev-harness")))]
+mod production_tests {
+    #[test]
+    fn public_preview_cannot_opt_out_of_account_authentication() {
+        super::enable();
+        assert_eq!(
+            super::require_prepared(crate::preview::TAG),
+            Err(crate::i18n::tr(super::UNAVAILABLE).into())
         );
     }
 }

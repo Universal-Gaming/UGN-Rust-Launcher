@@ -48,8 +48,8 @@ pub fn client_in(root: &Path) -> Option<PathBuf> {
     };
     [
         root.join(branded),
-        root.join(legacy),
         root.join(name),
+        root.join(legacy),
         root.join("target/fast").join(name),
         root.join("target/release").join(name),
     ]
@@ -105,9 +105,9 @@ mod tests {
             "horizon-client"
         };
         let branded = if cfg!(windows) {
-            "UGN-Worlds.exe"
+            "UGN-Rust-Launcher-Client.exe"
         } else {
-            "ugn-worlds"
+            "ugn-rust-launcher-client"
         };
         std::fs::create_dir_all(dir.path().join("target/fast")).unwrap();
         std::fs::write(dir.path().join("target/fast").join(internal), "checkout").unwrap();
@@ -118,13 +118,30 @@ mod tests {
         std::fs::write(dir.path().join(internal), "internal").unwrap();
         std::fs::write(dir.path().join(branded), "packaged").unwrap();
         assert_eq!(super::client_in(dir.path()), Some(dir.path().join(branded)));
-        let current = if cfg!(windows) {
-            "UGN-Rust-Launcher-Client.exe"
+    }
+
+    #[test]
+    fn a_retained_legacy_client_cannot_replace_the_current_internal_client() {
+        let dir = tempfile::tempdir().unwrap();
+        let legacy = if cfg!(windows) {
+            "UGN-Worlds.exe"
         } else {
-            "ugn-rust-launcher-client"
+            "ugn-worlds"
         };
-        std::fs::write(dir.path().join(current), "current packaged").unwrap();
-        assert_eq!(super::client_in(dir.path()), Some(dir.path().join(current)));
+        let current = if cfg!(windows) {
+            "horizon-client.exe"
+        } else {
+            "horizon-client"
+        };
+        let legacy = dir.path().join(legacy);
+        std::fs::write(&legacy, "retained old client").unwrap();
+        assert_eq!(super::client_in(dir.path()), Some(legacy.clone()));
+
+        let current = dir.path().join(current);
+        std::fs::write(&current, "new canonical client").unwrap();
+        assert_eq!(super::client_in(dir.path()), Some(current.clone()));
+        assert_eq!(std::fs::read(&legacy).unwrap(), b"retained old client");
+        assert_eq!(std::fs::read(current).unwrap(), b"new canonical client");
     }
 
     #[test]

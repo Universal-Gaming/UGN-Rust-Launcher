@@ -303,6 +303,30 @@ mod tests;
 
 pub(crate) const GAME: &str = "HORIZON_LAUNCHER_GAME_COMMAND";
 
+/// Add late native handoff arguments to the wrapped program and its original game snapshot.
+/// The words stay Command/OsString values; no shell source is reconstructed or reparsed.
+pub(crate) fn append_game_arguments(
+    command: &mut Command,
+    arguments: &[std::ffi::OsString],
+) -> std::io::Result<()> {
+    let recorded = override_value(command, GAME)
+        .flatten()
+        .map(|encoded| {
+            let mut words: Vec<std::ffi::OsString> =
+                serde_json::from_str(encoded.to_str().ok_or(std::io::ErrorKind::InvalidData)?)?;
+            words.extend(arguments.iter().cloned());
+            serde_json::to_string(&words).map_err(std::io::Error::other)
+        })
+        .transpose()?;
+    command.args(arguments);
+    if let Some(recorded) = recorded {
+        command.env(GAME, recorded);
+    } else {
+        snapshot(command);
+    }
+    Ok(())
+}
+
 /// Preserve the engine-owned argument grammar before wrappers obscure it.
 pub(crate) fn snapshot(command: &mut Command) {
     // Only Horizon's game ([`mark`]ed) has that grammar: Minecraft: Java Edition's arguments

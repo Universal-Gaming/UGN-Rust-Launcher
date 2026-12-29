@@ -16,6 +16,7 @@ from check_imports import pe_imports, windows_allowed
 from check_pe_arch import pe_machine
 from package_ugn_complete_private import physical, digest, inventory, copy_verified, GAME_HASH
 from package_ugn_portable import safe_name, unlinked
+import package_ugn_portable as portable
 
 ROOT = Path(__file__).resolve().parents[1]
 MAGIC = b'UGN-WORLDS-SETUP-V1\0'
@@ -100,12 +101,19 @@ def stage_runtime_files(public_root, gui, runtime_root, sdk, payload):
             copy_verified(source, payload / name, checksum)
 
 
+def verify_public_authorization(archive, files, runtime_directory=None):
+    runtime, _ = portable.app_local_runtime(archive, files, runtime_directory)
+    portable.probe_payload(archive, files, runtime, verify_runtime=portable.microsoft_runtime)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--launcher', type=Path, required=True)
     parser.add_argument('--native-client', type=Path, required=True)
     parser.add_argument('--native-client-sha256', required=True)
     parser.add_argument('--native-source-revision', required=True)
+    parser.add_argument('--vc-runtime-dir', type=Path,
+                        help='Licensed x64 Microsoft CRT directory for isolated native capability verification')
     parser.add_argument('--public-launcher-root', type=Path, required=True)
     parser.add_argument('--runtime-root', type=Path, required=True)
     parser.add_argument('--runtime-manifest', type=Path, required=True)
@@ -191,14 +199,13 @@ def main():
         'and close the launcher before running setup. Existing worlds and sign-in are preserved.\n'
         'UGN handles game sign-in, ownership checks, required-file preparation and native\n'
         'game launching in this launcher. No separate Horizon launcher is included or opened.\n'
-        'Microsoft authentication uses the normal browser/device-code flow. An approved\n'
-        'UGN Minecraft application ID is required; none has been supplied for this candidate.\n'
-        'Game sign-in, ownership-gated downloads and normal Play remain unavailable until\n'
-        'that registration is configured. Optional UGN identity does not grant game access.\n'
+        'Microsoft authentication uses the normal browser/device-code flow. UGN public\n'
+        'application registration is configured. Service approval and a real\n'
+        'owning-account setup/Play session remain under verification. Every game session\n'
+        'requires verified ownership. Optional UGN identity does not grant game access.\n'
         'Compatible files from your licensed installation can be detected and verified.\n'
         'Do not copy account files, tokens or proprietary game resources into this package.\n'
-        'The separate explicit local test mode needs existing prepared resources and is\n'
-        'single-player only. It never supplies online authentication or game ownership.\n'
+        'Public packages refuse account-free developer and local-preview gameplay.\n'
         'Unsigned development preview; not production-ready. Windows x64 only.\n'
         'Source: https://github.com/Universal-Gaming/UGN-Rust-Launcher/tree/' + revision + '\n'
         'Native client rebuilt from the same exact source revision.\n'
@@ -235,6 +242,7 @@ def main():
         require(len(zipped.infolist()) == len(files) + 1, 'Unexpected ZIP file count')
         for name, checksum in files.items():
             require(hashlib.sha256(zipped.read('payload/' + name)).hexdigest() == checksum, 'Installer ZIP SHA failed')
+        verify_public_authorization(zipped, files, args.vc_runtime_dir)
     setup = output / FILENAME
     with physical(setup).open('xb') as target:
         with physical(args.launcher).open('rb') as source:

@@ -31,6 +31,7 @@
     "horizon-client-render": "engine",
     "horizon-command": "engine",
     "horizon-core": "engine",
+    "ugn-auth": "engine",
     "horizon-simd": "engine",
     "horizon-gameplay": "engine",
     "horizon-items": "engine",

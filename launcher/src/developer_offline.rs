@@ -10,6 +10,9 @@ pub const FLAG: &str = "--developer-single-player";
 pub const NOTICE: &str = "Offline developer session: single-player only; no account features.";
 
 pub fn enabled(tag: &str) -> bool {
+    if !cfg!(feature = "ugn-dev-harness") {
+        return false;
+    }
     if crate::preview_play::enabled(tag) {
         return true;
     }
@@ -103,6 +106,9 @@ pub fn mark(cmd: &mut Command) {
 /// Validate after instance arguments and wrappers have been applied, before acquiring real leases.
 pub fn validate(cmd: &Command) -> Result<(), String> {
     let offline = cmd.get_args().any(|a| a == FLAG);
+    if offline && !cfg!(feature = "ugn-dev-harness") {
+        return Err(tr(NOTICE).into());
+    }
     if offline
         && cmd.get_envs().any(|(key, value)| {
             (key == "HORIZON_SESSION_FILE" || key == "HORIZON_ACCOUNT_SESSIONS")
@@ -165,12 +171,16 @@ mod tests {
             );
             return;
         }
-        for (tag, opt_in) in [
+        let mut cases = vec![
             ("developer-local", None),
             ("v2026.11.10", Some("1")),
             ("nightly-abcdef", Some("1")),
             ("developer-local", Some("true")),
-        ] {
+        ];
+        if !cfg!(feature = "ugn-dev-harness") {
+            cases.push(("developer-local", Some("1")));
+        }
+        for (tag, opt_in) in cases {
             let root = tempfile::tempdir().unwrap();
             let version = root.path().join("versions").join(tag);
             std::fs::create_dir_all(&version).unwrap();
@@ -238,6 +248,7 @@ mod tests {
         }
     }
     #[test]
+    #[cfg(feature = "ugn-dev-harness")]
     fn composition_cannot_reintroduce_account_state_or_clear_the_restriction() {
         let mut command = Command::new("game");
         command.env("HORIZON_SESSION_FILE", "inherited-session.json");
@@ -269,6 +280,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "ugn-dev-harness")]
     fn final_network_and_session_intents_are_refused() {
         for flag in [
             "--server",
@@ -291,5 +303,14 @@ mod tests {
         let mut normal = Command::new("game");
         normal.args(["--server", "localhost"]);
         assert!(validate(&normal).is_ok());
+    }
+
+    #[test]
+    #[cfg(not(feature = "ugn-dev-harness"))]
+    fn public_launcher_refuses_developer_arguments_even_for_local_singleplayer() {
+        let mut command = Command::new("not-executed");
+        mark(&mut command);
+        command.args(["--world", "LocalWorld", "--creative"]);
+        assert!(validate(&command).is_err());
     }
 }

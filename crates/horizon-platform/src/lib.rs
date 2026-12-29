@@ -26,6 +26,10 @@ pub use horizon_core::no_ai;
 /// The prepared folder's file of files (`prepared_files::FILE_NAME`).
 pub use horizon_core::prepared_files;
 
+/// Ownership verification and the private owner cache shared with the native client.
+#[cfg(feature = "ugn-auth")]
+pub use ugn_auth;
+
 /// Vanilla's world files, as tools outside the game read and write them.
 #[cfg(feature = "world")]
 pub mod world {

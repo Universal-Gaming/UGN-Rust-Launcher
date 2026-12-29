@@ -10,6 +10,8 @@ from unittest.mock import patch
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 import package_ugn_portable as portable
+import ugn_public_capabilities as capability
+from test_ugn_public_capabilities import synthetic_metadata
 
 
 def pe_x64():
@@ -48,6 +50,23 @@ def fixture(directory, extra=None, checksum_error=False, zip_extra=None, raw_man
 
 
 class PortableTests(unittest.TestCase):
+    def setUp(self):
+        process = patch.object(capability, "_run_metadata", side_effect=synthetic_metadata)
+        process.start()
+        self.addCleanup(process.stop)
+
+    def test_missing_or_development_capability_refuses_portable_output(self):
+        for metadata in [{}, {"ugn_authorization": {"required_for_gameplay": False, "development_harness": True}}]:
+            with self.subTest(metadata=metadata), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                installer, checksum = fixture(root)
+                def process(command, *, cwd, env):
+                    return (json.dumps(metadata).encode() if command[1:] == ["--launch-api"]
+                            else synthetic_metadata(command, cwd=cwd, env=env))
+                with patch.object(capability, "_run_metadata", side_effect=process), self.assertRaisesRegex(ValueError, "ownership gate"):
+                    portable.build(installer, checksum, root / "out")
+                self.assertFalse((root / "out").exists())
+
     def test_public_payload_becomes_a_complete_deterministic_portable_package(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

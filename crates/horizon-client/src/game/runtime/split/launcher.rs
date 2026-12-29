@@ -28,6 +28,13 @@ fn read() -> (Vec<Arc<AuthSession>>, Vec<String>) {
 }
 
 fn parse(json: &str) -> (Vec<Arc<AuthSession>>, Vec<String>) {
+    parse_with(json, AuthSession::authorize)
+}
+
+fn parse_with(
+    json: &str,
+    authorize: impl Fn(AuthSession) -> Result<AuthSession, String>,
+) -> (Vec<Arc<AuthSession>>, Vec<String>) {
     let list: Vec<serde_json::Value> = serde_json::from_str(json).unwrap_or_default();
     let mut sessions = Vec::new();
     let mut unavailable = Vec::new();
@@ -52,7 +59,10 @@ fn parse(json: &str) -> (Vec<Arc<AuthSession>>, Vec<String>) {
                         .and_then(horizon_client::auth::parse_uuid)
                         == Some(session.uuid) =>
             {
-                sessions.push(Arc::new(session))
+                match authorize(session) {
+                    Ok(session) => sessions.push(Arc::new(session)),
+                    Err(_) => unavailable.push(name.to_owned()),
+                }
             }
             _ => {
                 // Reasons are deliberately fixed text: never log session contents or tokens.
@@ -82,7 +92,7 @@ mod tests {
             std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
         }
         let json = serde_json::json!([{"name":"Ann", "uuid":"00000000000000000000000000000002", "file":file}]).to_string();
-        let (sessions, unavailable) = parse(&json);
+        let (sessions, unavailable) = parse_with(&json, Ok);
         assert!(sessions.is_empty());
         assert_eq!(unavailable, ["Ann"]);
         assert!(
@@ -114,7 +124,7 @@ mod tests {
             {"name": "Bea", "uuid": uuid, "file": good},
         ])
         .to_string();
-        let (sessions, unavailable) = parse(&json);
+        let (sessions, unavailable) = parse_with(&json, Ok);
         assert_eq!(sessions.len(), 1);
         assert_eq!((sessions[0].name.as_str(), sessions[0].uuid), ("Bea", 2));
         assert!(unavailable.is_empty());
@@ -122,5 +132,22 @@ mod tests {
             assert!(!f.exists(), "{} left on disk", f.display());
         }
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_well_formed_split_session_still_needs_ownership() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("session.json");
+        std::fs::write(&file, r#"{"name":"Owner","uuid":"00000000000000000000000000000002","access_token":"invented","user_type":"msa","owns":true}"#).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
+        }
+        let json = serde_json::json!([{"name":"Owner","uuid":"00000000000000000000000000000002","file":file}]).to_string();
+        let (sessions, unavailable) = parse_with(&json, |_| Err("not an owner".into()));
+        assert!(sessions.is_empty());
+        assert_eq!(unavailable, ["Owner"]);
+        assert!(!file.exists());
     }
 }
