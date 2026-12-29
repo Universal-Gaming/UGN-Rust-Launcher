@@ -290,13 +290,17 @@ fn install_from(beside: &Path, dir: &Path, progress: impl Fn(f32)) -> Result<(),
             .map_err(|_| tr("The installation folder cannot be created.").to_string())?;
         super::place(&stage.path().join(name), &output).map_err(|_| tr("A Windows runtime file is in use or cannot be replaced. Close the game and retry setup.").to_string())?;
     }
-    let mut pending = tempfile::NamedTempFile::new_in(dir)
+    // tempfile persists through Win32 directly; both paths need the verbatim
+    // prefix when the installed-file inventory exceeds MAX_PATH.
+    let inventory_dir = fs::canonicalize(dir)
+        .map_err(|_| tr("The installed-file inventory cannot be written.").to_string())?;
+    let mut pending = tempfile::NamedTempFile::new_in(&inventory_dir)
         .map_err(|_| tr("The installed-file inventory cannot be written.").to_string())?;
     pending
         .write_all(&serde_json::to_vec_pretty(&manifest).unwrap())
         .map_err(|_| tr("The installed-file inventory cannot be written.").to_string())?;
     pending
-        .persist(dir.join(OWNED))
+        .persist(inventory_dir.join(OWNED))
         .map_err(|_| tr("The installed-file inventory cannot be saved.").to_string())?;
     progress(1.0);
     Ok(())
@@ -347,12 +351,8 @@ use std::os::windows::fs::MetadataExt;
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_complete_native_payload_installs_without_a_second_launcher() {
-        let temp = tempfile::tempdir().unwrap();
-        let beside = temp.path().join("setup");
+    fn write_complete_native_payload(beside: &Path) -> Manifest {
         let payload = beside.join("payload");
-        let destination = temp.path().join("installed");
         let revision = "1234567890123456789012345678901234567890";
         let mut manifest = Manifest {
             version: 1,
@@ -394,6 +394,15 @@ mod tests {
             serde_json::to_vec(&manifest).unwrap(),
         )
         .unwrap();
+        manifest
+    }
+
+    #[test]
+    fn a_complete_native_payload_installs_without_a_second_launcher() {
+        let temp = tempfile::tempdir().unwrap();
+        let beside = temp.path().join("setup");
+        let destination = temp.path().join("installed");
+        write_complete_native_payload(&beside);
         install_from(&beside, &destination, |_| {}).unwrap();
         assert_eq!(
             fs::read(destination.join("horizon-prepare.exe")).unwrap(),
@@ -405,6 +414,38 @@ mod tests {
         );
         assert!(destination.join(OWNED).is_file());
         assert!(!destination.join("compatibility-provider").exists());
+    }
+
+    #[test]
+    fn a_complete_native_payload_saves_and_replaces_its_inventory_beyond_max_path() {
+        use std::os::windows::ffi::OsStrExt;
+
+        let temp = tempfile::tempdir().unwrap();
+        let root = crate::backend::plain(temp.path().canonicalize().unwrap());
+        let beside = root.join("setup");
+        let expected = write_complete_native_payload(&beside);
+        let mut destination = root.join("installed");
+        while destination.join(OWNED).as_os_str().encode_wide().count() <= 300 {
+            destination.push("a-long-installation-directory");
+        }
+        assert!(!destination.to_string_lossy().starts_with("\\\\?\\"));
+        fs::create_dir_all(&destination).unwrap();
+        let user_file = destination.join("user-notes.txt");
+        fs::write(&user_file, b"Preserve this unowned file").unwrap();
+
+        // Both a fresh receipt and its atomic replacement must round-trip at
+        // the plain long path supplied by the installation wizard.
+        for _ in 0..2 {
+            install_from(&beside, &destination, |_| {}).unwrap();
+            let actual = read_manifest(&destination.join(OWNED)).unwrap();
+            assert_eq!(actual.version, expected.version);
+            assert_eq!(actual.source_revision, expected.source_revision);
+            assert_eq!(actual.files, expected.files);
+            for (name, hash) in &actual.files {
+                assert_eq!(digest(&destination.join(name)).unwrap(), *hash);
+            }
+            assert_eq!(fs::read(&user_file).unwrap(), b"Preserve this unowned file");
+        }
     }
 
     #[test]

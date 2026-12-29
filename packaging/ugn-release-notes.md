@@ -17,6 +17,8 @@ confirmed. The exact reason for the HTTP 403 remains unknown.
   licenses. Setup bundles the signed Microsoft runtime prerequisite, which can
   request administrator approval; portable packages include signed app-local
   runtime DLLs.
+- Installer inventory files use canonical Windows paths for atomic writes,
+  including installation folders whose full receipt path exceeds MAX_PATH.
 - Product release notes are packaged separately from historical acceptance
   reports, so an earlier candidate's status is not presented as this build's test
   result.
