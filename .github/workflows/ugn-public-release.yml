@@ -40,6 +40,7 @@ jobs:
       HORIZON_NO_KEYCHAIN: '1'
       HORIZON_NO_AUDIO: '1'
       HORIZON_LAUNCHER_NO_SELF_UPDATE: '1'
+      UGN_LAUNCHER_NO_UPDATE_CHECK: '1'
       HORIZON_TELEMETRY_URL: 'off'
       UGN_CANDIDATE_TAG: ${{ inputs.release_tag }}
     steps:
@@ -62,7 +63,8 @@ jobs:
           $locations = @{
             HORIZON_HOME = 'game'; HORIZON_LAUNCHER_HOME = 'launcher'
             HORIZON_LAUNCHER_LOCATION_FILE = 'location.json'; XDG_DATA_HOME = 'data'
-            XDG_CONFIG_HOME = 'config'; HORIZON_LAUNCHER_TRASH = 'trash'
+            XDG_CONFIG_HOME = 'config'; XDG_CACHE_HOME = 'cache'
+            UGN_ONLINE_SETUP_HOME = 'online'; HORIZON_LAUNCHER_TRASH = 'trash'
             HORIZON_LAUNCHER_CLIPBOARD = 'clipboard'; HORIZON_LAUNCHER_DESKTOP = 'desktop'
           }
           foreach ($item in $locations.GetEnumerator()) {

@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "version": "0.1.0-preview.5",
+  "source_revision": "",
+  "candidate_run_id": null,
+  "candidate_run_attempt": null,
+  "files": {},
+  "tester": "",
+  "tested_at_utc": "",
+  "windows_environment": "",
+  "checks": {
+    "clean_windows_installer": {"status": "pending", "evidence": "", "tested_artifacts": []},
+    "clean_windows_portable": {"status": "pending", "evidence": "", "tested_artifacts": []},
+    "authorized_minecraft_owner_sign_in": {"status": "pending", "evidence": "", "tested_artifacts": []},
+    "account_refresh": {"status": "pending", "evidence": "", "tested_artifacts": []},
+    "account_logout": {"status": "pending", "evidence": "", "tested_artifacts": []},
+    "account_switching": {"status": "pending", "evidence": "", "tested_artifacts": []},
+    "resource_install": {"status": "pending", "evidence": "", "tested_artifacts": []},
+    "interrupted_download_recovery": {"status": "pending", "evidence": "", "tested_artifacts": []},
+    "game_launch": {"status": "pending", "evidence": "", "tested_artifacts": []},
+    "authenticated_multiplayer": {"status": "pending", "evidence": "", "tested_artifacts": []},
+    "settings_persist": {"status": "pending", "evidence": "", "tested_artifacts": []},
+    "existing_data_preserved": {"status": "pending", "evidence": "", "tested_artifacts": []}
+  }
+}

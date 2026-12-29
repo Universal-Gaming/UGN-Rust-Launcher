@@ -1,0 +1,137 @@
+name: UGN accepted Windows prerelease
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_run_id:
+        description: Successful UGN Windows release candidate run ID in this repository
+        required: true
+        type: string
+      source_revision:
+        description: Exact 40-character candidate source SHA
+        required: true
+        type: string
+      acceptance_record:
+        description: Committed release-acceptance/VERSION.json record for the tested bytes
+        required: true
+        type: string
+      publish:
+        description: Create a draft, verify uploaded bytes, then publish a prerelease
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: ugn-launcher-accepted-publication
+  cancel-in-progress: false
+
+jobs:
+  accepted-candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      UGN_CANDIDATE_RUN: ${{ inputs.candidate_run_id }}
+      UGN_CANDIDATE_SOURCE: ${{ inputs.source_revision }}
+      UGN_ACCEPTANCE_RECORD: ${{ inputs.acceptance_record }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test the publication acceptance gate
+        run: python -m unittest discover -s tools -p test_verify_ugn_release_acceptance.py -v
+      - name: Download the exact successful reviewed candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import json, os, pathlib, re, subprocess, sys
+          sys.path.insert(0, 'tools')
+          from verify_ugn_release_acceptance import validate_run
+          run_id, source = os.environ['UGN_CANDIDATE_RUN'], os.environ['UGN_CANDIDATE_SOURCE']
+          if not re.fullmatch(r'[1-9][0-9]*', run_id):
+              raise SystemExit('Use a numeric candidate run ID')
+          repository = os.environ['GITHUB_REPOSITORY']
+          raw = subprocess.check_output(['gh', 'api', f'repos/{repository}/actions/runs/{run_id}'])
+          run = json.loads(raw)
+          validate_run(run, source, repository)
+          if run['id'] != int(run_id):
+              raise SystemExit('Candidate run ID differs')
+          pathlib.Path('candidate-run.json').write_bytes(raw)
+          if pathlib.Path('candidate').exists():
+              raise SystemExit('Candidate download directory must be fresh')
+          subprocess.run(['gh', 'run', 'download', run_id, '--repo', repository, '--name',
+                          'UGN-Worlds-Windows-candidate-' + source, '--dir', 'candidate'], check=True)
+          PY
+      - name: Verify committed real acceptance and every artifact hash
+        run: |
+          python tools/verify_ugn_release_acceptance.py --candidate candidate --record "$UGN_ACCEPTANCE_RECORD" --run-metadata candidate-run.json --source-revision "$UGN_CANDIDATE_SOURCE" --repository "$GITHUB_REPOSITORY" --out validated-release.json
+      - name: Create draft, upload exact files, verify downloads, publish prerelease
+        if: inputs.publish == true
+        env:
+          GH_TOKEN: ${{ secrets.UGN_RELEASE_TOKEN }}
+        run: |
+          python - <<'PY'
+          import json, os, pathlib, subprocess, sys
+          if not os.environ.get('GH_TOKEN'):
+              raise SystemExit('UGN_RELEASE_TOKEN is required for explicit cross-repository publication')
+          data = json.loads(pathlib.Path('validated-release.json').read_text())
+          repository, tag = 'Universal-Gaming/UGN-Launcher', data['release_tag']
+          def run(*args):
+              return subprocess.check_output(['gh', *args], text=True)
+          def absent(endpoint):
+              response = subprocess.run(['gh', 'api', endpoint], capture_output=True, text=True)
+              if response.returncode == 0:
+                  raise SystemExit('Refusing an existing release or tag; nothing may be overwritten')
+              if '(HTTP 404)' not in response.stderr:
+                  raise SystemExit('Could not establish that the release/tag is absent')
+          info = json.loads(run('repo', 'view', repository, '--json', 'viewerPermission,defaultBranchRef'))
+          if info['viewerPermission'] not in {'ADMIN', 'MAINTAIN', 'WRITE'}:
+              raise SystemExit('Dedicated release token lacks target repository write permission')
+          absent(f'repos/{repository}/releases/tags/{tag}')
+          absent(f'repos/{repository}/git/ref/tags/{tag}')
+          branch = info['defaultBranchRef']['name']
+          target = json.loads(run('api', f'repos/{repository}/git/ref/heads/{branch}'))['object']['sha']
+          # Creating the ref explicitly fails atomically if another publisher took the tag.
+          run('api', '--method', 'POST', f'repos/{repository}/git/refs', '-f', 'ref=refs/tags/' + tag, '-f', 'sha=' + target)
+          record_url = 'https://github.com/' + os.environ['GITHUB_REPOSITORY'] + '/blob/' + os.environ['GITHUB_SHA'] + '/' + data['acceptance_record']
+          notes = pathlib.Path('candidate/RELEASE-NOTES.md').read_text()
+          notes += '\n\nOperator acceptance record: ' + record_url + '\nCandidate source: ' + data['source_revision'] + '\n'
+          pathlib.Path('publication-notes.md').write_text(notes)
+          run('release', 'create', tag, '--repo', repository, '--verify-tag', '--draft', '--prerelease',
+              '--title', 'UGN Worlds ' + data['version'], '--notes-file', 'publication-notes.md')
+          files = [str(pathlib.Path('candidate') / name) for name in sorted(data['files'])]
+          run('release', 'upload', tag, '--repo', repository, *files)
+          release = json.loads(run('release', 'view', tag, '--repo', repository, '--json', 'isDraft,isPrerelease,assets'))
+          if not release['isDraft'] or not release['isPrerelease'] or {asset['name'] for asset in release['assets']} != set(data['files']):
+              raise SystemExit('Draft release state or exact asset inventory differs; leaving draft')
+          run('release', 'download', tag, '--repo', repository, '--dir', 'downloaded-release')
+          sys.path.insert(0, 'tools')
+          from verify_ugn_release_acceptance import sha256
+          downloaded = pathlib.Path('downloaded-release')
+          if {path.name for path in downloaded.iterdir()} != set(data['files']):
+              raise SystemExit('Downloaded draft inventory differs; leaving draft')
+          if any(not (downloaded / name).is_file() or sha256(downloaded / name) != checksum for name, checksum in data['files'].items()):
+              raise SystemExit('Downloaded draft bytes differ; leaving draft')
+          run('release', 'edit', tag, '--repo', repository, '--draft=false', '--prerelease', '--latest=false')
+          final = json.loads(run('release', 'view', tag, '--repo', repository, '--json', 'isDraft,isPrerelease'))
+          if final['isDraft'] or not final['isPrerelease']:
+              raise SystemExit('Published release state requires owner inspection')
+          print('Published verified prerelease: ' + data['release_url'])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UGN-acceptance-validation-${{ inputs.candidate_run_id }}
+          path: validated-release.json
+          if-no-files-found: error
+          retention-days: 30
+
+# No website branch or download metadata is changed by this workflow. Failures
+# after draft creation preserve the draft/tag for deliberate owner inspection.
