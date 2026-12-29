@@ -97,7 +97,11 @@ fn run_launcher() {
         std::process::exit(code);
     }
     #[cfg(windows)]
-    backend::remove_replaced_binaries();
+    if !horizon_launcher::preview::LOCAL_ONLY {
+        // UGN setup uses an explicit ownership inventory. Inherited self-update
+        // cleanup guesses ownership from filename prefixes and can erase user backups.
+        backend::remove_replaced_binaries();
+    }
     backend::cleanup_launcher_updates();
     // What the launcher downloads goes through the player's proxy, if they set one: the parts
     // that build their own agents (`horizon-port-pack`) are told before anything starts.

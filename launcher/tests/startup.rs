@@ -60,6 +60,85 @@ fn wait_for_exit(mut child: Child, root: &Path) -> Output {
 }
 
 #[test]
+fn normal_startup_preserves_unowned_update_and_backup_files() {
+    use std::io::{BufRead, BufReader, Read, Write};
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path();
+    let executable = root.join("horizon-launcher.exe");
+    fs::copy(env!("CARGO_BIN_EXE_horizon-launcher"), &executable).unwrap();
+    let names = [
+        "horizon-launcher.exe.old-user-backup",
+        "horizon-launcher.exe.old-1-0",
+        "horizon-launcher.exe.update-0",
+        "horizon-launcher.exe.update-user-backup",
+    ];
+    for name in names {
+        fs::write(root.join(name), b"unowned user bytes").unwrap();
+    }
+    let mut child = horizon_launcher::process::command(executable)
+        .arg("mcp")
+        .current_dir(root)
+        .env("HORIZON_HOME", root.join("game"))
+        .env("HORIZON_LAUNCHER_HOME", root.join("launcher"))
+        .env("HORIZON_LAUNCHER_LOCATION_FILE", root.join("location.json"))
+        .env("UGN_ONLINE_SETUP_HOME", root.join("online"))
+        .env("XDG_DATA_HOME", root.join("data"))
+        .env("XDG_CONFIG_HOME", root.join("config"))
+        .env("XDG_CACHE_HOME", root.join("cache"))
+        .env("HORIZON_LAUNCHER_TRASH", root.join("trash"))
+        .env("HORIZON_LAUNCHER_CLIPBOARD", root.join("clipboard"))
+        .env("HORIZON_LAUNCHER_DESKTOP", root.join("desktop"))
+        .env("HORIZON_LAUNCHER_NO_SELF_UPDATE", "1")
+        .env("UGN_LAUNCHER_NO_UPDATE_CHECK", "1")
+        .env("HORIZON_NO_AUDIO", "1")
+        .env("HORIZON_NO_KEYCHAIN", "1")
+        .env("HORIZON_TELEMETRY_URL", "off")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    writeln!(
+        stdin,
+        "{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{{}}}}"
+    )
+    .unwrap();
+    let stdout = child.stdout.take().unwrap();
+    let (sender, ready) = std::sync::mpsc::channel();
+    let reader = std::thread::spawn(move || {
+        let mut stdout = BufReader::new(stdout);
+        let mut first = String::new();
+        let _ = stdout.read_line(&mut first);
+        let _ = sender.send(first);
+        let mut remaining = String::new();
+        let _ = stdout.read_to_string(&mut remaining);
+    });
+    let response = match ready.recv_timeout(Duration::from_secs(30)) {
+        Ok(response) => response,
+        Err(error) => {
+            let _ = child.kill();
+            drop(stdin);
+            let output = wait_for_exit(child, root);
+            reader.join().unwrap();
+            panic!("MCP startup timed out: {error}; {output:?}");
+        }
+    };
+    // MCP has passed the real startup boundary. Keep it alive while the old
+    // background cleanup would scan and delete these matching names.
+    std::thread::sleep(Duration::from_millis(500));
+    drop(stdin);
+    let output = wait_for_exit(child, root);
+    reader.join().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let response: serde_json::Value = serde_json::from_str(&response).unwrap();
+    assert_eq!(response["id"], 1);
+    for name in names {
+        assert_eq!(fs::read(root.join(name)).unwrap(), b"unowned user bytes");
+    }
+}
+
+#[test]
 #[ignore = "requires an interactive Windows desktop and graphics adapter"]
 fn hardware_probes_run_hidden_after_the_first_frame() {
     let root = fixture();
