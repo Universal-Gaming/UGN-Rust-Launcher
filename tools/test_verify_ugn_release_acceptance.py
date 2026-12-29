@@ -1,17 +1,24 @@
 """Synthetic in-memory acceptance fixtures never represent actual manual passes."""
 import copy
+import hashlib
+import io
 import json
 from pathlib import Path
+import struct
 import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
+from zipfile import ZIP_DEFLATED, ZipFile
 
 import verify_ugn_release_acceptance as gate
+import package_ugn_portable as package
+from test_package_ugn_portable import pe_x64
 
 SOURCE = "a" * 40
 VERSION = "0.1.0-preview.5"
 TAG = "ugn-worlds-preview-5-20261228"
+NATIVE = pe_x64() + b"synthetic native fixture, never a game"
 
 
 def write_json(path, data):
@@ -23,12 +30,40 @@ def checksums(directory):
     (directory / "SHA256SUMS.txt").write_text("".join(gate.sha256(path) + "  " + path.name + "\n" for path in names), encoding="utf-8")
 
 
-def candidate_fixture(directory):
+def candidate_fixture(directory, include_provider=False, portable_provider=False):
     source_name = "UGN-Worlds-Source-" + SOURCE[:10] + ".zip"
-    for name, contents in {gate.INSTALLER: b"synthetic installer", gate.INSTALLER_ALIAS: b"synthetic installer",
-                           gate.PORTABLE: b"synthetic portable", source_name: b"synthetic source",
+    launcher = pe_x64() + b"\0" * 4096
+    payload = {name: pe_x64() if name.endswith(".exe") else b"synthetic public fixture"
+               for name in package.REQUIRED}
+    payload.update({"UGN-Worlds.exe": NATIVE, "horizon-client.exe": NATIVE,
+                    "horizon-launcher.exe": launcher, "UGN-LAUNCHER-VERSION.txt": (VERSION + "\n").encode(),
+                    "SOURCE-REVISION.txt": (SOURCE + "\n").encode()})
+    if include_provider:
+        payload.update({"compatibility-provider/horizon-launcher.exe": pe_x64(),
+                        "compatibility-provider/SOURCE.txt": b"Historical provider fixture"})
+    inventory = {"version": 1, "source_revision": SOURCE,
+                 "files": {name: package.digest(data) for name, data in payload.items()}}
+    archive = io.BytesIO()
+    with ZipFile(archive, "w", ZIP_DEFLATED) as zipped:
+        zipped.writestr("UGN-Public-Payload.json", json.dumps(inventory))
+        for name, data in payload.items():
+            zipped.writestr("payload/" + name, data)
+    data = archive.getvalue()
+    setup = launcher + data + struct.pack("<QQ", len(launcher), len(data)) + hashlib.sha256(data).digest() + package.MAGIC
+    for name, contents in {gate.INSTALLER: setup, gate.INSTALLER_ALIAS: setup, source_name: b"synthetic source",
                            "RELEASE-NOTES.md": b"Synthetic fixture; no real acceptance asserted."}.items():
         (directory / name).write_bytes(contents)
+    with tempfile.TemporaryDirectory() as temporary:
+        out = Path(temporary) / "portable"
+        package.build(directory / gate.INSTALLER, gate.sha256(directory / gate.INSTALLER), out)
+        (directory / gate.PORTABLE).write_bytes((out / package.FILENAME).read_bytes())
+        (directory / "portable.json").write_bytes((out / "portable.json").read_bytes())
+    if portable_provider:
+        with ZipFile(directory / gate.PORTABLE, "a") as archive:
+            archive.writestr(package.FOLDER + "/compatibility-provider/hidden.exe", pe_x64())
+        metadata = gate.read_json(directory / "portable.json")
+        metadata.update(sha256=gate.sha256(directory / gate.PORTABLE), bytes=(directory / gate.PORTABLE).stat().st_size)
+        write_json(directory / "portable.json", metadata)
     files = {path.name: gate.sha256(path) for path in directory.iterdir()}
     common = {"schema_version": 1, "version": VERSION, "source_revision": SOURCE}
     downloads = "https://github.com/" + gate.RELEASE_REPOSITORY + "/releases/download/" + TAG + "/"
@@ -38,12 +73,12 @@ def candidate_fixture(directory):
         release_url="https://github.com/" + gate.RELEASE_REPOSITORY + "/releases/tag/" + TAG,
         source_url="https://github.com/" + gate.SOURCE_REPOSITORY + "/tree/" + SOURCE,
         source_download_url=downloads + source_name))
-    write_json(directory / "portable.json", dict(common, filename=gate.PORTABLE, platform="windows-x64",
-        sha256=files[gate.PORTABLE], bytes=(directory / gate.PORTABLE).stat().st_size,
-        installer_sha256=files[gate.INSTALLER], credentials_or_worlds_packaged=False))
     write_json(directory / "candidate.json", dict(common, release_tag=TAG, publication_ready=False,
+        baseline_release_tag=gate.BASELINE_TAG, baseline_installer_sha256=gate.BASELINE_SHA256,
+        baseline_source_revision=gate.BASELINE_REVISION,
         artifacts={name: files[name] for name in [gate.INSTALLER, gate.INSTALLER_ALIAS, gate.PORTABLE, source_name]},
-        binary_provenance={"horizon-launcher.exe": {"source_revision": SOURCE, "sha256": "9" * 64, "rebuilt": True}}))
+        binary_provenance={"horizon-launcher.exe": {"source_revision": SOURCE, "sha256": package.digest(launcher), "rebuilt": True},
+                           "horizon-client.exe": {"source_revision": gate.NATIVE_SOURCE, "sha256": package.digest(NATIVE), "rebuilt": False}}))
     checksums(directory)
     return gate.verify_candidate(directory, SOURCE)
 
@@ -65,12 +100,22 @@ def record_fixture(candidate):
 
 
 class AcceptanceTests(unittest.TestCase):
+    def setUp(self):
+        # Only tiny synthetic PE/archive data enters these tests; no real candidate or manual record is accepted.
+        self.enterContext(patch.object(gate, "GAME_HASH", package.digest(NATIVE)))
+
     def test_matching_record_binds_every_artifact_and_successful_run(self):
         with tempfile.TemporaryDirectory() as temporary:
             candidate = candidate_fixture(Path(temporary))
             run = run_fixture()
             gate.validate_run(run, SOURCE, gate.SOURCE_REPOSITORY)
             gate.validate_record(record_fixture(candidate), candidate, run)
+        with tempfile.TemporaryDirectory() as temporary:
+            with self.assertRaisesRegex(ValueError, "must not ship a compatibility provider"):
+                candidate_fixture(Path(temporary), include_provider=True)
+        with tempfile.TemporaryDirectory() as temporary:
+            with self.assertRaisesRegex(ValueError, "portable candidate must not ship a compatibility provider"):
+                candidate_fixture(Path(temporary), portable_provider=True)
 
     def test_wrong_source_repository_or_unsuccessful_workflow_is_refused(self):
         for key, value in [("head_sha", "b" * 40), ("conclusion", "failure"), ("status", "in_progress"),
@@ -104,6 +149,17 @@ class AcceptanceTests(unittest.TestCase):
                 write_json(root / "windows.json", changed)
                 checksums(root)
                 with self.subTest(key=key), self.assertRaises(ValueError):
+                    gate.verify_candidate(root, SOURCE)
+            write_json(root / "windows.json", original)
+            original = gate.read_json(root / "candidate.json")
+            for change in [
+                {"baseline_installer_sha256": "0" * 64},
+                {"binary_provenance": {"horizon-launcher.exe": original["binary_provenance"]["horizon-launcher.exe"]}},
+                {"binary_provenance": dict(original["binary_provenance"], **{"compatibility-provider/horizon-launcher.exe": {}})},
+            ]:
+                write_json(root / "candidate.json", dict(original, **change))
+                checksums(root)
+                with self.subTest(change=change), self.assertRaises(ValueError):
                     gate.verify_candidate(root, SOURCE)
 
     def test_each_missing_pending_or_failed_manual_gate_blocks_publication(self):

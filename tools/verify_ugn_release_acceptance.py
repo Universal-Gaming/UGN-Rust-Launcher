@@ -6,7 +6,13 @@ import hashlib
 import json
 from pathlib import Path, PurePosixPath
 import re
+import struct
 import subprocess
+from zipfile import ZipFile
+
+from assemble_ugn_candidate import BASELINE_REVISION, BASELINE_SHA256, BASELINE_TAG
+from package_ugn_complete_private import GAME_HASH
+import package_ugn_portable as package
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE_REPOSITORY = "Universal-Gaming/UGN-Worlds"
@@ -20,6 +26,7 @@ CHECKS = (
     "account_switching", "resource_install", "interrupted_download_recovery",
     "game_launch", "authenticated_multiplayer", "settings_persist", "existing_data_preserved",
 )
+NATIVE_SOURCE = "9baefb5aecdc54175063ed35007d05df8f38a7e2"
 
 
 def require(condition, message):
@@ -73,6 +80,84 @@ def validate_run(run, source_revision, repository):
     utc(run.get("updated_at"))
 
 
+def verify_native_payloads(directory, files, source_revision, version, launcher_sha256):
+    """Bind the real single-application payloads to their source and binary provenance."""
+    setup = directory / INSTALLER
+    with package.public_archive(setup, files[INSTALLER]) as archive:
+        inventory, _, payload_version = package.verify_payload(archive)
+        payload_files = inventory["files"]
+        require(not any(name.split('/')[0].lower() == 'compatibility-provider' for name in payload_files),
+                "A new candidate must not ship a compatibility provider launcher")
+        require(inventory["source_revision"] == source_revision and payload_version == version,
+                "Installer payload source/version differs")
+        require(payload_files["horizon-launcher.exe"] == launcher_sha256
+                and payload_files["horizon-client.exe"] == GAME_HASH
+                and payload_files["UGN-Worlds.exe"] == GAME_HASH, "Installer binary provenance differs")
+        require("SOURCE-REVISION.txt" in payload_files
+                and archive.read("payload/SOURCE-REVISION.txt").decode("utf-8").strip() == source_revision,
+                "Installer source marker differs")
+    with setup.open("rb") as stream:
+        stream.seek(-package.FOOTER, 2)
+        offset = struct.unpack("<Q", stream.read(8))[0]
+        stream.seek(0)
+        launcher = hashlib.sha256()
+        remaining = offset
+        while remaining:
+            chunk = stream.read(min(remaining, 1024 * 1024))
+            require(bool(chunk), "Installer launcher prefix is truncated")
+            launcher.update(chunk)
+            remaining -= len(chunk)
+        require(launcher.hexdigest() == launcher_sha256, "Installer launcher prefix differs from provenance")
+    with ZipFile(directory / PORTABLE) as archive:
+        entries, normalized, expanded = {}, set(), 0
+        for entry in archive.infolist():
+            require(entry.filename.startswith(package.FOLDER + "/"), "Unexpected portable root")
+            name = package.safe_name(entry.filename[len(package.FOLDER) + 1:])
+            require(name.split('/')[0].lower() != 'compatibility-provider',
+                    "A new portable candidate must not ship a compatibility provider launcher")
+            require(not entry.is_dir() and not entry.flag_bits & 1
+                    and entry.external_attr >> 16 & 0o170000 in {0, 0o100000}, "Linked or special portable entry")
+            require(name.lower() not in normalized, "Duplicate/case-aliased portable entry")
+            normalized.add(name.lower())
+            expanded += entry.file_size
+            require(entry.file_size <= 256 * 1024 * 1024 and expanded <= package.MAX_EXPANDED
+                    and len(entries) < 10_000, "Portable payload exceeds limits")
+            entries[name] = entry
+        require({"UGN-Public-Payload.json", "UGN-Portable-Manifest.json", "SHA256SUMS.txt"} <= entries.keys(),
+                "Portable inventories are missing")
+        require(entries["UGN-Portable-Manifest.json"].file_size <= 2 * 1024 * 1024
+                and entries["UGN-Public-Payload.json"].file_size <= 2 * 1024 * 1024
+                and entries["SHA256SUMS.txt"].file_size <= 4 * 1024 * 1024, "Portable inventories exceed limits")
+        portable = json.loads(archive.read(entries["UGN-Portable-Manifest.json"]), object_pairs_hook=unique_object)
+        public = json.loads(archive.read(entries["UGN-Public-Payload.json"]), object_pairs_hook=unique_object)
+        require(public == inventory, "Portable public inventory differs from installer")
+        require(isinstance(portable, dict) and type(portable.get("schema_version")) is int
+                and portable["schema_version"] == 1 and portable.get("source_revision") == source_revision
+                and portable.get("version") == version and portable.get("installer_sha256") == files[INSTALLER],
+                "Portable internal provenance differs")
+        recorded = portable.get("files")
+        require(isinstance(recorded, dict) and set(recorded) | {"UGN-Portable-Manifest.json", "SHA256SUMS.txt"} == set(entries)
+                and not {"UGN-Portable-Manifest.json", "SHA256SUMS.txt"} & set(recorded),
+                "Portable internal inventory is not closed")
+        actual = {}
+        for name, entry in entries.items():
+            with archive.open(entry) as stream:
+                actual[name] = hashlib.file_digest(stream, "sha256").hexdigest()
+        require(all(isinstance(checksum, str) and re.fullmatch(r"[0-9a-f]{64}", checksum) and actual.get(name) == checksum
+                    for name, checksum in recorded.items()), "Portable internal file hash differs")
+        require(all(actual.get(name) == checksum for name, checksum in payload_files.items()),
+                "Portable changed an installer payload file")
+        require(actual.get("UGN-Worlds-Launcher.exe") == launcher_sha256, "Portable launcher alias differs")
+        listed = {}
+        for line in archive.read(entries["SHA256SUMS.txt"]).decode("utf-8").splitlines():
+            checksum, separator, name = line.partition("  ")
+            require(separator and re.fullmatch(r"[0-9a-f]{64}", checksum) and name not in listed,
+                    "Invalid portable checksum inventory")
+            listed[name] = checksum
+        require(listed == {name: checksum for name, checksum in actual.items() if name != "SHA256SUMS.txt"},
+                "Portable checksum inventory differs")
+
+
 def verify_candidate(directory, source_revision):
     require(not directory.is_symlink() and directory.is_dir(), "Candidate directory must be real")
     source_name = "UGN-Worlds-Source-" + source_revision[:10] + ".zip"
@@ -106,9 +191,20 @@ def verify_candidate(directory, source_revision):
     require(candidate.get("publication_ready") is False, "Packaging must not assert manual acceptance")
     core = {name: files[name] for name in [INSTALLER, INSTALLER_ALIAS, PORTABLE, source_name]}
     require(candidate.get("artifacts") == core, "Candidate artifact binding differs")
-    provenance = candidate.get("binary_provenance", {}).get("horizon-launcher.exe", {})
+    binaries = candidate.get("binary_provenance")
+    require(isinstance(binaries, dict) and set(binaries) == {"horizon-launcher.exe", "horizon-client.exe"},
+            "Single-application binary provenance differs")
+    provenance = binaries["horizon-launcher.exe"]
+    require(isinstance(provenance, dict), "Missing fresh launcher provenance")
     require(provenance.get("source_revision") == source_revision and provenance.get("rebuilt") is True
             and re.fullmatch(r"[0-9a-f]{64}", provenance.get("sha256", "")), "Missing fresh launcher provenance")
+    native = binaries["horizon-client.exe"]
+    require(isinstance(native, dict) and native.get("sha256") == GAME_HASH
+            and native.get("source_revision") == NATIVE_SOURCE and native.get("rebuilt") is False,
+            "Pinned native binary provenance differs")
+    require(candidate.get("baseline_release_tag") == BASELINE_TAG
+            and candidate.get("baseline_installer_sha256") == BASELINE_SHA256
+            and candidate.get("baseline_source_revision") == BASELINE_REVISION, "Pinned donor provenance differs")
     tag = candidate.get("release_tag")
     require(isinstance(tag, str), "Missing candidate release tag")
     dated_prefix = "ugn-worlds-preview-" + version.split("-preview.")[-1] + "-"
@@ -127,6 +223,7 @@ def verify_candidate(directory, source_revision):
             and portable.get("sha256") == files[PORTABLE] and portable.get("bytes") == (directory / PORTABLE).stat().st_size
             and portable.get("installer_sha256") == files[INSTALLER]
             and portable.get("credentials_or_worlds_packaged") is False, "Portable metadata differs")
+    verify_native_payloads(directory, files, source_revision, version, provenance["sha256"])
     return {"version": version, "source_revision": source_revision, "release_tag": tag,
             "release_url": release_url, "files": files}
 
