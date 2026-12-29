@@ -2,7 +2,7 @@
 use super::*;
 
 impl Launcher {
-    pub(super) fn ugn_client_card(&mut self, cx: &mut Context<Self>) -> Div {
+    pub(super) fn ugn_client_card(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
         let t = self.theme;
         let tag = self.selected().cloned();
         let ready = tag.as_deref().is_some_and(backend::is_prepared);
