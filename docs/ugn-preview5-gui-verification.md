@@ -1,16 +1,16 @@
 # Preview 5 candidate Windows GUI verification
 
-Verified December 28, 2026 (Pacific time; evidence timestamps use UTC). This checks the actual final production launcher's route rendering. Preview 5 remains an unpublished candidate; this is not clean-Windows, authentication, installation or gameplay acceptance.
+Verified December 28, 2026 (Pacific time; evidence timestamps use UTC). This checks the actual revision 2 (R2) production launcher's route rendering. Preview 5 remains an unpublished candidate; this is not clean-Windows, authentication, installation or gameplay acceptance.
 
 ## Executable and screenshot provenance
 
-- Executable: Windows x64 `horizon-launcher.exe`, 86,905,856 bytes.
-- SHA-256: `1cc964e66a224fc8efbef10052565ec4eb099383027787c11cb9019a60f4aa52`.
-- Compiled source: `a0a2bd64241e6edb639abe8efda5325a3a4aa503`.
-- Packaging source anchor: `009d5121b315319341a62d42e491156547026291`; the intervening commit changes only documentation.
+- Executable: Windows x64 `horizon-launcher.exe`, 86,920,704 bytes.
+- SHA-256: `fbda722202dc92a65bc3a7448f86ab3f3c892a62fcc9281d23a5189c781eeeb5`.
+- Compiled source: `669143871ecf9dd00184b23775fd2fee062d7626`.
+- GUI checkout: `a1d4c49150b218662cb255ff17d31b4a8b9d06c4`; the intervening commit changes only documentation. Use the assembled `candidate.json` for the final packaging source anchor, including subsequent documentation-only commits.
 - [Retained README screenshot](media/ugn-preview5-launcher.png): unchanged own-window Updates capture, 976 × 608 pixels, SHA-256 `d7b2e281988332893b2b53b00d51450d0b33ad6a1abb1e7653dea27ed68cf5c8`.
 
-The executable's exact approved hash was checked before copying it to the isolated run directory, then checked again after copying. No development build was substituted. The screenshot contains no account identifiers, tokens or private filesystem paths.
+The executable's exact approved hash was checked before copying it to the isolated run directory, then checked again after copying. No development build was substituted. The README image was refreshed from the R2 capture; its bytes are identical to the earlier R1 image because this page's rendered content did not change. The screenshot contains no account identifiers, tokens or private filesystem paths.
 
 ## Actual route captures
 
@@ -38,4 +38,8 @@ Fresh ASCII scratch paths isolated game, launcher, online setup, location, XDG, 
 
 This was a standalone copied launcher, so its deliberately missing provider setup and disabled isolated sign-in do not validate the complete package's authentication or first-run preparation. No game was launched and no update request was made. Click/back navigation and both-theme viewport bounds have separate headless production-navigation tests; startup route captures are not an end-to-end click test. Required release gates remain in [the acceptance record](ugn-release-acceptance.md).
 
-Private evidence is retained in `.local/release-checks/final-production-gui-20261229T033734Z/report.json`, its 18 PNG captures and per-process logs. The repeat helper is `.local/release-checks/private_desktop_final.py`. These ignored diagnostic files are not part of the public runtime payload.
+Private R2 evidence is retained in `.local/release-checks/final-production-gui-20261229T035400Z/report.json`, its 18 PNG captures and per-process logs. The repeat helper is `.local/release-checks/private_desktop_final.py`. These ignored diagnostic files are not part of the public runtime payload.
+
+## Preserved revision 1 evidence
+
+R1's production launcher was 86,905,856 bytes, SHA-256 `1cc964e66a224fc8efbef10052565ec4eb099383027787c11cb9019a60f4aa52`, compiled from `a0a2bd64241e6edb639abe8efda5325a3a4aa503` with documentation-only packaging anchor `009d5121b315319341a62d42e491156547026291`. Its separate 18 passing GUI captures remain in `.local/release-checks/final-production-gui-20261229T033734Z/`. R1 was superseded after a separate installer acceptance failure; those GUI results never established installer acceptance. The table above records the fresh R2 run against the new executable hash.

@@ -10,7 +10,7 @@ Preview 4 is the latest published release. Preview 5 changes in this branch are 
 
 <p align="center"><img src="docs/media/ugn-preview5-launcher.png" width="960" alt="Actual UGN Worlds Preview 5 candidate launcher showing the Updates page on Windows"></p>
 
-*Actual Preview 5 candidate launcher, captured on Windows on December 28, 2026. This candidate is not yet published. See [GUI verification and scope](docs/ugn-preview5-gui-verification.md).*
+*Actual Preview 5 revision 2 candidate launcher, captured on Windows on December 28, 2026. This candidate is not yet published. See [GUI verification and scope](docs/ugn-preview5-gui-verification.md).*
 
 A native Rust Minecraft-compatible client and dedicated server developed from Horizon. Minecraft Java Edition ownership is required. No Minecraft files are distributed here.
 
