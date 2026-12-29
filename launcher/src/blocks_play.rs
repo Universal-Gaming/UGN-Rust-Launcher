@@ -650,14 +650,14 @@ impl Launcher {
         };
         let line = match &answered {
             Ok(()) if keep => format!(
-                "Horizon launcher: graphics API notice in {}: kept",
+                "UGN Rust Launcher: graphics API notice in {}: kept",
                 home.display()
             ),
             Ok(()) => format!(
-                "Horizon launcher: graphics API notice in {}: the earlier setting is back",
+                "UGN Rust Launcher: graphics API notice in {}: the earlier setting is back",
                 home.display()
             ),
-            Err(e) => format!("Horizon launcher: graphics API notice not answered: {e}"),
+            Err(e) => format!("UGN Rust Launcher: graphics API notice not answered: {e}"),
         };
         eprintln!("{line}");
         crate::console_page::keep_line(&mut self.prepare_log, &mut self.log_revision, line);
