@@ -1,0 +1,83 @@
+name: UGN public portable package
+on:
+  pull_request:
+    paths:
+      - tools/package_ugn_portable.py
+      - tools/test_package_ugn_portable.py
+      - tools/check_imports.py
+      - tools/check_pe_arch.py
+      - .github/workflows/ugn-portable.yml
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing public UGN-Launcher release tag
+        required: true
+        type: string
+      installer_sha256:
+        description: Independently verified installer SHA-256 from that exact release
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s tools -p test_package_ugn_portable.py -v
+  portable:
+    if: github.event_name == 'workflow_dispatch'
+    needs: regression
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      UGN_SOURCE_RELEASE: ${{ inputs.release_tag }}
+      UGN_INSTALLER_SHA256: ${{ inputs.installer_sha256 }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch and verify the specified existing public installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:UGN_SOURCE_RELEASE -notmatch '^ugn-worlds-(preview-\d+-\d{8}|v\d+\.\d+\.\d+(-preview\.\d+)?)$') { throw 'Invalid official release tag' }
+          if ($env:UGN_INSTALLER_SHA256 -cnotmatch '^[0-9a-f]{64}$') { throw 'Invalid SHA-256' }
+          gh release download $env:UGN_SOURCE_RELEASE --repo Universal-Gaming/UGN-Launcher --pattern UGN-Worlds-Setup-Windows-x64.exe --dir inputs
+          if ($LASTEXITCODE -ne 0) { throw 'Public installer download failed' }
+          $actual = (Get-FileHash -LiteralPath inputs/UGN-Worlds-Setup-Windows-x64.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -cne $env:UGN_INSTALLER_SHA256) { throw 'Installer release checksum mismatch' }
+      - name: Locate the licensed x64 release CRT redistributables
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $visualStudio = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$visualStudio) { throw 'MSVC redistributable directory is unavailable' }
+          $redist = Join-Path $visualStudio 'VC/Redist/MSVC'
+          $candidates = Get-ChildItem -LiteralPath $redist -Directory | Where-Object { $_.Name -match '^\d+\.\d+\.\d+$' } | Sort-Object { [version]$_.Name } -Descending
+          $crt = $candidates | ForEach-Object { Get-ChildItem -LiteralPath (Join-Path $_.FullName 'x64') -Directory -Filter 'Microsoft.VC*.CRT' -ErrorAction SilentlyContinue } | Select-Object -First 1
+          if (!$crt) { throw 'No licensed x64 release CRT directory found' }
+          $runtime = Get-Item -LiteralPath (Join-Path $crt.FullName 'vcruntime140.dll')
+          if ([version]$runtime.VersionInfo.FileVersion -lt [version]'14.51.36231.0') { throw 'The runner CRT predates the verified native game compiler. Use a runner with the required supported MSVC redistributables.' }
+          "UGN_CRT_DIRECTORY=$($crt.FullName)" | Add-Content $env:GITHUB_ENV
+      - name: Create and verify the complete public portable ZIP
+        shell: pwsh
+        run: python tools/package_ugn_portable.py --installer inputs/UGN-Worlds-Setup-Windows-x64.exe --installer-sha256 $env:UGN_INSTALLER_SHA256 --vc-runtime-dir $env:UGN_CRT_DIRECTORY --out dist/portable
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UGN-Worlds-Portable-review
+          path: dist/portable/*
+          if-no-files-found: error
+          retention-days: 30
+# This workflow emits review artifacts only. Release publication and fresh-player
+# authentication / clean-Windows acceptance remain explicit separate gates.
