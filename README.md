@@ -8,6 +8,10 @@
 
 Preview 4 is the latest published release. Preview 5 changes in this branch are under verification and have not been published. Download only artifacts attached to the official UGN-Launcher releases and compare their SHA-256 checksums. Players do not need Rust or a development environment.
 
+<p align="center"><img src="docs/media/ugn-preview5-launcher.png" width="960" alt="Actual UGN Worlds Preview 5 candidate launcher showing the Updates page on Windows"></p>
+
+*Actual Preview 5 candidate launcher, captured on Windows on December 28, 2026. This candidate is not yet published. See [GUI verification and scope](docs/ugn-preview5-gui-verification.md).*
+
 A native Rust Minecraft-compatible client and dedicated server developed from Horizon. Minecraft Java Edition ownership is required. No Minecraft files are distributed here.
 
 This checkout continues the published Windows launcher source `bc71cb6d40a50dfc771f8c91b190cedaab5922f6` in an isolated release worktree. The older `development/preview-1` checkout and its uncommitted work remain preserved. Android development has a separate branch; no verified Android download is available.
