@@ -85,15 +85,24 @@ impl Launcher {
                     self.auth_busy.remove(&uuid);
                     self.auth_progress.remove(&uuid);
                     if self.accounts.find(&uuid).is_some() {
-                        if status.state == account::session::State::Ready {
-                            self.owner = Some(true);
-                        }
-                        self.auth_status.insert(uuid, status);
+                        self.auth_status.insert(uuid.clone(), status);
                         // A refresh may have saved a new name or skin: show it now.
                         let saved = Accounts::load();
                         if saved != self.accounts {
+                            let selection_changed = saved.selected != self.accounts.selected;
                             self.accounts = saved;
                             self.load_profile_heads();
+                            if selection_changed {
+                                self.owner = self.selected_owner_from_status();
+                            }
+                        }
+                        if self
+                            .accounts
+                            .selected()
+                            .or_else(|| self.accounts.accounts.first())
+                            .is_some_and(|account| account.uuid == uuid)
+                        {
+                            self.owner = self.selected_owner_from_status();
                         }
                     }
                 }
@@ -182,6 +191,11 @@ impl Launcher {
                 Msg::Progress(tag, p) => {
                     self.bar = (self.bar.1, p);
                     self.installing = Some((tag, p));
+                }
+                Msg::PreparationProgress(fraction) => {
+                    if self.preparing {
+                        self.prepare_fraction = Some(fraction.clamp(0.0, 1.0));
+                    }
                 }
                 Msg::Installed(tag, result) => {
                     self.installing = None;
@@ -485,7 +499,24 @@ impl Launcher {
                 }
                 // Old versions log their session; it never reaches the window.
                 Msg::Line(_, line) if line.contains("Session ID is") => {}
-                Msg::Line(job, line) => {
+                Msg::Line(job, mut line) => {
+                    if job == Job::Prepare {
+                        if let Ok(event) = serde_json::from_str::<serde_json::Value>(&line) {
+                            if let Some(fraction) = event.get("fraction").and_then(|v| v.as_f64()) {
+                                if self.preparing && fraction.is_finite() {
+                                    self.prepare_fraction = Some(fraction.clamp(0.0, 1.0) as f32);
+                                }
+                                continue;
+                            }
+                            if let Some(message) = event
+                                .get("message")
+                                .or_else(|| event.get("error"))
+                                .and_then(|v| v.as_str())
+                            {
+                                line = message.to_owned();
+                            }
+                        }
+                    }
                     if job == Job::Client && line.starts_with(perf::GAME_FIRST_FRAME) {
                         if let Some(pressed) = self.play_pressed.take() {
                             self.perf
@@ -509,6 +540,7 @@ impl Launcher {
                     match job {
                         Job::Prepare => {
                             self.preparing = false;
+                            self.prepare_fraction = None;
                             let tag = self.prepare_tag.take();
                             let error =
                                 prepare_outcome(error, tag.as_deref(), backend::check_prepared);
@@ -669,8 +701,18 @@ impl Launcher {
                     self.accounts = Accounts::load();
                     self.load_profile_heads();
                     self.load_auth_statuses(false);
-                    // Sign-in refuses accounts that don't own the game.
-                    self.owner = Some(true);
+                    // A targeted renewal can complete for an account that is not selected.
+                    // Only the playing account's entitlement changes the normal Play state.
+                    self.owner = if self
+                        .accounts
+                        .selected()
+                        .or_else(|| self.accounts.accounts.first())
+                        .is_some_and(|selected| selected.uuid == account.uuid)
+                    {
+                        Some(true)
+                    } else {
+                        self.selected_owner_from_status()
+                    };
                     self.owner_screen_open = false;
                     self.client_error = None;
                     if !self.settings.owner_notice_seen {

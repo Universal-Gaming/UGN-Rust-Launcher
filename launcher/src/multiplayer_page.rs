@@ -207,7 +207,7 @@ impl Launcher {
             .flex()
             .flex_col()
             .gap(px(8.))
-            .child(self.online_provider_card(online_provider_ui::Placement::Multiplayer, cx));
+            .child(self.ugn_client_card(cx));
         if let Some(e) = self.multiplayer.error.clone() {
             section = section.child(notice(e, &t));
         }

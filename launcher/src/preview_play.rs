@@ -17,6 +17,11 @@ pub fn enable() {
     REQUESTED.store(true, Ordering::Release);
 }
 
+/// Normal authenticated play must never inherit a prior diagnostic launch's permission.
+pub fn disable() {
+    REQUESTED.store(false, Ordering::Release);
+}
+
 pub fn requested() -> bool {
     REQUESTED.load(Ordering::Acquire)
 }
@@ -70,6 +75,11 @@ mod tests {
             assert!(requested());
             assert!(enabled(preview::TAG));
             assert!(crate::developer_offline::enabled(preview::TAG));
+            disable();
+            assert!(!requested());
+            assert!(!enabled(preview::TAG));
+            assert!(!crate::developer_offline::enabled(preview::TAG));
+            enable();
             for tag in ["developer-local", "v2026.11.10", "nightly-abcdef", "java"] {
                 assert!(!available(tag));
                 assert!(!enabled(tag));

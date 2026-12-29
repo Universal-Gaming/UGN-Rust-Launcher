@@ -26,7 +26,7 @@ pub(super) fn preview_play_press(
 }
 
 impl Launcher {
-    pub(super) fn local_preview_selected(&self) -> bool {
+    pub(super) fn bundled_client_selected(&self) -> bool {
         self.selected_instance().is_some_and(|i| i.java.is_none())
             && self
                 .selected()
@@ -35,18 +35,13 @@ impl Launcher {
 
     /// Normal Play enters the approved authenticated game, with its title menu.
     /// Local preview capability never silently changes this primary action.
-    pub(super) fn play_from_primary_button(&mut self, cx: &mut Context<Self>) {
-        if self.local_preview_selected() {
-            self.play_online(cx);
-        } else {
-            self.play();
-        }
+    pub(super) fn play_from_primary_button(&mut self, _cx: &mut Context<Self>) {
+        self.play();
     }
 
     /// This explicit secondary action is the only GUI action enabling local test mode.
     pub(super) fn play_local_preview(&mut self) {
-        if !self.local_preview_selected()
-            || self.online_provider_active()
+        if !self.bundled_client_selected()
             || self.client.is_some()
             || self.starting_client.is_some()
             || self.preparing
@@ -54,7 +49,7 @@ impl Launcher {
             return;
         }
         horizon_launcher::preview_play::enable();
-        self.play();
+        self.play_selected();
     }
 
     pub(super) fn handle_game_session(

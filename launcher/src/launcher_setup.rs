@@ -212,6 +212,7 @@ impl Launcher {
             settings_save_error: migration_error,
             links: backend::Links::default(),
             preparing: false,
+            prepare_fraction: None,
             prepare_log: VecDeque::new(),
             log_revision: 0,
             prepare_error: None,
@@ -228,7 +229,6 @@ impl Launcher {
             root_focus: cx.focus_handle(),
             microsoft_identity: IdentityManager::new(),
             microsoft_identity_status: IdentityStatus::SignedOut,
-            online_provider: Default::default(),
             launcher_updates: Default::default(),
             legacy_accounts_expanded: false,
             palette: None,
@@ -350,7 +350,7 @@ impl Launcher {
             std::thread::spawn(move || {
                 let store = account::store();
                 let _ = keychain_tx.send(Msg::Keychain(account::no_keychain()));
-                let _ = keychain_tx.send(Msg::Owner(accounts.has_owner(store)));
+                let _ = keychain_tx.send(Msg::Owner(accounts.has_selected_owner(store)));
             });
             std::thread::spawn(move || {
                 let reused = backend::reuse_prepared_everywhere();

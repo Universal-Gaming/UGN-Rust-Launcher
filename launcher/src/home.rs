@@ -33,7 +33,7 @@ impl Launcher {
             |i| i.name.as_str(),
         );
         let mut what = vec![format!("Minecraft: Java Edition {game}")];
-        let local_preview = self.local_preview_selected();
+        let local_preview = horizon_launcher::preview_play::requested();
         if local_preview {
             what.push(tr("UGN Worlds Preview 1").into());
         }
@@ -237,7 +237,6 @@ impl Launcher {
     /// `ready`: prepared, or a Java instance (its game comes with Play).
     pub(super) fn home_actions(&self, ready: bool, java: bool, cx: &mut Context<Self>) -> Div {
         let t = self.theme;
-        let local_preview = !java && self.local_preview_selected();
         let state = self.selected_game_state();
         let any_game_active = !matches!(state, SelectedGameState::Idle);
         let is_selected_starting = matches!(state, SelectedGameState::SelectedStarting);
@@ -318,28 +317,15 @@ impl Launcher {
                         self.play_step.now().unwrap_or(tr("Starting")).to_owned()
                     }
                     SelectedGameState::SelectedRunning { .. } => tr("Running").to_string(),
-                    _ if local_preview => self.online_play_label().to_string(),
                     _ => tr("Play").to_string(),
                 }))
         };
-        let press = if local_preview {
-            if self.online_play_ready() && !any_game_active {
-                PlayPress::Play
-            } else {
-                PlayPress::Nothing
-            }
-        } else {
-            developer_play::preview_play_press(
-                false,
-                ready,
-                if horizon_launcher::developer_offline::selected() {
-                    Some(true)
-                } else {
-                    self.owner
-                },
-                self.preparing || any_game_active || self.pending_build_import.is_some(),
-            )
-        };
+        let press = developer_play::preview_play_press(
+            false,
+            ready,
+            self.owner,
+            self.preparing || any_game_active || self.pending_build_import.is_some(),
+        );
         match press {
             PlayPress::Nothing => play = disabled(play),
             PlayPress::Play => {

@@ -12,6 +12,8 @@ pub enum Msg {
     StableRetry(Release),
     Links(Links),
     Progress(String, f32),
+    /// Actual native resource preparation progress, separate from version installation.
+    PreparationProgress(f32),
     Installed(String, Result<(), String>),
     /// A version's files are gone (or could not be deleted).
     Removed(String, Result<(), String>),
@@ -30,7 +32,7 @@ pub enum Msg {
     /// None when secrets are kept in the OS keychain, else what to say: they last only until
     /// the launcher closes, and why.
     Keychain(Option<String>),
-    /// Whether an account in the launcher owned the game at its last check (the owner gate).
+    /// Whether the selected game account owned the game at its last check.
     Owner(bool),
     /// Credential-free result from a background account operation.
     AccountStatus(String, u64, crate::account::session::Status),

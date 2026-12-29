@@ -107,11 +107,11 @@ impl Launcher {
         page(
             "ugn-page-accounts",
             "Accounts",
-            "UGN profile identity and the compatibility account have separate purposes.",
+            "Sign in with the Microsoft account that owns Minecraft: Java Edition.",
             &t,
         )
         .child(accounts)
-        .child(self.online_provider_card(online_provider_ui::Placement::Home, cx))
+        .child(self.ugn_client_card(cx))
     }
 
     pub(super) fn preview_updates_page(&mut self, cx: &mut Context<Self>) -> Div {

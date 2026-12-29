@@ -440,6 +440,7 @@ impl Launcher {
     }
 
     pub(super) fn prepare_and_play(&mut self) {
+        horizon_launcher::preview_play::disable();
         if self.pending_build_import.is_some() || self.play_blocked_by_migration() {
             return;
         }
@@ -450,18 +451,6 @@ impl Launcher {
         else {
             return;
         };
-        if horizon_launcher::preview_play::requested() {
-            self.play();
-            return;
-        }
-        if self.local_preview_selected() {
-            self.client_error = Some(
-                horizon_launcher::preview_play::require_prepared(&tag)
-                    .err()
-                    .unwrap_or_else(|| tr(developer_play::LOCAL_PREVIEW_PREPARE).into()),
-            );
-            return;
-        }
         self.client_error = None;
         if self.prepare_version(tag.clone(), backend::MinecraftFrom::Install) {
             self.play_when_prepared = Some((tag, instance));
@@ -522,7 +511,10 @@ impl Launcher {
                         backend::spawn(Job::Prepare, cmd, tx.clone()).map(|_running| false)
                     }
                     backend::Preparer::InProcess(options) => {
-                        backend::prepare_in_process(&options, &log).map(|_| true)
+                        backend::prepare_in_process_with_progress(&options, &log, &|fraction| {
+                            let _ = tx.send(Msg::PreparationProgress(fraction));
+                        })
+                        .map(|_| true)
                     }
                 });
             match result {
@@ -537,12 +529,19 @@ impl Launcher {
             }
         });
         self.preparing = true;
+        self.prepare_fraction = Some(0.0);
         self.prepare_started = Some(Instant::now());
         self.download_seen = None;
         true
     }
 
     pub(crate) fn play(&mut self) {
+        horizon_launcher::preview_play::disable();
+        self.play_selected();
+    }
+
+    /// Shared mechanics; only the explicit local-test action keeps its restricted capability.
+    pub(super) fn play_selected(&mut self) {
         if self.pending_build_import.is_some() {
             return;
         }
@@ -966,7 +965,7 @@ impl Launcher {
                 let _ = tx.send(Msg::AccountRemoved(
                     uuid,
                     generation,
-                    Ok(Accounts::load().has_owner(account::store())),
+                    Ok(Accounts::load().has_selected_owner(account::store())),
                 ));
             }
         });

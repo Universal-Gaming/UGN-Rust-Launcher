@@ -78,7 +78,6 @@ mod native_registry_consent;
 mod nav_strip;
 mod new_instance;
 mod notes_cache;
-mod online_provider_ui;
 mod owner_page;
 mod packs_page;
 mod pad_nav;
@@ -102,6 +101,7 @@ mod switch_page;
 mod theme;
 mod themes_page;
 mod titlebar;
+mod ugn_client_ui;
 mod wardrobe_page;
 mod welcome;
 mod while_playing;
@@ -499,6 +499,7 @@ struct Launcher {
     /// The Discord, sponsor and website links: built in until links.json on main has been read.
     links: backend::Links,
     preparing: bool,
+    prepare_fraction: Option<f32>,
     prepare_log: VecDeque<String>,
     /// Lines received from the game and the preparer since the launcher started: it only grows,
     /// so it moves when a line arrives even while `prepare_log` is full and its length stays.
@@ -532,8 +533,6 @@ struct Launcher {
     /// UGN's Microsoft identity is separate from the inherited game accounts and ownership.
     microsoft_identity: IdentityManager,
     microsoft_identity_status: IdentityStatus,
-    /// Approved online compatibility provider, independently of local preview and UGN identity.
-    online_provider: online_provider_ui::OnlineProviderUi,
     /// UGN release notices never replace this fork with an upstream launcher.
     launcher_updates: launcher_updates_ui::LauncherUpdatesUi,
     legacy_accounts_expanded: bool,
@@ -551,7 +550,7 @@ struct Launcher {
     sign_in_state: Option<SignInState>,
     /// What to say when the keychain doesn't keep sign-ins ([`account::no_keychain`]).
     keychain: Option<String>,
-    /// Whether an account here owns the game, by the keychain's last answers (the owner gate);
+    /// Whether the selected game account owns the game, by its last private ownership answer;
     /// none until the keychain has been read.
     owner: Option<bool>,
     /// Play was refused (or Home's Sign in pressed): the owner gate's screen is open.

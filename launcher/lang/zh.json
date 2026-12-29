@@ -2226,5 +2226,14 @@
   "Hide UGN identity": "隐藏 UGN 身份",
   "This optional UGN identity does not verify Minecraft ownership or enable game access.": "此可选的 UGN 身份不会验证 Minecraft 所有权，也不会授予游戏访问权限。",
   "Minecraft account": "Minecraft 账户",
-  "Sign in with the Microsoft account that owns Minecraft: Java Edition. UGN Worlds verifies ownership before preparing or starting the game.": "请使用拥有 Minecraft: Java Edition 的 Microsoft 账户登录。UGN Worlds 会在准备或启动游戏前验证所有权。"
+  "Sign in with the Microsoft account that owns Minecraft: Java Edition. UGN Worlds verifies ownership before preparing or starting the game.": "请使用拥有 Minecraft: Java Edition 的 Microsoft 账户登录。UGN Worlds 会在准备或启动游戏前验证所有权。",
+  "Installing required game files…": "正在安装所需的游戏文件…",
+  "Installing required game files… {percent}%": "正在安装所需的游戏文件… {percent}%",
+  "Required files are ready. Play starts the UGN Worlds client.": "所需文件已准备就绪。点击开始游戏即可启动 UGN Worlds 客户端。",
+  "UGN Worlds will download, verify and prepare the required game files.": "UGN Worlds 将下载、验证并准备所需的游戏文件。",
+  "Verify and repair files": "验证并修复文件",
+  "Install required files": "安装所需文件",
+  "UGN Worlds installation": "UGN Worlds 安装",
+  "Game files are obtained from authorized sources after ownership verification.": "验证游戏所有权后，将从授权来源获取游戏文件。",
+  "Sign in with the Microsoft account that owns Minecraft: Java Edition.": "请使用拥有 Minecraft：Java 版的 Microsoft 账户登录。"
 }

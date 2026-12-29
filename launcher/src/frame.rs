@@ -1099,11 +1099,11 @@ impl Launcher {
             .child(keyboard(chip, &t))
             .children(self.glass_account_menu(cx));
 
-        // UGN identity is independent of the inherited player's game account.
-        let identity_label = match &self.microsoft_identity_status {
-            IdentityStatus::SignedIn(profile) => microsoft_identity_ui::account_name(profile),
-            _ => tr("Sign in with Microsoft").to_string(),
-        };
+        let identity_label = self
+            .accounts
+            .selected()
+            .map(|account| account.name.clone())
+            .unwrap_or_else(|| tr("Sign in with Microsoft").to_string());
         let sign_in = Some({
             keyboard(
                 div()
