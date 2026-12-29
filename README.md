@@ -29,6 +29,8 @@ Verified downloads will be announced in the [official release archive](https://g
 
 The intended first-run flow stays in UGN: sign in using Microsoft's normal browser/device-code page, verify the selected Minecraft account's ownership, install/prepare authorized resources, then launch the native client. The existing UGN public app has been renamed for UGN Rust Launcher and configured for public device flow. This does not establish Xbox/Minecraft approval, game ownership or a successful end-to-end game session; those checks remain pending. Never send passwords, access tokens, client secrets or account files in an issue.
 
+Maintainers can use the [Windows candidate build guide](docs/ugn-build-candidate.md) to run the hosted workflow against the development branch and obtain review artifacts. This build path does not publish a release or replace account and clean Windows acceptance testing.
+
 ## Source and contributing
 
 The existing source uses inherited technical crate and directory names. [Architecture](docs/architecture.md), [native build documentation](docs/native-client.md), [developer documentation](docs/README.md) and [contribution guidelines](CONTRIBUTING.md) describe that foundation; their upstream feature descriptions are not a verification claim for this fork.
