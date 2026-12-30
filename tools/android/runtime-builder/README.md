@@ -68,6 +68,23 @@ the source date to the official source commit, retains failure logs, generates t
 MethodHandle/JLI trace, builds a runtime from target modules, and records source,
 tool and actual output hashes. It performs no resource or account downloads.
 
+An operator can pre-extract and configure with `--wait-for-build-slot`. Immediately
+before target `make`, the producer atomically saves `awaiting_build_slot: true`
+and `target_make_started: false`, then accepts exactly one stdin line:
+`UGN_JRE_BUILD_SLOT_GRANTED`. EOF, unexpected text or interrupted input refuses
+target compilation. `--configure-only` still exits incomplete without waiting;
+the ordinary fully authorized invocation retains its existing behavior.
+This is a developer resource-queue control, never an account or entitlement grant.
+
+For the Windows-hosted producer, keep an independent host disk guard active:
+at least 5 GiB free before starting/resuming and a check every 30 seconds. Capture
+the full container ID from this producer's own successful `docker create`, bind
+it to a unique run label, and stop only that ID on reserve failure or operator
+abort. Preserve all source/tool archives, build evidence and failed work. While
+another heavy build owns the queue, keep this container at one CPU/1536 MiB and
+withhold stdin acknowledgement. Raise only this container's limit after the
+operator grants the slot; no file disappearance or automatic lock release grants it.
+
 ## Offline Android fixture
 
 Only a released runtime passing complete ABI/dependency/16 KiB inspection can

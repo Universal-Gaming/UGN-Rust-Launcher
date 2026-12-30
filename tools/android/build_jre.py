@@ -15,6 +15,7 @@ import posixpath
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 import zipfile
 
@@ -27,6 +28,38 @@ except ImportError:
 
 LOCK = Path(__file__).with_name("jre-inputs.lock.json")
 TARGETS = {"arm64-v8a": "aarch64-linux-android", "x86_64": "x86_64-linux-android"}
+BUILD_SLOT_ACK = "UGN_JRE_BUILD_SLOT_GRANTED"
+
+
+def save_evidence(record, evidence):
+    temporary = record.with_suffix(".tmp")
+    temporary.write_text(json.dumps(evidence, indent=2) + "\n")
+    temporary.replace(record)
+
+
+def begin_target_build(evidence, record, *, configure_only=False, wait_for_slot=False, stream=None):
+    """Persist configure state, optionally await one exact developer acknowledgement."""
+    require(evidence.get("configure_passed") is True, "Configure must succeed before target make")
+    require(evidence.get("target_make_started") is False, "Target make already started")
+    save_evidence(record, evidence)
+    if configure_only:
+        evidence["note"] = "Configure-only preflight; no target make, runtime, Android execution or distribution acceptance."
+        save_evidence(record, evidence)
+        return False
+    if wait_for_slot:
+        evidence["awaiting_build_slot"] = True
+        save_evidence(record, evidence)
+        print(json.dumps({"awaiting_build_slot": True, "target_make_started": False}), flush=True)
+        try:
+            value = (stream if stream is not None else sys.stdin).readline(len(BUILD_SLOT_ACK) + 2)
+            require(value == BUILD_SLOT_ACK + "\n", "Target build slot was not acknowledged; refusing make")
+            evidence["build_slot_acknowledged"] = True
+        finally:
+            evidence["awaiting_build_slot"] = False
+            save_evidence(record, evidence)
+    evidence["target_make_started"] = True
+    save_evidence(record, evidence)
+    return True
 
 
 def digest(path, algorithm="sha256"):
@@ -119,9 +152,11 @@ def build(args):
                 "android_patch_source": lock["android_patch"]["commit"],
                 "builder_image": args.builder_image, "inputs": inputs,
                 "recipe_sha256": digest(Path(__file__)), "input_lock_sha256": digest(LOCK),
-                "target_api": 26, "jobs": 1, "target_link_flags": lock["build_policy"]["all_target_linker_flags"]}
+                "target_api": 26, "jobs": 1, "target_link_flags": lock["build_policy"]["all_target_linker_flags"],
+                "awaiting_build_slot": False, "target_make_started": False,
+                "build_slot_acknowledged": False, "build_slot_gate_enabled": args.wait_for_build_slot}
     record = args.work / "build-evidence.json"
-    record.write_text(json.dumps(evidence, indent=2) + "\n")
+    save_evidence(record, evidence)
     try:
         source = unpack(args.inputs / lock["jdk"]["filename"], args.work / "jdk-source")
         patch_source = unpack(args.inputs / lock["android_patch"]["filename"], args.work / "patch-source")
@@ -194,8 +229,8 @@ def build(args):
                                ("cups/cups.h", "cups/ppd.h", "fontconfig/fontconfig.h")}
         run(configure, source, env, log)
         evidence["configure_passed"] = True
-        if args.configure_only:
-            evidence["note"] = "Configure-only preflight; no target make, runtime, Android execution or distribution acceptance."
+        if not begin_target_build(evidence, record, configure_only=args.configure_only,
+                                  wait_for_slot=args.wait_for_build_slot):
             return evidence
         run(["make", "CONF=ugn-android-" + args.abi, "JOBS=1", "images"], source, env, log)
         compiled = source / ("build/ugn-android-" + args.abi)
@@ -234,7 +269,7 @@ def build(args):
         evidence.update(completed=False, error_type=type(error).__name__)
         raise
     finally:
-        record.write_text(json.dumps(evidence, indent=2) + "\n")
+        save_evidence(record, evidence)
     return evidence
 
 
@@ -246,6 +281,7 @@ def main():
     parser.add_argument("--headers", type=Path, default=Path("/usr/include"))
     parser.add_argument("--builder-image", required=True)
     parser.add_argument("--configure-only", action="store_true", help="Stop before any target compilation; evidence stays incomplete")
+    parser.add_argument("--wait-for-build-slot", action="store_true", help="Developer producer: after configure, require one exact stdin acknowledgement before make")
     args = parser.parse_args()
     args.inputs = args.inputs.resolve(); args.work = args.work.resolve(); args.headers = args.headers.resolve()
     result = build(args)
