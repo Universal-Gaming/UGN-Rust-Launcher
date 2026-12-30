@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=Horizon
-Comment=Minecraft: Java Edition 26.3, rewritten in Rust
+Name=UGN Rust Launcher
+Comment=UGN Rust Launcher native client
 Exec=horizon-client
-Icon=horizon
+Icon=ugn-rust-launcher
 Terminal=false
 Categories=Game;
 StartupWMClass=horizon

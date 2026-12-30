@@ -1940,6 +1940,8 @@
   "Couldn't get the list of UGN Rust Launcher versions.": "无法获取 UGN Rust Launcher 版本列表。",
   "Couldn't load UGN Rust Launcher' versions. {error}": "无法加载 UGN Rust Launcher 版本。{error}",
   "Developed by UGN Studios": "由 UGN Studios 开发",
+  "Install, prepare and play with UGN Rust Launcher by UGN Studios.": "使用 UGN Studios 开发的 UGN Rust Launcher 安装、准备并游玩。",
+  "Desktop entry ownership could not be verified": "无法验证应用程序菜单文件的归属。",
   "Game ownership checks apply to this inherited runtime. UGN Rust Launcher Microsoft sign-in does not satisfy those checks.": "此继承的运行时仍需验证游戏所有权。UGN Rust Launcher 的 Microsoft 登录不能替代这些验证。",
   "Help make UGN Rust Launcher faster and steadier?": "愿意帮助 UGN Rust Launcher 变得更快、更稳定吗？",
   "Hide Minecraft compatibility accounts": "隐藏 Minecraft 兼容性账户",

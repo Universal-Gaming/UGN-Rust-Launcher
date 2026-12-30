@@ -1,54 +1,39 @@
 //! Linux: the launcher puts itself in the applications menu. It writes
-//! `applications/horizon-launcher.desktop` (pointing at wherever the binary is now) and Horizon's
+//! `applications/horizon-launcher.desktop` (pointing at wherever the binary is now) and UGN's
 //! icon into the `hicolor` theme, under `$XDG_DATA_HOME` (`~/.local/share` by default), so no root
 //! is needed; `horizon.desktop` (hidden from menus) gives the game's window its icon on Wayland.
 //! A release build writes it when it starts only if there is no entry yet or the one there starts
 //! a program that is gone ([`repair`]), so a development or test build never takes over a working
-//! entry. Turning the Settings switch on (or `horizon-launcher desktop-entry`) points it at this
-//! binary whatever is there ([`install`]); the switch off and `desktop-entry --remove` take it all
-//! away again.
+//! entry. Installation and removal preserve unowned or modified menu/icon files;
+//! only unchanged files in UGN's ownership inventory may be replaced or removed.
+#[path = "desktop/ownership.rs"]
+mod ownership;
 use std::ffi::OsStr;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// The icon theme sizes, as `packaging/icons/hicolor` holds them (`cargo run -p xtask -- icons`).
-const ICONS: [(&str, &[u8]); 9] = [
-    (
-        "16x16",
-        include_bytes!("../../packaging/icons/hicolor/16x16/apps/horizon.png"),
-    ),
-    (
-        "24x24",
-        include_bytes!("../../packaging/icons/hicolor/24x24/apps/horizon.png"),
-    ),
-    (
-        "32x32",
-        include_bytes!("../../packaging/icons/hicolor/32x32/apps/horizon.png"),
-    ),
-    (
-        "48x48",
-        include_bytes!("../../packaging/icons/hicolor/48x48/apps/horizon.png"),
-    ),
+/// Owned UGN artwork, with a scalable icon for the smaller menu sizes.
+const ICONS: [(&str, &[u8]); 5] = [
     (
         "64x64",
-        include_bytes!("../../packaging/icons/hicolor/64x64/apps/horizon.png"),
+        include_bytes!("../../crates/horizon-theme/icons/ugn-rust-launcher-64.png"),
     ),
     (
         "128x128",
-        include_bytes!("../../packaging/icons/hicolor/128x128/apps/horizon.png"),
+        include_bytes!("../../crates/horizon-theme/icons/ugn-rust-launcher-128.png"),
     ),
     (
         "256x256",
-        include_bytes!("../../packaging/icons/hicolor/256x256/apps/horizon.png"),
+        include_bytes!("../../crates/horizon-theme/icons/ugn-rust-launcher-256.png"),
     ),
     (
         "512x512",
-        include_bytes!("../../packaging/icons/hicolor/512x512/apps/horizon.png"),
+        include_bytes!("../../crates/horizon-theme/icons/ugn-rust-launcher-512.png"),
     ),
     (
         "scalable",
-        include_bytes!("../../packaging/icons/hicolor/scalable/apps/horizon.svg"),
+        include_bytes!("../../crates/horizon-theme/icons/ugn-rust-launcher.svg"),
     ),
 ];
 
@@ -99,18 +84,20 @@ pub fn launcher_entry(exe: &Path) -> String {
     format!(
         "[Desktop Entry]\n\
          Type=Application\n\
-         Name=Horizon\n\
+         Name={name}\n\
          GenericName=Game launcher\n\
-         Comment=Install, prepare and play Horizon, Minecraft: Java Edition {minecraft} rewritten in Rust\n\
+         Comment={comment}\n\
          Exec={}\n\
          TryExec={}\n\
-         Icon=horizon\n\
+         Icon=ugn-rust-launcher\n\
          Terminal=false\n\
          Categories=Game;\n\
          StartupWMClass=horizon-launcher\n",
         exec_value(exe),
         exe.display(),
-        minecraft = horizon_platform::version::VANILLA_VERSION,
+        name = crate::i18n::tr("UGN Rust Launcher"),
+        comment =
+            crate::i18n::tr("Install, prepare and play with UGN Rust Launcher by UGN Studios."),
     )
 }
 
@@ -128,9 +115,9 @@ fn files(data: &Path, exe: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     ];
     for (size, bytes) in ICONS {
         let name = if size == "scalable" {
-            "horizon.svg"
+            "ugn-rust-launcher.svg"
         } else {
-            "horizon.png"
+            "ugn-rust-launcher.png"
         };
         out.push((
             data.join("icons/hicolor")
@@ -143,35 +130,15 @@ fn files(data: &Path, exe: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     out
 }
 
-/// Writes whatever is missing or out of date (a moved binary changes the entry). Returns
-/// whether anything was written.
+/// Writes missing or unchanged owned files. Unowned/modified files stay intact.
+/// Returns whether anything was written.
 pub fn install_in(data: &Path, exe: &Path) -> io::Result<bool> {
-    let mut wrote = false;
-    for (path, bytes) in files(data, exe) {
-        if fs::read(&path).ok().as_deref() == Some(&bytes[..]) {
-            continue;
-        }
-        if let Some(dir) = path.parent() {
-            fs::create_dir_all(dir)?;
-        }
-        // Written beside and renamed, so a menu never reads half an entry.
-        let temp = path.with_extension("horizon-tmp");
-        fs::write(&temp, &bytes)?;
-        fs::rename(&temp, &path)?;
-        wrote = true;
-    }
-    Ok(wrote)
+    ownership::install(data, exe)
 }
 
-/// Removes every file `install_in` writes (the folders stay: other apps share them).
+/// Removes only unchanged owned files (shared folders and custom files stay).
 pub fn remove_in(data: &Path) -> io::Result<()> {
-    for (path, _) in files(data, Path::new("")) {
-        match fs::remove_file(&path) {
-            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
-            _ => {}
-        }
-    }
-    Ok(())
+    ownership::remove(data)
 }
 
 /// The program an entry starts: its `TryExec`, else the first word of its `Exec` (unquoted as
@@ -253,14 +220,14 @@ fn target_exists(program: &str, path: Option<&OsStr>) -> bool {
     path.is_some_and(|dirs| std::env::split_paths(dirs).any(|dir| dir.join(program).is_file()))
 }
 
-/// Whether the launcher may write its entry by itself: there is none under `data`, or the one
-/// there starts a program that no longer exists (or has a broken `%` `Exec` line). An entry
-/// pointing at another launcher that still works is left alone.
+/// Whether the launcher may repair its own entry: there is none, or its unchanged
+/// owned entry points at a missing program. Unowned/modified entries stay intact.
 pub fn needs_repair_in(data: &Path, path: Option<&OsStr>) -> bool {
     match fs::read_to_string(data.join("applications").join(LAUNCHER_ENTRY)) {
         Ok(entry) => {
-            has_broken_percent_exec(&entry)
-                || !entry_target(&entry).is_some_and(|p| target_exists(&p, path))
+            ownership::owned_entry(data).unwrap_or(false)
+                && (has_broken_percent_exec(&entry)
+                    || !entry_target(&entry).is_some_and(|p| target_exists(&p, path)))
         }
         Err(e) => e.kind() == io::ErrorKind::NotFound,
     }
@@ -279,8 +246,7 @@ fn target_from(exe: &Path, appimage: Option<&Path>) -> PathBuf {
         .map_or_else(|| appimage.unwrap_or(exe).to_path_buf(), PathBuf::from)
 }
 
-/// Registers the launcher whatever entry is there: for the player turning it on (the Settings
-/// switch, `horizon-launcher desktop-entry`).
+/// Registers or updates UGN's owned entry, preserving existing unrelated files.
 pub fn install(exe: &Path) -> Result<bool, String> {
     let data = data_home().ok_or("No home folder to put the menu entry in.")?;
     install_in(&data, &target(exe)).map_err(|e| format!("{}: {e}", data.display()))
@@ -301,9 +267,9 @@ pub fn remove() -> Result<(), String> {
     remove_in(&data).map_err(|e| format!("{}: {e}", data.display()))
 }
 
-/// Whether the launcher's entry is there.
+/// Whether an unchanged UGN-owned launcher entry is present.
 pub fn installed() -> bool {
-    data_home().is_some_and(|d| d.join("applications").join(LAUNCHER_ENTRY).exists())
+    data_home().is_some_and(|data| ownership::owned_entry(&data).unwrap_or(false))
 }
 
 #[cfg(test)]
@@ -315,7 +281,7 @@ mod tests {
         let entry = launcher_entry(Path::new("/home/a b/Horizon \"x\"/horizon-launcher"));
         assert!(entry.contains("Exec=\"/home/a b/Horizon \\\"x\\\"/horizon-launcher\"\n"));
         assert!(entry.contains("TryExec=/home/a b/Horizon \"x\"/horizon-launcher\n"));
-        assert!(entry.contains("Icon=horizon\n"));
+        assert!(entry.contains("Icon=ugn-rust-launcher\n"));
 
         let percent = launcher_entry(Path::new("/home/u/Downloads/Horizon%20Launcher.AppImage"));
         assert!(
@@ -330,8 +296,8 @@ mod tests {
             Some("/home/u/Downloads/Horizon%20Launcher.AppImage")
         );
 
-        // An owned UGN entry with a valid TryExec but broken % Exec is flagged for repair,
-        // whereas a custom third-party entry is left alone.
+        // A familiar name or broken Exec cannot establish ownership. Both an
+        // unrecorded old entry and a custom third-party entry are preserved.
         let data = std::env::temp_dir().join(format!(
             "horizon-desktop-percent-repair-{}",
             std::process::id()
@@ -346,8 +312,9 @@ mod tests {
             "[Desktop Entry]\nName=UGN Rust Launcher\nExec=\"{}\"\nTryExec={target_unix}\n",
             target_unix.replace('%', "%%"),
         );
+        assert!(has_broken_percent_exec(&broken_entry));
         fs::write(apps.join(LAUNCHER_ENTRY), broken_entry).unwrap();
-        assert!(needs_repair_in(&data, None));
+        assert!(!needs_repair_in(&data, None));
 
         let custom_entry = format!(
             "[Desktop Entry]\nName=My Custom Launcher\nExec=\"/opt/other\"\nTryExec={target_unix}\n",
@@ -363,10 +330,10 @@ mod tests {
         let _ = fs::remove_dir_all(&data);
         assert!(install_in(&data, Path::new("/opt/a/horizon-launcher")).unwrap());
         assert!(!install_in(&data, Path::new("/opt/a/horizon-launcher")).unwrap());
-        let png = data.join("icons/hicolor/48x48/apps/horizon.png");
+        let png = data.join("icons/hicolor/64x64/apps/ugn-rust-launcher.png");
         assert!(fs::read(&png).unwrap().starts_with(b"\x89PNG"));
         assert!(data
-            .join("icons/hicolor/scalable/apps/horizon.svg")
+            .join("icons/hicolor/scalable/apps/ugn-rust-launcher.svg")
             .exists());
         assert!(install_in(&data, Path::new("/opt/b/horizon-launcher")).unwrap());
         let entry = fs::read_to_string(data.join("applications").join(LAUNCHER_ENTRY)).unwrap();
@@ -399,9 +366,8 @@ mod tests {
         assert_eq!(entry_target("[Desktop Entry]\nExec=\nTryExec=\n"), None);
     }
 
-    /// A build that starts never takes over an entry that works (a test or development build
-    /// started on a player's machine, 2026-10-23); it writes one only when there is none or the
-    /// program it starts is gone.
+    /// Startup repairs only absent or unchanged owned entries. It never takes
+    /// over an unowned entry, including one whose old target is gone.
     #[test]
     fn a_start_writes_the_entry_only_when_none_works() {
         let root =
@@ -422,14 +388,15 @@ mod tests {
         // So does one another launcher wrote, found on PATH or by its path.
         fs::write(&entry, "[Desktop Entry]\nExec=horizon-launcher %U\n").unwrap();
         assert!(!needs_repair_in(&data, path));
-        assert!(needs_repair_in(&data, None));
+        assert!(!needs_repair_in(&data, None));
         // The program is gone (a deleted target/ folder, a moved binary): write it again.
+        fs::remove_file(&entry).unwrap(); // reset this test's deliberately unowned fixture
         install_in(&data, &installed).unwrap();
         fs::remove_file(&installed).unwrap();
         assert!(needs_repair_in(&data, path));
-        // An entry that starts nothing is broken too.
+        // A custom edit is preserved even when it starts nothing.
         fs::write(&entry, "[Desktop Entry]\nName=Horizon\n").unwrap();
-        assert!(needs_repair_in(&data, path));
+        assert!(!needs_repair_in(&data, path));
         let _ = fs::remove_dir_all(&root);
     }
 
@@ -444,5 +411,97 @@ mod tests {
         // Quoted, so the space in the player's folder survives.
         assert!(launcher_entry(&target_from(exe, Some(appimage)))
             .contains("Exec=\"/home/a b/Horizon.AppImage\"\n"));
+    }
+
+    #[test]
+    fn unowned_entries_and_icons_survive_install_and_remove() {
+        let root = tempfile::tempdir().unwrap();
+        let data = root.path();
+        let menu = data.join("applications").join(LAUNCHER_ENTRY);
+        let icon = data.join("icons/hicolor/64x64/apps/ugn-rust-launcher.png");
+        let game = data.join("applications").join(GAME_ENTRY);
+        fs::create_dir_all(menu.parent().unwrap()).unwrap();
+        fs::create_dir_all(icon.parent().unwrap()).unwrap();
+        let custom = b"[Desktop Entry]\nName=My launcher\nExec=/missing/custom\n";
+        fs::write(&menu, custom).unwrap();
+        fs::write(&game, b"custom game entry").unwrap();
+        fs::write(&icon, b"custom icon").unwrap();
+        assert!(!needs_repair_in(data, None));
+        assert!(!install_in(data, Path::new("/opt/ugn/launcher")).unwrap());
+        remove_in(data).unwrap();
+        assert_eq!(fs::read(menu).unwrap(), custom);
+        assert_eq!(fs::read(game).unwrap(), b"custom game entry");
+        assert_eq!(fs::read(icon).unwrap(), b"custom icon");
+    }
+
+    #[test]
+    fn removing_owned_entries_preserves_custom_icons_and_other_files() {
+        let root = tempfile::tempdir().unwrap();
+        let data = root.path();
+        let custom_icon = data.join("icons/hicolor/64x64/apps/ugn-rust-launcher.png");
+        fs::create_dir_all(custom_icon.parent().unwrap()).unwrap();
+        fs::write(&custom_icon, b"pre-existing art").unwrap();
+        install_in(data, Path::new("/opt/ugn/launcher")).unwrap();
+        let changed_icon = data.join("icons/hicolor/128x128/apps/ugn-rust-launcher.png");
+        fs::write(&changed_icon, b"edited installed art").unwrap();
+        let other = data.join("applications/other.desktop");
+        fs::write(&other, b"other app").unwrap();
+        remove_in(data).unwrap();
+        assert!(!data.join("applications").join(LAUNCHER_ENTRY).exists());
+        assert!(!data.join("applications").join(GAME_ENTRY).exists());
+        assert!(!data
+            .join("icons/hicolor/256x256/apps/ugn-rust-launcher.png")
+            .exists());
+        assert_eq!(fs::read(custom_icon).unwrap(), b"pre-existing art");
+        assert_eq!(fs::read(changed_icon).unwrap(), b"edited installed art");
+        assert_eq!(fs::read(other).unwrap(), b"other app");
+    }
+
+    #[test]
+    fn a_retargeted_menu_keeps_its_icons_on_update_and_remove() {
+        let root = tempfile::tempdir().unwrap();
+        let data = root.path();
+        install_in(data, Path::new("/opt/ugn/launcher")).unwrap();
+        let menu = data.join("applications").join(LAUNCHER_ENTRY);
+        let retargeted = launcher_entry(Path::new("/opt/another/launcher"));
+        fs::write(&menu, &retargeted).unwrap();
+        let icon = data.join("icons/hicolor/64x64/apps/ugn-rust-launcher.png");
+        let original_icon = fs::read(&icon).unwrap();
+        assert!(!ownership::owned_entry(data).unwrap());
+        assert!(!install_in(data, Path::new("/opt/ugn/new-launcher")).unwrap());
+        remove_in(data).unwrap();
+        assert_eq!(fs::read_to_string(menu).unwrap(), retargeted);
+        assert_eq!(fs::read(icon).unwrap(), original_icon);
+    }
+
+    #[test]
+    fn a_modified_game_entry_keeps_the_icon_it_can_still_use() {
+        let root = tempfile::tempdir().unwrap();
+        let data = root.path();
+        install_in(data, Path::new("/opt/ugn/launcher")).unwrap();
+        let game = data.join("applications").join(GAME_ENTRY);
+        let custom = b"[Desktop Entry]\nExec=/another/game\nIcon=ugn-rust-launcher\n";
+        fs::write(&game, custom).unwrap();
+        let icon = data.join("icons/hicolor/64x64/apps/ugn-rust-launcher.png");
+        let original = fs::read(&icon).unwrap();
+        remove_in(data).unwrap();
+        assert_eq!(fs::read(game).unwrap(), custom);
+        assert_eq!(fs::read(icon).unwrap(), original);
+        assert!(!data.join("applications").join(LAUNCHER_ENTRY).exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_icon_directory_is_refused_before_any_publication() {
+        let root = tempfile::tempdir().unwrap();
+        let data = root.path().join("data");
+        let other = root.path().join("other");
+        fs::create_dir_all(&data).unwrap();
+        fs::create_dir_all(&other).unwrap();
+        fs::write(other.join("keep"), b"untouched").unwrap();
+        std::os::unix::fs::symlink(&other, data.join("icons")).unwrap();
+        assert!(install_in(&data, Path::new("/opt/ugn/launcher")).is_err());
+        assert!(!data.join("applications").exists());
+        assert_eq!(fs::read(other.join("keep")).unwrap(), b"untouched");
     }
 }
