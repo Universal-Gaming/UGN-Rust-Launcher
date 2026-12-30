@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   login:
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -18,6 +18,7 @@ jobs:
           distribution: temurin
           java-version: '21'
       - name: Check Azure registration and Android callback
+        shell: bash
         run: |
           python3 - <<'PY'
           import json, urllib.parse, xml.etree.ElementTree as ET
@@ -32,7 +33,7 @@ jobs:
                      (uri.scheme,uri.hostname,urllib.parse.unquote(uri.path))
                      for d in ET.parse(main / 'AndroidManifest.xml').iter('data'))
           PY
-      - run: sh android/gradlew --no-daemon :app:testReleaseUnitTest
+      - run: ./android/gradlew.bat --no-daemon :app:testReleaseUnitTest
   native:
     needs: login
     runs-on: ubuntu-latest
@@ -75,7 +76,7 @@ jobs:
           retention-days: 5
   package:
     needs: native
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
         with:
@@ -92,7 +93,7 @@ jobs:
         with:
           name: native-x86_64-linux-android
           path: android/app/src/main/jniLibs/x86_64
-      - run: sh android/gradlew --no-daemon :app:assembleRelease
+      - run: ./android/gradlew.bat --no-daemon :app:assembleRelease
       - uses: actions/upload-artifact@v4
         with:
           name: unsigned-android-candidate
