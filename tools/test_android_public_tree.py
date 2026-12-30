@@ -7,7 +7,8 @@ import check_public_tree
 class AndroidSourceBoundary(unittest.TestCase):
     def test_only_the_reviewed_original_framework_sources_are_allowed(self):
         for name in ('MainActivity', 'GameActivity', 'ResourceArchive', 'AndroidIdentity',
-                     'AndroidUpdates', 'AndroidGameIdentity', 'OnlineGameLaunchActivity'):
+                     'AndroidUpdates', 'AndroidGameIdentity', 'OnlineGameLaunchActivity',
+                     'ResourceRepairAttempt'):
             path = f'android/app/src/main/java/com/ugnstudios/worlds/{name}.java'
             self.assertFalse(check_public_tree.prohibited(path))
             self.assertTrue(check_public_tree.prohibited(path.replace('.java', '.class')))
@@ -18,7 +19,8 @@ class AndroidSourceBoundary(unittest.TestCase):
         self.assertTrue(check_public_tree.prohibited('android/app/src/main/java/com/ugnstudios/worlds/game.jar'))
 
     def test_only_the_reviewed_original_test_sources_are_allowed(self):
-        for name in ('AndroidUpdatesTest', 'ResourceArchiveTest', 'GameIdentityTest'):
+        for name in ('AndroidUpdatesTest', 'ResourceArchiveTest', 'GameIdentityTest',
+                     'ResourceRepairAttemptTest', 'UgnLoginFlowTest'):
             path = f'android/app/src/test/java/com/ugnstudios/worlds/{name}.java'
             self.assertFalse(check_public_tree.prohibited(path))
             self.assertTrue(check_public_tree.prohibited(path.replace('.java', '.class')))
@@ -26,6 +28,16 @@ class AndroidSourceBoundary(unittest.TestCase):
             self.assertTrue(check_public_tree.prohibited(path.replace('/worlds/', '/worlds/nested/')))
         self.assertTrue(check_public_tree.prohibited('android/app/src/test/java/com/ugnstudios/worlds/MinecraftTest.java'))
         self.assertTrue(check_public_tree.prohibited('android/app/src/test/java/net/minecraft/GameIdentityTest.java'))
+
+    def test_original_runtime_probe_does_not_allow_neighbouring_java_or_compiled_inputs(self):
+        for path in (
+            'tools/android/runtime-smoke/fixture/UgnRuntimeFixture.java',
+            'tools/android/runtime-smoke/src/main/java/com/ugnstudios/runtimeprobe/ProbeActivity.java',
+        ):
+            self.assertFalse(check_public_tree.prohibited(path))
+            self.assertTrue(check_public_tree.prohibited(path.replace('.java', '.class')))
+            self.assertTrue(check_public_tree.prohibited(path.replace('.java', 'Other.java')))
+            self.assertTrue(check_public_tree.prohibited(path.replace('/runtime-smoke/', '/other/')))
 
     def test_private_and_recovered_inputs_remain_rejected(self):
         for path in ('.local/android/MainActivity.java', 'minecraft/client.jar',

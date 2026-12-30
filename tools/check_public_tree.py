@@ -20,6 +20,8 @@ ORIGINAL_JDK_TOOLS = {
     # Original generator of the Java character tables: calls only the public Character API and prints ranges; no JDK implementation source.
     "tools/JavaCharacterTables.java",
     "tests/java/JfrFixture.java",
+    # Original offline Java25 subprocess fixture: generated PNG/ZIP data only.
+    "tools/android/runtime-smoke/fixture/UgnRuntimeFixture.java",
     # HISTORY-ONLY: this original comparison driver is no longer in the current tree.
     # Keep its old path allowed so --history/--pre-push accept its legitimate historical addition.
     "tools/refactors/api-pr3/JsonNbtOracle.java",
@@ -34,9 +36,14 @@ ORIGINAL_ANDROID_SOURCES = {
     "android/app/src/main/java/com/ugnstudios/worlds/AndroidUpdates.java",
     "android/app/src/main/java/com/ugnstudios/worlds/AndroidGameIdentity.java",
     "android/app/src/main/java/com/ugnstudios/worlds/OnlineGameLaunchActivity.java",
+    "android/app/src/main/java/com/ugnstudios/worlds/ResourceRepairAttempt.java",
     "android/app/src/test/java/com/ugnstudios/worlds/AndroidUpdatesTest.java",
     "android/app/src/test/java/com/ugnstudios/worlds/ResourceArchiveTest.java",
     "android/app/src/test/java/com/ugnstudios/worlds/GameIdentityTest.java",
+    "android/app/src/test/java/com/ugnstudios/worlds/ResourceRepairAttemptTest.java",
+    "android/app/src/test/java/com/ugnstudios/worlds/UgnLoginFlowTest.java",
+    # Disposable Android framework probe; no network, accounts or game code.
+    "tools/android/runtime-smoke/src/main/java/com/ugnstudios/runtimeprobe/ProbeActivity.java",
 }
 # The prepared folder's files in one file (crates/horizon-core/src/prepared_files.rs): Mojang's data.
 PRIVATE_NAMES = {"horizon-data.bin"}

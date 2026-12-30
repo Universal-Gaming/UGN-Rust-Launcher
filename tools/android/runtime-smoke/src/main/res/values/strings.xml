@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">UGN Java runtime probe</string>
+    <string name="running">Engineering-only Java 25 runtime check…</string>
+    <string name="success">Java 25 fixture passed. This does not verify game preparation, authentication or gameplay.</string>
+    <string name="failed">Runtime fixture failed. This engineering probe does not enable game access.</string>
+</resources>

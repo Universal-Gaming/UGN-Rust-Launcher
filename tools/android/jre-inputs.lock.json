@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "purpose": "Original exporter subprocess runtime; no game or account data",
+  "jdk": {
+    "repository": "https://github.com/openjdk/jdk25u",
+    "tag": "jdk-25.0.5.1-ga",
+    "commit": "d748fac9683a445a8d76c40f132a83604df82efb",
+    "archive": "https://codeload.github.com/openjdk/jdk25u/tar.gz/d748fac9683a445a8d76c40f132a83604df82efb",
+    "filename": "openjdk-25.0.5.1-source.tar.gz",
+    "sha256": "44476f33204ccce3911008de11106ec680217d54caf5566695125e64ce7f3f02",
+    "bytes": 119812273,
+    "version": "25.0.5.1",
+    "build": 2,
+    "source_commit_date": "2026-11-15T23:20:43Z",
+    "source_date_epoch": 1794784843
+  },
+  "android_patch": {
+    "repository": "https://github.com/FCL-Team/Android-OpenJDK-Build",
+    "commit": "e1f447b392150d1e2adeefb86e642c677246cbec",
+    "archive": "https://codeload.github.com/FCL-Team/Android-OpenJDK-Build/tar.gz/e1f447b392150d1e2adeefb86e642c677246cbec",
+    "filename": "fcl-android-jre25-source.tar.gz",
+    "sha256": "933305e3593f02728a0afa41cfad0414d5cac9e57c5a88f22642f832f0fce89e",
+    "bytes": 1283113,
+    "patch": "patches/jdk25u_android.diff",
+    "patch_sha256": "0d743e817a9cdb269aaad88a57b799f3208de3251d3f8540a8b9627294f53eba",
+    "adapted_patch_sha256": "873ad6a796aef90e3df453bece5b4a327736dce11b6aaf9feb9c1b6970c3492d",
+    "adaptation": "Exact released-GA contexts; API26 uses NDK getifaddrs rather than the obsolete replacement. See adapt_jre_patch.py.",
+    "copy_jre_override": false
+  },
+  "boot_jdk": {
+    "url": "https://download.oracle.com/java/25/archive/jdk-25.0.5.1_linux-x64_bin.tar.gz",
+    "checksum_url": "https://download.oracle.com/java/25/archive/jdk-25.0.5.1_linux-x64_bin.tar.gz.sha256",
+    "filename": "jdk-25.0.5.1_linux-x64_bin.tar.gz",
+    "sha256": "3d40d69461200594380ac84c17be6224539022028730cffe043ac70c41ffd1d5",
+    "bytes": 217104716,
+    "host_tool_only": true,
+    "redistribute": false
+  },
+  "ndk": {
+    "version": "28.2.13676358",
+    "url": "https://dl.google.com/android/repository/android-ndk-r28c-linux.zip",
+    "filename": "android-ndk-r28c-linux.zip",
+    "bytes": 722261334,
+    "published_sha1": "a7b54a5de87fecd125a17d54f73c446199e72a64",
+    "sha256": "dfb20d396df28ca02a8c708314b814a4d961dc9074f9a161932746f815aa552f",
+    "checksum_source": "https://github.com/android/ndk/releases/tag/r28c",
+    "note": "Google's published SHA-1 and exact size were checked before recording this downloaded archive SHA-256. Completed build evidence also records tool hashes."
+  },
+  "build_policy": {
+    "android_api": 26,
+    "jobs": 1,
+    "memory_megabytes": 4096,
+    "compiler": "clang",
+    "headless_only": true,
+    "freetype": "bundled",
+    "native_page_bytes": 16384,
+    "all_target_linker_flags": ["-Wl,-z,max-page-size=16384", "-Wl,-z,common-page-size=16384"],
+    "patch_rejects_allowed": false,
+    "source_build_completed": false
+  }
+}
