@@ -64,6 +64,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Verify Windows signature probe before native compilation
+        shell: pwsh
+        run: python -m unittest discover -s tools -p test_package_ugn_windows_installer.py -v
       - name: Isolate automated account, launcher and game state
         shell: pwsh
         run: |
