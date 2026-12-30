@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import re
+import shutil
 import struct
 import subprocess
 import tempfile
@@ -164,9 +165,11 @@ def microsoft_runtime(path):
     require(os.name == "nt" and path.is_file(), "A Windows Microsoft CRT redistributable file is required")
     require(pe_machine(path.read_bytes()) == 0x8664, "Microsoft CRT must be x64")
     environment = dict(os.environ, UGN_CRT_PACKAGE_FILE=str(path))
+    shell = shutil.which("pwsh.exe") or shutil.which("powershell.exe")
+    require(shell, "PowerShell is required for Microsoft CRT verification")
     signature = json.loads(subprocess.check_output([
-        "powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
-        "$s=Get-AuthenticodeSignature -LiteralPath $env:UGN_CRT_PACKAGE_FILE; "
+        shell, "-NoProfile", "-NonInteractive", "-Command",
+        "$ErrorActionPreference='Stop'; $s=Get-AuthenticodeSignature -LiteralPath $env:UGN_CRT_PACKAGE_FILE; "
         "@{status=$s.Status.ToString();subject=$s.SignerCertificate.Subject;"
         "version=(Get-Item -LiteralPath $env:UGN_CRT_PACKAGE_FILE).VersionInfo.FileVersion} | ConvertTo-Json -Compress",
     ], env=environment, text=True))

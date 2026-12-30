@@ -64,6 +64,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Check UGN game registration and portable packaging
+        shell: pwsh
+        run: |
+          if ($env:HORIZON_MSA_CLIENT_ID -ne '0e6147fc-b8bf-4c73-8c8a-49ca7aa7ddd2') {
+            throw 'UGN_MINECRAFT_CLIENT_ID must match the UGN Rust Launcher registration'
+          }
+          python -m unittest discover -s tools -p test_package_ugn_portable.py -v
       - name: Verify Windows signature probe before native compilation
         shell: pwsh
         run: python -m unittest discover -s tools -p test_package_ugn_windows_installer.py -v

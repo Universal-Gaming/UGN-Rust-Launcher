@@ -50,6 +50,26 @@ def fixture(directory, extra=None, checksum_error=False, zip_extra=None, raw_man
 
 
 class PortableTests(unittest.TestCase):
+    def test_crt_probe_prefers_modern_shell_and_requires_valid_signature(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "vcruntime140.dll"
+            path.write_bytes(b"test")
+            with patch.object(portable, "unlinked", return_value=path), \
+                 patch.object(portable, "pe_machine", return_value=0x8664), \
+                 patch.object(portable.os, "name", "nt"), \
+                 patch.object(portable.shutil, "which", side_effect=lambda name: name), \
+                 patch.object(portable.subprocess, "check_output") as probe:
+                result = dict(status="Valid", subject="CN=Microsoft Corporation, O=Microsoft Corporation, C=US",
+                              version="14.51.36231.0")
+                probe.return_value = json.dumps(result)
+                self.assertEqual(portable.microsoft_runtime(path), result)
+                command = probe.call_args.args[0]
+                self.assertEqual(command[0], "pwsh.exe")
+                self.assertIn("Get-AuthenticodeSignature", command[-1])
+                probe.return_value = json.dumps(dict(result, status="NotSigned"))
+                with self.assertRaisesRegex(ValueError, "signature verification failed"):
+                    portable.microsoft_runtime(path)
+
     def setUp(self):
         process = patch.object(capability, "_run_metadata", side_effect=synthetic_metadata)
         process.start()
