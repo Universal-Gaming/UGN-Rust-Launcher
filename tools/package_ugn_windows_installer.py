@@ -39,6 +39,25 @@ def require(condition, message):
         raise ValueError(message)
 
 
+def powershell_json(command, env):
+    """Use a clean module search path for Windows signature/metadata probes.
+
+    The release runner uses PowerShell 7. Starting Windows PowerShell 5.1
+    from that environment can inherit incompatible PowerShell 7 modules.
+    Prefer the installed PowerShell 7 and let the chosen shell initialize
+    its own module path. Never retry or accept an invalid signature.
+    """
+    shell = shutil.which('pwsh.exe') or shutil.which('powershell.exe')
+    require(shell is not None, 'PowerShell is required for Windows signature verification')
+    clean_env = {key: value for key, value in env.items() if key.upper() != 'PSMODULEPATH'}
+    script = ("$ErrorActionPreference='Stop'; "
+              "[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false); "
+              "Import-Module Microsoft.PowerShell.Security -ErrorAction Stop; " + command)
+    return json.loads(subprocess.check_output(
+        [shell, '-NoProfile', '-NonInteractive', '-Command', script],
+        env=clean_env, text=True, encoding='utf-8'))
+
+
 def validate_native_client(path, expected_sha256, source_revision, candidate_revision):
     """Require a pinned rebuild instead of relabeling the old donor binary."""
     require(re.fullmatch(r'[0-9a-f]{40}', source_revision or '')
@@ -242,8 +261,7 @@ def main():
     vc = payload / 'prerequisites/VC_redist.x64.exe'
     vc_env = dict(os.environ, UGN_VC_PACKAGE_FILE=str(vc), UGN_LAUNCHER_FILE=str(args.launcher.resolve()),
                   UGN_NATIVE_CLIENT_FILE=str(native))
-    signature = json.loads(subprocess.check_output([
-        'powershell.exe', '-NoProfile', '-NonInteractive', '-Command',
+    signature = powershell_json(
         '$s=Get-AuthenticodeSignature -LiteralPath $env:UGN_VC_PACKAGE_FILE; '
         '@{status=$s.Status.ToString();subject=$s.SignerCertificate.Subject;'
         'version=(Get-Item -LiteralPath $env:UGN_VC_PACKAGE_FILE).VersionInfo.FileVersion;'
@@ -251,7 +269,7 @@ def main():
         'launcher_product=(Get-Item -LiteralPath $env:UGN_LAUNCHER_FILE).VersionInfo.ProductName;'
         'native_version=(Get-Item -LiteralPath $env:UGN_NATIVE_CLIENT_FILE).VersionInfo.ProductVersion;'
         'native_product=(Get-Item -LiteralPath $env:UGN_NATIVE_CLIENT_FILE).VersionInfo.ProductName} | ConvertTo-Json -Compress',
-    ], env=vc_env, text=True))
+        vc_env)
     require(signature['status'] == 'Valid' and 'CN=Microsoft Corporation,' in signature['subject']
             and signature['version'] == '14.51.36247.0', 'Approved Microsoft runtime installer signature/version failed')
     require(signature['launcher_version'] == version, 'Compiled launcher version does not match the release version')
