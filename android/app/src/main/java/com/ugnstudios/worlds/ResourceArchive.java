@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFilePermission;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
@@ -40,16 +41,52 @@ final class ResourceArchive {
         "occlusion.nbt", "player-float-ids.json", "registries.json", "render-definitions.json"
     };
     interface Progress { void update(int files, long bytes); }
+    /** A cancellation/selected-account check, not an ownership grant. */
+    interface PublicationCheck { void check() throws IOException; }
+
+    /** Created by this class under app-private storage; publication consumes it. */
+    static final class PreparedStage implements AutoCloseable {
+        private final File filesDir;
+        private final File parent;
+        private final File root;
+        private boolean closed;
+
+        private PreparedStage(File filesDir, File parent, String prefix) throws IOException {
+            this.filesDir = filesDir;
+            this.parent = parent;
+            root = new File(parent, prefix + UUID.randomUUID());
+            if (!root.mkdir()) throw new IOException("Resource staging unavailable");
+        }
+
+        File directory() throws IOException {
+            if (closed || !resourceParent(filesDir, false).equals(parent)
+                || !root.getCanonicalFile().equals(root) || Files.isSymbolicLink(root.toPath())
+                || !root.isDirectory() || !root.getParentFile().equals(parent))
+                throw new IOException("Resource staging is no longer an owned directory");
+            return root;
+        }
+
+        @Override public void close() throws IOException {
+            synchronized (ResourceArchive.class) {
+                if (closed) return;
+                if (Files.exists(root.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+                    directory();
+                    removeOwned(root, parent);
+                }
+                closed = true;
+            }
+        }
+    }
 
     static File resources(File filesDir) { return new File(filesDir, "resources/26.3"); }
 
     static boolean ready(File filesDir) {
-        try { validate(resources(filesDir)); return true; }
+        try { validate(new File(resourceParent(filesDir, false), "26.3")); return true; }
         catch (IOException | JSONException error) { return false; }
     }
 
     static synchronized void recover(File filesDir) throws IOException {
-        File parent = new File(filesDir, "resources");
+        File parent = resourceParent(filesDir, false);
         if (!parent.isDirectory()) return;
         File[] children = parent.listFiles();
         if (children == null) throw new IOException("Resource storage unreadable");
@@ -57,8 +94,8 @@ final class ResourceArchive {
         for (File child : children) {
             if (child.getName().matches("\\.previous-[0-9a-f-]{36}") && !Files.isSymbolicLink(child.toPath())) backups.add(child);
         }
-        File target = resources(filesDir);
-        if (!target.exists()) {
+        File target = new File(parent, "26.3");
+        if (!Files.exists(target.toPath(), LinkOption.NOFOLLOW_LINKS)) {
             List<File> usable = new ArrayList<>();
             for (File backup : backups) {
                 try { validate(backup); usable.add(backup); }
@@ -79,37 +116,128 @@ final class ResourceArchive {
         }
     }
 
+    static synchronized PreparedStage createPreparedStage(File filesDir) throws IOException {
+        File parent = resourceParent(filesDir, true);
+        // Recovery intentionally leaves these potentially active preparations alone.
+        return new PreparedStage(parent.getParentFile(), parent, ".prepare-");
+    }
+
+    static synchronized void publishPrepared(PreparedStage stage, PublicationCheck check)
+        throws IOException, JSONException {
+        if (stage == null || check == null) throw new IOException("An owned stage and publication check are required");
+        try (PreparedStage owned = stage) {
+            publish(owned, owned.directory(), check);
+        }
+    }
+
     static synchronized void install(InputStream selected, File filesDir, Progress progress) throws IOException, JSONException {
         recover(filesDir);
-        File parent = new File(filesDir, "resources");
-        if (!parent.isDirectory() && !parent.mkdirs()) throw new IOException("Resource storage unavailable");
-        File staging = new File(parent, ".import-" + UUID.randomUUID());
-        if (!staging.mkdir()) throw new IOException("Import staging unavailable");
-        File backup = null;
-        boolean published = false;
-        try {
+        File parent = resourceParent(filesDir, true);
+        try (PreparedStage stage = new PreparedStage(parent.getParentFile(), parent, ".import-")) {
+            File staging = stage.directory();
             extract(selected, staging, progress);
             List<File> manifests = new ArrayList<>();
             findManifests(staging, manifests, 0);
             if (manifests.size() != 1) throw new IOException("Select one complete prepared resource folder");
-            File prepared = manifests.get(0).getParentFile();
-            validate(prepared);
-            File target = resources(filesDir);
+            publish(stage, manifests.get(0).getParentFile(), () -> {});
+        }
+    }
+
+    private static void publish(PreparedStage stage, File prepared, PublicationCheck check)
+        throws IOException, JSONException {
+        File staging = stage.directory();
+        if (!prepared.getCanonicalFile().equals(prepared.getAbsoluteFile())
+            || !(prepared.equals(staging) || prepared.toPath().startsWith(staging.toPath())))
+            throw new IOException("Prepared resources escaped their owned stage");
+        validateTree(staging);
+        validate(prepared);
+        checkPublication(check);
+        File parent = stage.parent;
+        File target = new File(parent, "26.3");
+        File backup = null;
+        boolean published = false;
+        try {
             if (Files.exists(target.toPath(), LinkOption.NOFOLLOW_LINKS)) {
                 if (!target.isDirectory() || Files.isSymbolicLink(target.toPath())) throw new IOException("Existing resources are not an owned directory");
+                validateTree(target);
                 backup = new File(parent, ".previous-" + UUID.randomUUID());
                 move(target, backup);
             }
             try {
+                // The selected owner or cancellation may have changed during validation
+                // or the backup move. A refusal here restores the exact predecessor.
+                checkPublication(check);
+                stage.directory();
                 move(prepared, target);
                 published = true;
-            } catch (IOException error) {
-                if (backup != null && !target.exists()) move(backup, target);
+            } catch (IOException | RuntimeException error) {
+                if (backup != null && !Files.exists(target.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+                    try { move(backup, target); }
+                    catch (IOException rollback) { error.addSuppressed(rollback); }
+                }
                 throw error;
             }
         } finally {
-            removeOwned(staging, parent);
             if (published && backup != null) removeOwned(backup, parent);
+        }
+    }
+
+    private static void checkPublication(PublicationCheck check) throws IOException {
+        if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Resource publication canceled");
+        check.check();
+        if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Resource publication canceled");
+    }
+
+    private static File resourceParent(File filesDir, boolean create) throws IOException {
+        // Context supplies the app-private home. Resolve platform ancestor aliases
+        // once, then keep every managed child bound to that canonical directory.
+        File home = filesDir.getCanonicalFile();
+        if (!home.isDirectory() || Files.isSymbolicLink(filesDir.toPath()))
+            throw new IOException("Resource storage must be an unlinked private directory");
+        File parent = new File(home, "resources");
+        if (!Files.exists(parent.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+            if (create && !parent.mkdir()) throw new IOException("Resource storage unavailable");
+        } else if (!parent.isDirectory() || Files.isSymbolicLink(parent.toPath()) || !parent.equals(parent.getCanonicalFile())) {
+            throw new IOException("Resource storage must be an unlinked private directory");
+        }
+        return parent;
+    }
+
+    private static void validateTree(File root) throws IOException {
+        validateTree(root, root, new HashSet<>(), new long[2], 0);
+    }
+
+    private static void validateTree(File root, File path, Set<String> seen, long[] totals, int depth) throws IOException {
+        if (depth > 32 || Files.isSymbolicLink(path.toPath())
+            || !path.getCanonicalFile().equals(path.getAbsoluteFile())) throw new IOException("Linked or deeply nested resources refused");
+        if (!path.equals(root)) {
+            String name = checkedName(root.toPath().relativize(path.toPath()).toString().replace(File.separatorChar, '/'));
+            if (!seen.add(name.toLowerCase(Locale.ROOT)) || ++totals[0] > MAX_FILES)
+                throw new IOException("Too many or ambiguous resource entries");
+        }
+        if (path.isDirectory()) {
+            File[] children = path.listFiles();
+            if (children == null) throw new IOException("Resource directory unreadable");
+            for (File child : children) validateTree(root, child, seen, totals, depth + 1);
+        } else {
+            if (!Files.isRegularFile(path.toPath(), LinkOption.NOFOLLOW_LINKS)) throw new IOException("Special resource file refused");
+            long length = path.length();
+            if (length > MAX_FILE || length > MAX_TOTAL - totals[1]) throw new IOException("Resource size limit exceeded");
+            totals[1] += length;
+            try {
+                Set<PosixFilePermission> permissions = Files.getPosixFilePermissions(path.toPath(), LinkOption.NOFOLLOW_LINKS);
+                if (permissions.contains(PosixFilePermission.OWNER_EXECUTE) || permissions.contains(PosixFilePermission.GROUP_EXECUTE)
+                    || permissions.contains(PosixFilePermission.OTHERS_EXECUTE)) throw new IOException("Executable resource file refused");
+            } catch (UnsupportedOperationException ignored) { /* Windows host fixtures have no POSIX mode. */ }
+            byte[] magic = new byte[4];
+            try (InputStream input = new FileInputStream(path)) {
+                int n = input.read(magic);
+                if ((n >= 2 && ((magic[0] == 'M' && magic[1] == 'Z') || (magic[0] == '#' && magic[1] == '!')))
+                    || (n == 4 && ((magic[0] == 0x7f && magic[1] == 'E' && magic[2] == 'L' && magic[3] == 'F')
+                        || (magic[0] == (byte) 0xca && magic[1] == (byte) 0xfe && magic[2] == (byte) 0xba && magic[3] == (byte) 0xbe)
+                        || (magic[0] == 'd' && magic[1] == 'e' && magic[2] == 'x' && magic[3] == '\n'))))
+                    throw new IOException("Executable resource data refused");
+            }
         }
     }
 
@@ -255,7 +383,7 @@ final class ResourceArchive {
     private static void removeOwned(File path, File parent) throws IOException {
         if (!path.exists()) return;
         String prefix = parent.getCanonicalPath() + File.separator;
-        if (!path.getCanonicalPath().startsWith(prefix) || !(path.getName().startsWith(".import-") || path.getName().startsWith(".previous-"))) throw new IOException("Cleanup outside owned import refused");
+        if (!path.getCanonicalPath().startsWith(prefix) || !(path.getName().matches("\\.(import|prepare|previous)-[0-9a-f-]{36}"))) throw new IOException("Cleanup outside owned import refused");
         removeTree(path);
     }
 

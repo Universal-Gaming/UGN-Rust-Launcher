@@ -9,12 +9,14 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -64,6 +66,150 @@ public final class ResourceArchiveTest {
             files.put("26.3/assets/minecraft/textures/gui/title/background/panorama_" + face + ".png", png.array());
         }
         return files;
+    }
+
+    private static void writePrepared(File root, Map<String, byte[]> files) throws IOException {
+        for (Map.Entry<String, byte[]> item : files.entrySet()) {
+            File path = new File(root, item.getKey().substring("26.3/".length()));
+            Files.createDirectories(path.getParentFile().toPath());
+            Files.write(path.toPath(), item.getValue());
+        }
+    }
+
+    private static Map<String, byte[]> replacement() throws Exception {
+        Map<String, byte[]> files = fixture();
+        byte[] facts = text("{\"original_fixture\":2}");
+        files.put("26.3/facts.json", facts);
+        JSONObject header = new JSONObject(new String(files.get("26.3/horizon-resources.json"), StandardCharsets.UTF_8));
+        files.put("26.3/horizon-resources.json", text(header.put("facts_sha256", sha(facts)).toString()));
+        return files;
+    }
+
+    private static int backups(File home) {
+        return new File(home, "resources").listFiles((dir, name) -> name.startsWith(".previous-")).length;
+    }
+
+    @Test public void preparedDirectoryPublishesAndPreservesSeparatePrivateData() throws Exception {
+        File home = temporary.newFolder("prepared-files");
+        File accounts = new File(home, "accounts.json");
+        File world = new File(home, "game/saves/original-world/data.marker");
+        Files.createDirectories(world.getParentFile().toPath());
+        Files.write(accounts.toPath(), text("private account marker"));
+        Files.write(world.toPath(), text("private world marker"));
+        ResourceArchive.install(new ByteArrayInputStream(zipped(fixture())), home, (files, bytes) -> {});
+        ResourceArchive.PreparedStage stage = ResourceArchive.createPreparedStage(home);
+        File staging = stage.directory();
+        Map<String, byte[]> newer = replacement();
+        writePrepared(staging, newer);
+        AtomicInteger checks = new AtomicInteger();
+        ResourceArchive.publishPrepared(stage, () -> checks.incrementAndGet());
+        assertEquals(2, checks.get());
+        assertTrue(ResourceArchive.ready(home));
+        assertArrayEquals(newer.get("26.3/facts.json"), Files.readAllBytes(new File(ResourceArchive.resources(home), "facts.json").toPath()));
+        assertArrayEquals(text("private account marker"), Files.readAllBytes(accounts.toPath()));
+        assertArrayEquals(text("private world marker"), Files.readAllBytes(world.toPath()));
+        assertFalse(staging.exists());
+        assertEquals(0, backups(home));
+        try { stage.directory(); fail("A consumed preparation remained writable through its handle"); }
+        catch (IOException expected) { }
+    }
+
+    @Test public void damagedPreparedDirectoryNeverReachesPublicationCheck() throws Exception {
+        File home = temporary.newFolder("damaged-prepared-files");
+        ResourceArchive.install(new ByteArrayInputStream(zipped(fixture())), home, (files, bytes) -> {});
+        ResourceArchive.PreparedStage stage = ResourceArchive.createPreparedStage(home);
+        File staging = stage.directory();
+        writePrepared(staging, fixture());
+        Files.write(new File(staging, "facts.json").toPath(), text("damaged original fixture"));
+        AtomicInteger checks = new AtomicInteger();
+        try { ResourceArchive.publishPrepared(stage, () -> checks.incrementAndGet()); fail("Damaged resources were published"); }
+        catch (IOException expected) { }
+        assertEquals(0, checks.get());
+        assertTrue(ResourceArchive.ready(home));
+        assertArrayEquals(text("{}"), Files.readAllBytes(new File(ResourceArchive.resources(home), "facts.json").toPath()));
+        assertFalse(staging.exists());
+        assertEquals(0, backups(home));
+    }
+
+    @Test public void cancellationAndChangedOwnerRestoreExactReadyPredecessor() throws Exception {
+        for (int refusal : new int[] {1, 2}) {
+            File home = temporary.newFolder();
+            ResourceArchive.install(new ByteArrayInputStream(zipped(fixture())), home, (files, bytes) -> {});
+            ResourceArchive.PreparedStage stage = ResourceArchive.createPreparedStage(home);
+            File staging = stage.directory();
+            writePrepared(staging, replacement());
+            AtomicInteger checks = new AtomicInteger();
+            final int refuseAt = refusal;
+            try {
+                ResourceArchive.publishPrepared(stage, () -> {
+                    if (checks.incrementAndGet() == refuseAt) {
+                        if (refuseAt == 2) {
+                            assertFalse(ResourceArchive.resources(home).exists());
+                            assertEquals(1, backups(home));
+                            throw new IOException("Selected original fixture owner changed");
+                        }
+                        throw new InterruptedIOException("Original fixture canceled");
+                    }
+                });
+                fail("A refused publication completed");
+            } catch (IOException expected) { }
+            assertEquals(refusal, checks.get());
+            assertTrue(ResourceArchive.ready(home));
+            assertArrayEquals(text("{}"), Files.readAllBytes(new File(ResourceArchive.resources(home), "facts.json").toPath()));
+            assertEquals(0, backups(home));
+            assertFalse(staging.exists());
+        }
+    }
+
+    @Test public void privateExecutableAndDeepPreparedFilesCannotReplaceReadyResources() throws Exception {
+        for (String unsafe : new String[] {"accounts.json", "native-data", "too-deep"}) {
+            File home = temporary.newFolder();
+            ResourceArchive.install(new ByteArrayInputStream(zipped(fixture())), home, (files, bytes) -> {});
+            ResourceArchive.PreparedStage stage = ResourceArchive.createPreparedStage(home);
+            File staging = stage.directory();
+            writePrepared(staging, replacement());
+            if (unsafe.equals("too-deep")) {
+                File nested = staging;
+                for (int depth = 0; depth < 33; depth++) nested = new File(nested, "x");
+                assertTrue(nested.mkdirs());
+            } else {
+                Files.write(new File(staging, unsafe).toPath(), unsafe.equals("native-data")
+                    ? new byte[] {0x7f, 'E', 'L', 'F'} : text("private fixture marker"));
+            }
+            try { ResourceArchive.publishPrepared(stage, () -> {}); fail("Unsafe prepared content was published: " + unsafe); }
+            catch (IOException expected) { }
+            assertTrue(ResourceArchive.ready(home));
+            assertArrayEquals(text("{}"), Files.readAllBytes(new File(ResourceArchive.resources(home), "facts.json").toPath()));
+            assertEquals(0, backups(home));
+        }
+    }
+
+    @Test public void linkedResourceStorageAndStageFilesAreRefusedWithoutTouchingTargets() throws Exception {
+        File outside = temporary.newFolder("outside-private-storage");
+        File marker = new File(outside, "marker.data");
+        Files.write(marker.toPath(), text("outside fixture must survive"));
+        File linkedHome = temporary.newFolder("linked-home");
+        try { Files.createSymbolicLink(new File(linkedHome, "resources").toPath(), outside.toPath()); }
+        catch (UnsupportedOperationException | IOException unavailable) {
+            org.junit.Assume.assumeNoException("Host cannot create symbolic links", unavailable);
+        }
+        try { ResourceArchive.createPreparedStage(linkedHome); fail("A linked resource parent was adopted"); }
+        catch (IOException expected) { }
+        File home = temporary.newFolder("linked-content-home");
+        ResourceArchive.install(new ByteArrayInputStream(zipped(fixture())), home, (files, bytes) -> {});
+        ResourceArchive.PreparedStage stage = ResourceArchive.createPreparedStage(home);
+        File staging = stage.directory();
+        writePrepared(staging, fixture());
+        File linked = new File(staging, "linked.data");
+        Files.createSymbolicLink(linked.toPath(), marker.toPath());
+        try { ResourceArchive.publishPrepared(stage, () -> {}); fail("A linked prepared file was published"); }
+        catch (IOException expected) { }
+        assertTrue(ResourceArchive.ready(home));
+        assertArrayEquals(text("outside fixture must survive"), Files.readAllBytes(marker.toPath()));
+        // Failed cleanup refuses a link rather than following or deleting its target.
+        assertTrue(Files.isSymbolicLink(linked.toPath()));
+        Files.delete(linked.toPath());
+        stage.close();
     }
 
     @Test public void damagedReplacementPreservesExistingImportedResources() throws Exception {
@@ -117,10 +263,17 @@ public final class ResourceArchiveTest {
         File partial = new File(resources, ".import-22222222-2222-4222-8222-222222222222");
         assertTrue(partial.mkdir());
         Files.write(new File(partial, "partial.data").toPath(), text("unfinished"));
+        ResourceArchive.PreparedStage active = ResourceArchive.createPreparedStage(home);
+        File activeRoot = active.directory();
+        File activeFile = new File(activeRoot, "still-preparing.data");
+        Files.write(activeFile.toPath(), text("active original preparation"));
         ResourceArchive.recover(home);
         assertTrue(ResourceArchive.ready(home));
         assertFalse(predecessor.exists());
         assertFalse(partial.exists());
+        assertTrue(activeRoot.isDirectory());
+        assertArrayEquals(text("active original preparation"), Files.readAllBytes(activeFile.toPath()));
+        active.close();
         assertArrayEquals(text("preserve this world"), Files.readAllBytes(saved.toPath()));
     }
 }
