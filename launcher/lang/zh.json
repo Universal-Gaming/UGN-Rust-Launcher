@@ -2277,9 +2277,9 @@
   "The game failed to start while checking support for offline developer play. Repeat your horizon-launcher developer-install command, rebuild this build’s native mods with native-build, then try Play again. If it still fails, report this message using Support in UGN Rust Launcher.\nDetails: {reason}": "在检查离线开发测试支持时，游戏启动失败。请重新运行 horizon-launcher developer-install 命令，使用 native-build 重新构建此构建的原生模组，然后再次尝试开始游戏。如果仍然失败，请通过 UGN Rust Launcher 的支持页面报告此消息。\n详细信息：{reason}",
   "Minecraft Services refused UGN Rust Launcher (HTTP 403). UGN Studios must verify this application's Minecraft API access and approval.": "Minecraft 服务拒绝了 UGN Rust Launcher（HTTP 403）。UGN Studios 需要核实此应用的 Minecraft API 访问权限及批准状态。",
   "After sign-in, setup starts automatically. If preparation needs attention, choose Finish online setup to retry. Compatible files are reused when available.": "登录后，系统会自动开始设置。如果准备过程中出现问题，请选择“完成在线设置”重试。如果已有兼容文件，系统会重复使用这些文件。",
-  "Conflicting installation files target {path}. Check the download metadata and retry.": "????????????? {path}?????????????",
-  "Could not check installation storage at {path}: {details}. Choose a writable drive and retry.": "???? {path} ????????{details}???????????????",
-  "Installation needs at least {required} bytes free at {path}; {available} bytes are available. Free space or choose another drive.": "????? {path} ??? {required} ??????????????? {available} ?????????????????",
-  "The download size is too large.": "???????",
-  "The installation storage estimate is too large. Check the download metadata and retry.": "????????????????????????"
+  "Conflicting installation files target {path}. Check the download metadata and retry.": "多个相互冲突的安装文件指向 {path}。请检查下载元数据并重试。",
+  "Could not check installation storage at {path}: {details}. Choose a writable drive and retry.": "无法检查 {path} 的安装存储空间：{details}。请选择可写入的驱动器并重试。",
+  "Installation needs at least {required} bytes free at {path}; {available} bytes are available. Free space or choose another drive.": "安装需要在 {path} 至少有 {required} 字节的可用空间；当前可用空间为 {available} 字节。请释放空间或选择其他驱动器。",
+  "The download size is too large.": "下载大小过大。",
+  "The installation storage estimate is too large. Check the download metadata and retry.": "估算的安装存储空间过大。请检查下载元数据并重试。"
 }
