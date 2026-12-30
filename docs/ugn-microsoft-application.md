@@ -1,38 +1,46 @@
 # UGN Studios Microsoft/Minecraft application setup — owner only
 
-Rechecked December 29, 2026 UTC in the owner's authenticated Entra session.
-UGN's existing public registration `0e6147fc-b8bf-4c73-8c8a-49ca7aa7ddd2`
-still has display name **UGN Rust Launcher**, audience **Personal Microsoft
-account users**, and **Allow public client flows: On**. Its existing desktop
-callback `http://localhost/ugn-worlds/microsoft/callback` is present. The API
-permissions view also contains Microsoft Graph / User.Read entries; this was
-not an exhaustive inventory of permission rows. These observed audience and
-public-client settings match the implemented game device-code flow. No
-registration, setting, permission, consent, owner or secret was changed during
-this read-only audit.
+Updated December 30, 2026 UTC. The existing UGN public registration is
+`0e6147fc-b8bf-4c73-8c8a-49ca7aa7ddd2`, display name **UGN Rust Launcher**.
+The latest read-only Entra Overview audit verified the expected application,
+client/tenant identity and **Personal Microsoft account users** audience. No
+registration, owner, permission, callback or secret was changed by that audit.
 
-The Live SDK switch's state and raw manifest flags were not reverified in this
-audit. The UGN logo and `https://launcher.universalgaming.us/` homepage were saved
-and verified after reload on December 28 (Pacific; December 29 UTC), and were
-not rechecked in the December 29 audit. No duplicate registration was created.
+**Batch approval and this registration's current behavior are separate facts.**
+The owner supplied a December 30 Mojang Enforcement email confirming that a batch
+was approved and none in that batch were blocked. The email does not name a
+client ID. It does not by itself establish that this exact registration is
+approved/activated or explain its observed response. Final review-form values
+were not re-read; this guide makes no legal/EULA attestation or timetable claim.
 
-**Review submission is not approval.** The user submitted AppID Review and
-observed a Mojang thank-you confirmation. The final submitted values were not
-re-read; this document does not attest their final contents, EULA acceptance,
-legal compliance or a review timetable.
+The latest narrow account-only diagnostic completed:
 
-**Minecraft Services access and live owning-account acceptance remain unverified.**
-The latest completed auth-only probe of the packaged Preview 5 candidate
-(launcher SHA-256
-`dfe748fbf4d052abe30b371b66f248af7841d78e52579a2d021df6d97d5aebcd`)
-reached Minecraft Services after Microsoft, Xbox Live and XSTS. Minecraft
-Services returned HTTP 403 before entitlement/profile checks. No game resources
-were downloaded, and the probe's private scratch files were removed. Its
-specific refusal reason was not retained; the Entra audit does not establish
-that cause. Earlier probes had also stopped at Minecraft HTTP 403 or Microsoft
-HTTP 400. These results do not prove that the account lacks the game, that
-approval was refused, or that Minecraft ownership, profile, refresh or gameplay
-succeeded.
+| Phase | Observed result |
+| --- | --- |
+| Microsoft device authorization and token exchange | HTTP 200 |
+| Xbox Live | HTTP 200 |
+| XSTS | HTTP 200 |
+| Minecraft `launcher/login` | HTTP 403; no allowlisted reason captured |
+| Minecraft `authentication/login_with_xbox` | HTTP 403, `InvalidAppRegistration` |
+| Entitlements and matching Minecraft profile | Not requested; login did not complete |
+
+Only that allowlisted error classifier and the presence of the service's
+application-registration information link were retained. The specific
+application/activation cause remains unresolved. No game resources were
+downloaded and no owning profile, refresh, account switching or gameplay was
+verified. This result does not establish a review rejection or lack of Java
+Edition ownership. No user email, address, headers, device code, token or raw
+response belongs in this public status record.
+
+The December 30 read-only Authentication-page audit also verified **Allow public
+client flows: On**, desktop callback
+`http://localhost/ugn-worlds/microsoft/callback`, Android package
+`com.ugnstudios.worlds` and its callback
+`msauth://com.ugnstudios.worlds/aOh09IYPP%2BQVd4U42dxgYvDAAD8%3D`.
+The UGN logo and launcher-site homepage were saved and verified on December 28
+Pacific/December 29 UTC. The Live SDK label was visible, but its switch value and
+raw manifest flags were not verified. See the [dated authentication record](ugn-auth-status-20261230.md)
+for exact binary and diagnostic scope. No duplicate application is needed.
 
 This is publisher setup, performed once for UGN Studios and maintained for its
 releases. Ordinary players install UGN Rust Launcher, choose **Sign in with Microsoft**,
@@ -82,13 +90,15 @@ until live acceptance succeeds.
    does not request Microsoft Graph or the optional profile's OIDC scopes. Adding
    unrelated permissions is not evidence of Minecraft authorization.
 
-4. **Track the submitted Minecraft Services review.** The user submitted the
-   [AppID Review form](https://aka.ms/mce-reviewappid) and observed Mojang's
-   thank-you confirmation. Final submitted values were not re-read. Keep the
-   service owner's response for this exact UGN application ID; confirmation is
-   not approval or a completed entitlement check. Do not infer a deadline,
-   acceptance criteria or legal/EULA attestation from this guide, Microsoft/Xbox
-   sign-in, another membership or another application's success.
+4. **Retain the review evidence and resolve this exact registration.** The user
+   submitted the [AppID Review form](https://aka.ms/mce-reviewappid), observed the
+   thank-you confirmation and later supplied the December 30 batch-approval email.
+   Final submitted values were not re-read; the email names no client ID. Keep
+   that evidence separate from the fresh `InvalidAppRegistration` result, and
+   seek application-specific clarification through the owner's existing support
+   path. Do not create a duplicate application or submit another request without
+   an identified need. Do not infer a deadline, legal/EULA attestation, owning
+   profile or gameplay pass from the batch email or Microsoft/Xbox success.
 
 5. **Keep the two flows' purposes separate within the shared UGN registration.**
    The optional profile integration in [ugn-microsoft-auth.md](ugn-microsoft-auth.md)
@@ -118,7 +128,7 @@ until live acceptance succeeds.
    acceptance tied to its bytes. Do not change a prior candidate's acceptance
    record to describe different artifacts.
 
-7. **Complete live acceptance before publication.** With an authorized owning
+7. **Complete live acceptance before an accepted gameplay release.** With an authorized owning
    account, verify Microsoft consent, Xbox/XSTS, Minecraft login, entitlement and
    matching profile, refresh, logout and account switching. Then verify UGN-only
    resource installation/retry, native launch and authenticated multiplayer.
@@ -126,6 +136,8 @@ until live acceptance succeeds.
    Follow [native-flow acceptance](ugn-native-flow-testing.md) and the
    [release acceptance gate](ugn-publish-accepted-candidate.md), tied to the new
    source and artifact hashes. Registration alone never marks these tests passed.
+   Explicitly scoped interface-testing previews are separate and do not satisfy
+   these owning-account or clean-device gates.
 
 Public binaries require verified entitlement and matching Minecraft identity.
 A direct native missing/fake session or account-free local-preview/developer
@@ -138,5 +150,6 @@ public acceptance. Optional profile identity is not game authorization.
 
 The inherited [Microsoft-account design](microsoft-account.md) remains useful
 implementation background; its upstream registration name, release assumptions
-and approval timing are not UGN setup instructions. Approval and release
-acceptance remain pending until supported by actual owner evidence.
+and approval timing are not UGN setup instructions. Application-specific
+approval/activation remains unresolved despite the batch email; accepted-release
+owning-account and clean-device checks remain unverified.
