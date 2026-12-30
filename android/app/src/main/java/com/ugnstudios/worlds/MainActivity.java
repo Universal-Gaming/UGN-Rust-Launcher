@@ -73,8 +73,9 @@ public final class MainActivity extends Activity {
     private int restoredScroll;
     private boolean scrollRestoring;
     private volatile ImportOperation activeImport;
+    private final ResourceRepairAttempt repairAttempt = new ResourceRepairAttempt();
 
-    /** Owns exactly one picker read; cancellation cannot close a replacement read. */
+    /** Owns exactly one authorized document read; cancellation cannot close a replacement read. */
     private static final class ImportOperation {
         final CancellationSignal cancellation = new CancellationSignal();
         private InputStream input;
@@ -310,7 +311,7 @@ public final class MainActivity extends Activity {
         Button select = button(R.string.import_files, false, v -> explainImport());
         select.setEnabled(!busy && !preparingOnline && !gameLocked);
         files.addView(select, buttonParams());
-        Button verify = button(R.string.verify_files, false, v -> verify());
+        Button verify = button(R.string.verify_files, false, v -> { repairAttempt.retry(); verify(); });
         verify.setEnabled(!busy && !preparingOnline && !gameLocked);
         files.addView(verify, buttonParams());
 
@@ -397,9 +398,55 @@ public final class MainActivity extends Activity {
                 busy = false;
                 resourcesReady = ready;
                 status = ready ? R.string.resources_ready : R.string.resources_missing;
+                if (!ready && resumed && !gameRunning && !waitingForGame) {
+                    Uri source = rememberedSource();
+                    if (repairAttempt.shouldRestore(ready, source != null)) {
+                        if (beginImport(source, true)) return;
+                    }
+                }
                 render();
             });
         });
+    }
+
+    // Only a document explicitly selected by this device's owner can become
+    // a repair source. Never infer a public download URL or ask for broad
+    // storage access. Android may fetch a cloud-backed document on demand.
+    private static final String RESOURCE_SOURCE_PREFS = "resource-source";
+    private static final String RESOURCE_SOURCE_URI = "uri";
+
+    private Uri rememberedSource() {
+        String stored = getSharedPreferences(RESOURCE_SOURCE_PREFS, MODE_PRIVATE)
+                .getString(RESOURCE_SOURCE_URI, null);
+        if (stored == null) return null;
+        Uri source = Uri.parse(stored);
+        if ("content".equals(source.getScheme())) {
+            for (android.content.UriPermission permission : getContentResolver().getPersistedUriPermissions()) {
+                if (permission.isReadPermission() && source.equals(permission.getUri())) return source;
+            }
+        }
+        getSharedPreferences(RESOURCE_SOURCE_PREFS, MODE_PRIVATE).edit().remove(RESOURCE_SOURCE_URI).apply();
+        return null;
+    }
+
+    private void rememberSource(Uri source, int flags) {
+        if ((flags & Intent.FLAG_GRANT_READ_URI_PERMISSION) == 0
+                || (flags & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) == 0) return;
+        Uri previous = rememberedSource();
+        try {
+            getContentResolver().takePersistableUriPermission(source, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            getSharedPreferences(RESOURCE_SOURCE_PREFS, MODE_PRIVATE).edit()
+                    .putString(RESOURCE_SOURCE_URI, source.toString()).apply();
+        } catch (SecurityException ignored) {
+            // A provider may offer only a transient grant. One-time import
+            // remains available, but automatic repair cannot reopen it.
+            return;
+        }
+        if (previous != null && !previous.equals(source)) {
+            try {
+                getContentResolver().releasePersistableUriPermission(previous, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (SecurityException ignored) { }
+        }
     }
 
     private void explainImport() {
@@ -407,7 +454,7 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle(R.string.import_files).setMessage(R.string.import_explanation)
             .setNegativeButton(R.string.cancel, null).setPositiveButton(R.string.import_choose, (dialog, which) -> {
                 Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/zip")
-                    .addCategory(Intent.CATEGORY_OPENABLE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    .addCategory(Intent.CATEGORY_OPENABLE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
                 picker.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {"application/zip", "application/x-zip-compressed", "application/octet-stream"});
                 try { startActivityForResult(picker, IMPORT_REQUEST); }
                 catch (ActivityNotFoundException error) { show(R.string.import_failed); }
@@ -422,10 +469,22 @@ public final class MainActivity extends Activity {
         if (activeImport != null) { show(R.string.import_failed); return; }
         Uri selected = data.getData();
         if (!"content".equals(selected.getScheme())) { show(R.string.import_failed); return; }
-        if (new StatFs(getFilesDir().getPath()).getAvailableBytes() < ResourceArchive.MAX_TOTAL) { show(R.string.import_space); return; }
+        rememberSource(selected, data.getFlags());
+        repairAttempt.manualImport();
+        beginImport(selected, false);
+    }
+
+    private boolean beginImport(Uri selected, boolean restoring) {
+        if (closed || activeImport != null || GameActivity.isRunning(this) || waitingForGame || preparingOnline) return false;
+        if (new StatFs(getFilesDir().getPath()).getAvailableBytes() < ResourceArchive.MAX_TOTAL) {
+            status = R.string.import_space;
+            render();
+            if (!restoring) show(R.string.import_space);
+            return false;
+        }
         busy = true;
         progress = null;
-        status = R.string.importing;
+        status = restoring ? R.string.resources_restoring : R.string.importing;
         ImportOperation operation = new ImportOperation();
         activeImport = operation;
         render();
@@ -455,11 +514,13 @@ public final class MainActivity extends Activity {
                 busy = false;
                 resourcesReady = ready;
                 progress = null;
-                status = ready ? R.string.resources_ready : R.string.resources_missing;
+                status = ready ? R.string.resources_ready
+                        : restoring ? R.string.resource_restore_failed : R.string.resources_missing;
                 render();
-                show(installed ? R.string.import_success : R.string.import_failed);
+                if (!restoring) show(installed ? R.string.import_success : R.string.import_failed);
             });
         });
+        return true;
     }
 
     private void signOut() {

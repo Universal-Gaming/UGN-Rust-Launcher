@@ -134,6 +134,14 @@ python tools/android/export_resources.py --source "$env:UGN_PREPARED_RESOURCES" 
 Copy that ZIP privately to the phone's Downloads folder, open **Import game files**,
 and select it in the system picker. The importer validates pinned manifests,
 core checksums, paths and archive limits before replacing only its resource folder.
+When the document provider grants persistent read access, the launcher remembers
+the selected private resource source. On subsequent opens, missing or invalid
+resources trigger one automatic repair from that source, including cloud-backed
+documents that Android can open. A failed attempt never enables Play; **Verify
+game files** retries, or a player can select a replacement source. This does not
+provide a first-time standalone download: the compatible Java 25 exporter/
+preparation pipeline still needs an Android-supported runtime and an entitled
+on-device input provider. No public resource bundle should be published.
 Raw Java JARs, Windows installers, accounts and worlds are refused. Do not upload
 the private ZIP or its game resources to GitHub, the website or public releases.
 

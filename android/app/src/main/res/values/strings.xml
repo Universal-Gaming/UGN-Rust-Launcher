@@ -6,13 +6,15 @@
     <string name="import_files">Import game files</string>
     <string name="resources_title">Your game files</string>
     <string name="resources_missing">Import compatible prepared UGN Rust Launcher 26.3 resources from your own PC to start. Your original files and worlds stay on that PC.</string>
+    <string name="resources_restoring">Repairing game files from your approved resource source…</string>
+    <string name="resource_restore_failed">Automatic repair could not finish. Verify game files to retry, or choose your resource archive again.</string>
     <string name="resources_ready">Compatible game files are ready on this device.</string>
     <string name="resources_checking">Checking your game files…</string>
     <string name="importing">Importing and verifying game files…</string>
     <string name="import_success">Game files imported and verified.</string>
     <string name="import_failed">Game files could not be imported. Choose a complete compatible resource ZIP and try again.</string>
     <string name="import_canceled">Import canceled. Your existing game files are unchanged.</string>
-    <string name="import_explanation">Choose the resource ZIP exported by UGN Rust Launcher on your PC. It must contain prepared 26.3 resources and their manifest. Raw Java game JARs, Windows installers, accounts and worlds cannot be imported here.</string>
+    <string name="import_explanation">Choose the resource ZIP exported by UGN Rust Launcher on your PC. It must contain prepared 26.3 resources and their manifest. If Android permits, UGN remembers read access to this document to repair missing or damaged files automatically. Raw Java game JARs, Windows installers, accounts and worlds cannot be imported here.</string>
     <string name="import_choose">Choose resource ZIP</string>
     <string name="cancel">Cancel</string>
     <string name="about">About &amp; licenses</string>
