@@ -108,7 +108,14 @@ impl Server {
                         } else {
                             ("200 OK", String::new(), data.to_vec())
                         };
-                        let header=format!("HTTP/1.1 {status}\r\nContent-Length: {}\r\nETag: \"fixture\"\r\n{extra}\r\n",body.len());
+                        let length = if path == "/chunked" {
+                            "Transfer-Encoding: chunked\r\n".to_string()
+                        } else {
+                            format!("Content-Length: {}\r\n", body.len())
+                        };
+                        let header = format!(
+                            "HTTP/1.1 {status}\r\n{length}ETag: \"fixture\"\r\n{extra}\r\n"
+                        );
                         if write.write_all(header.as_bytes()).await.is_err() {
                             state.active.fetch_sub(1, Relaxed);
                             return;
@@ -129,9 +136,23 @@ impl Server {
                             if path == "/slow" {
                                 tokio::time::sleep(Duration::from_millis(10)).await;
                             }
+                            if path == "/chunked"
+                                && write
+                                    .write_all(format!("{:x}\r\n", chunk.len()).as_bytes())
+                                    .await
+                                    .is_err()
+                            {
+                                break;
+                            }
                             if write.write_all(chunk).await.is_err() {
                                 break;
                             }
+                            if path == "/chunked" && write.write_all(b"\r\n").await.is_err() {
+                                break;
+                            }
+                        }
+                        if path == "/chunked" {
+                            let _ = write.write_all(b"0\r\n\r\n").await;
                         }
                         state.active.fetch_sub(1, Relaxed);
                     }
@@ -148,6 +169,248 @@ impl Server {
             size: Some(data.len() as u64),
         }
     }
+}
+
+#[tokio::test]
+async fn insufficient_storage_refuses_before_http_or_partial_cleanup() {
+    let body = data(1024);
+    let server = Server::new(body.clone(), Duration::ZERO).await;
+    let dir = tempfile::tempdir().unwrap();
+    let settings = dir.path().join("settings.json");
+    std::fs::write(&settings, b"private settings sentinel").unwrap();
+    let partial = dir.path().join(".horizon-download-4294967295-dead.part");
+    std::fs::write(&partial, b"retained partial sentinel").unwrap();
+    let ancestor = dir.path().canonicalize().unwrap();
+    let mut engine = Downloader::new(config()).unwrap();
+    engine.space = space::Check::with_available(move |path| {
+        assert_eq!(path, ancestor);
+        Ok(0)
+    });
+    let artifact = server.artifact(&dir.path().join("new/root/game.jar"), "/file", &body);
+    assert!(engine
+        .batch(&[artifact], &AtomicBool::new(false), &|_| {})
+        .await
+        .is_err());
+    assert_eq!(server.state.accepted.load(Relaxed), 0);
+    assert!(!dir.path().join("new").exists());
+    assert_eq!(
+        std::fs::read(settings).unwrap(),
+        b"private settings sentinel"
+    );
+    assert_eq!(
+        std::fs::read(partial).unwrap(),
+        b"retained partial sentinel"
+    );
+}
+
+#[tokio::test]
+async fn verified_cache_needs_no_space_query_or_transfer() {
+    let body = data(1024);
+    let server = Server::new(body.clone(), Duration::ZERO).await;
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("nested")).unwrap();
+    let cached = dir.path().join("cached");
+    std::fs::write(&cached, &body).unwrap();
+    let mut engine = Downloader::new(config()).unwrap();
+    engine.space = space::Check::with_available(|_| {
+        panic!("A verified cached install must not need additional capacity")
+    });
+    let artifact = server.artifact(&dir.path().join("nested/../cached"), "/file", &body);
+    engine
+        .download(&artifact, &AtomicBool::new(false))
+        .await
+        .unwrap();
+    assert_eq!(server.state.accepted.load(Relaxed), 0);
+    assert_eq!(std::fs::read(cached).unwrap(), body);
+}
+
+#[tokio::test]
+async fn installation_budgets_damaged_and_missing_files_together_without_duplicate_paths() {
+    let body = data(1024 * 1024);
+    let server = Server::new(body.clone(), Duration::ZERO).await;
+    let dir = tempfile::tempdir().unwrap();
+    for sub in ["game", "assets"] {
+        std::fs::create_dir(dir.path().join(sub)).unwrap();
+    }
+    let damaged = dir.path().join("game/client.jar");
+    std::fs::write(&damaged, b"damaged existing jar").unwrap();
+    let required = server.artifact(&damaged, "/file", &body);
+    let asset = server.artifact(&dir.path().join("assets/object"), "/file", &body);
+    let optional = [asset.clone(), asset];
+    let mut low = Downloader::new(config()).unwrap();
+    // One MiB file plus the 16 MiB minimum reserve fits; two files must not.
+    low.space = space::Check::with_available(|_| Ok(17 * 1024 * 1024));
+    assert!(low
+        .batch(
+            &[required.clone(), optional[0].clone(), optional[1].clone()],
+            &AtomicBool::new(false),
+            &|_| {}
+        )
+        .await
+        .is_err());
+    assert_eq!(server.state.accepted.load(Relaxed), 0);
+    assert_eq!(std::fs::read(&damaged).unwrap(), b"damaged existing jar");
+    let mut enough = Downloader::new(Config {
+        threshold: u64::MAX,
+        ..config()
+    })
+    .unwrap();
+    // Exactly two full replacements plus reserve, across different same-volume dirs.
+    enough.space = space::Check::with_available(|_| Ok(18 * 1024 * 1024));
+    enough
+        .install(&[required], &optional, &AtomicBool::new(false), &|_| {})
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(server.state.requests.lock().unwrap().len(), 2);
+    assert_eq!(std::fs::read(damaged).unwrap(), body);
+    assert_eq!(
+        std::fs::read(dir.path().join("assets/object")).unwrap(),
+        body
+    );
+}
+
+#[tokio::test]
+async fn optional_storage_failure_keeps_required_install_successful_and_optional_data_intact() {
+    let body = data(1024);
+    let server = Server::new(body.clone(), Duration::ZERO).await;
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("client.jar");
+    let optional_path = dir.path().join("optional-asset");
+    std::fs::write(&optional_path, b"existing optional sentinel").unwrap();
+    let required = server.artifact(&target, "/required", &body);
+    let mut optional = server.artifact(&optional_path, "/optional", &body);
+    optional.size = Some(64 * 1024 * 1024);
+    let mut engine = Downloader::new(config()).unwrap();
+    engine.space = space::Check::with_available(|_| Ok(17 * 1024 * 1024));
+    let result = engine
+        .install(&[required], &[optional], &AtomicBool::new(false), &|_| {})
+        .await
+        .expect("A viable required install must not become fatal");
+    assert!(
+        result.is_err(),
+        "The optional storage error must remain recoverable"
+    );
+    assert_eq!(std::fs::read(target).unwrap(), body);
+    assert_eq!(
+        std::fs::read(optional_path).unwrap(),
+        b"existing optional sentinel"
+    );
+    let requests = server.state.requests.lock().unwrap();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].0, "/required");
+}
+
+#[tokio::test]
+async fn conflicting_optional_metadata_never_overwrites_a_verified_required_file() {
+    let body = data(1024);
+    let server = Server::new(body.clone(), Duration::ZERO).await;
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("client.jar");
+    std::fs::write(&target, &body).unwrap();
+    let required = server.artifact(&target, "/required", &body);
+    let mut optional = required.clone();
+    optional.url = format!("{}/optional", server.url);
+    optional.sha1 = "0".repeat(40);
+    let mut engine = Downloader::new(config()).unwrap();
+    engine.space =
+        space::Check::with_available(|_| panic!("Verified required cache needs no new capacity"));
+    assert!(engine
+        .install(&[required], &[optional], &AtomicBool::new(false), &|_| {})
+        .await
+        .unwrap()
+        .is_err());
+    assert_eq!(server.state.accepted.load(Relaxed), 0);
+    assert_eq!(std::fs::read(target).unwrap(), body);
+}
+
+#[tokio::test]
+async fn capacity_errors_and_overflow_never_start_a_transfer() {
+    let body = data(8);
+    let server = Server::new(body.clone(), Duration::ZERO).await;
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("world.txt"), b"world sentinel").unwrap();
+    let first = server.artifact(&dir.path().join("first"), "/file", &body);
+    let mut second = server.artifact(&dir.path().join("second"), "/file", &body);
+    second.size = Some(u64::MAX);
+    let mut engine = Downloader::new(config()).unwrap();
+    engine.space = space::Check::with_available(|_| Ok(u64::MAX));
+    assert!(engine
+        .batch(&[first.clone(), second], &AtomicBool::new(false), &|_| {})
+        .await
+        .is_err());
+    engine.space =
+        space::Check::with_available(|_| Err(std::io::ErrorKind::PermissionDenied.into()));
+    assert!(engine
+        .download(&first, &AtomicBool::new(false))
+        .await
+        .is_err());
+    let mut conflict = first.clone();
+    conflict.sha1 = "0".repeat(40);
+    assert!(engine
+        .batch(&[first, conflict], &AtomicBool::new(false), &|_| {})
+        .await
+        .is_err());
+    assert_eq!(server.state.accepted.load(Relaxed), 0);
+    assert_eq!(
+        std::fs::read(dir.path().join("world.txt")).unwrap(),
+        b"world sentinel"
+    );
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
+#[tokio::test]
+async fn unknown_length_rechecks_capacity_when_headers_reveal_its_size() {
+    let body = data(1024);
+    let server = Server::new(body.clone(), Duration::ZERO).await;
+    let dir = tempfile::tempdir().unwrap();
+    let mut engine = Downloader::new(config()).unwrap();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let checking = calls.clone();
+    engine.space = space::Check::with_available(move |_| {
+        Ok(if checking.fetch_add(1, Relaxed) == 0 {
+            100 * 1024 * 1024
+        } else {
+            0
+        })
+    });
+    let mut artifact = server.artifact(&dir.path().join("java"), "/file", &body);
+    artifact.size = None;
+    assert!(engine
+        .download(&artifact, &AtomicBool::new(false))
+        .await
+        .is_err());
+    assert_eq!(server.state.requests.lock().unwrap().len(), 1);
+    assert_eq!(calls.load(Relaxed), 2);
+    assert_eq!(engine.progress().retried, 0);
+    assert!(!artifact.path.exists());
+}
+
+#[tokio::test]
+async fn unknown_chunked_body_renews_its_capacity_reserve_before_publication() {
+    let body = data(17 * 1024 * 1024);
+    let server = Server::new(body.clone(), Duration::ZERO).await;
+    let dir = tempfile::tempdir().unwrap();
+    let mut engine = Downloader::new(config()).unwrap();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let checking = calls.clone();
+    engine.space = space::Check::with_available(move |_| {
+        Ok(if checking.fetch_add(1, Relaxed) < 2 {
+            100 * 1024 * 1024
+        } else {
+            0
+        })
+    });
+    let mut artifact = server.artifact(&dir.path().join("chunked"), "/chunked", &body);
+    artifact.size = None;
+    assert!(engine
+        .download(&artifact, &AtomicBool::new(false))
+        .await
+        .is_err());
+    assert_eq!(server.state.requests.lock().unwrap().len(), 1);
+    assert_eq!(calls.load(Relaxed), 3);
+    assert_eq!(engine.progress().retried, 0);
+    assert!(!artifact.path.exists());
 }
 fn data(size: usize) -> Vec<u8> {
     (0..size).map(|i| (i % 251) as u8).collect()

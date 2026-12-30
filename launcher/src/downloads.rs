@@ -38,6 +38,9 @@ use tokio::{
     sync::{OwnedSemaphorePermit, Semaphore},
 };
 
+#[path = "downloads/space.rs"]
+mod space;
+
 pub const CANCELLED: &str = "Download cancelled. Download again to go on where it stopped.";
 const MAX_RETRY_AFTER: Duration = Duration::from_secs(60);
 type Sweeps = HashMap<PathBuf, Arc<tokio::sync::OnceCell<()>>>;
@@ -160,6 +163,7 @@ pub struct Downloader {
     paths: Arc<Mutex<HashMap<PathBuf, Weak<Semaphore>>>>,
     sweeps: Arc<Mutex<Sweeps>>,
     metrics: Arc<Metrics>,
+    space: space::Check,
 }
 #[derive(Debug)]
 struct Failure {
@@ -237,6 +241,7 @@ impl Downloader {
                 counters: Counters::default(),
                 started: Instant::now(),
             }),
+            space: space::Check::default(),
         })
     }
     pub fn progress(&self) -> Progress {
@@ -261,6 +266,7 @@ impl Downloader {
             paths: self.paths.clone(),
             sweeps: self.sweeps.clone(),
             metrics,
+            space: self.space.clone(),
         }
     }
     /// A pool is tied to its route. Changing Settings must never reuse an old proxy tunnel.
@@ -438,20 +444,42 @@ impl Downloader {
                 {
                     return Err(Failure::range("Inconsistent Content-Length"));
                 }
+                if artifact.size.is_none() {
+                    self.space
+                        .remaining(&artifact.path, expected.unwrap_or(space::UNKNOWN_BYTES))
+                        .map_err(Failure::permanent)?;
+                }
                 let mut file = fs::OpenOptions::new().write(true).open(path).await?;
                 if !ranged {
                     file.set_len(0).await?;
                 }
                 file.seek(std::io::SeekFrom::Start(start + copied)).await?;
                 let mut writer = BufWriter::with_capacity(self.config.buffer, file);
-                let mut received = 0;
+                let mut received = 0u64;
+                let mut next_space_check = space::STREAM_CHECK_BYTES;
                 let body = async {
                     while let Some(chunk) = response.chunk().await? {
-                        if expected.is_some_and(|n| received + chunk.len() as u64 > n) {
+                        let next = received.checked_add(chunk.len() as u64).ok_or_else(|| {
+                            Failure::permanent(tr("The download size is too large."))
+                        })?;
+                        if expected.is_some_and(|n| next > n) {
                             return Err(Failure::range("Response exceeds expected length"));
                         }
+                        if expected.is_none() && next >= next_space_check {
+                            writer.flush().await?;
+                            self.space
+                                .remaining(
+                                    &artifact.path,
+                                    space::UNKNOWN_BYTES.max(chunk.len() as u64),
+                                )
+                                .map_err(Failure::permanent)?;
+                            next_space_check =
+                                next.checked_add(space::STREAM_CHECK_BYTES).ok_or_else(|| {
+                                    Failure::permanent(tr("The download size is too large."))
+                                })?;
+                        }
                         writer.write_all(&chunk).await?;
-                        received += chunk.len() as u64;
+                        received = next;
                         self.metrics
                             .counters
                             .bytes
@@ -570,6 +598,8 @@ impl Downloader {
         }
     }
     pub async fn download(&self, artifact: &Artifact, cancel: &AtomicBool) -> Result<(), String> {
+        self.preflight(std::slice::from_ref(artifact), cancel)
+            .await?;
         self.register(std::slice::from_ref(artifact));
         self.one(artifact, cancel).await
     }
@@ -687,6 +717,7 @@ impl Downloader {
         cancel: &AtomicBool,
         log: &dyn Fn(String),
     ) -> Result<(), String> {
+        self.preflight(artifacts, cancel).await?;
         self.report(self.batch_policy(artifacts, cancel, true), log)
             .await
     }
@@ -697,8 +728,24 @@ impl Downloader {
         cancel: &AtomicBool,
         log: &dyn Fn(String),
     ) -> Result<Result<(), String>, String> {
+        let artifacts: Vec<_> = required.iter().chain(optional).cloned().collect();
+        let optional_storage_error = match self.preflight(&artifacts, cancel).await {
+            Ok(()) => None,
+            Err(error) if optional.is_empty() || error == CANCELLED => return Err(error),
+            Err(error) => {
+                // Optional assets must not make a viable required install fatal.
+                // Recheck the required set independently, and never start an
+                // optional transfer whose combined budget or metadata was refused.
+                self.preflight(required, cancel).await?;
+                Some(error)
+            }
+        };
         self.report(
             async {
+                if let Some(error) = optional_storage_error {
+                    self.batch_policy(required, cancel, true).await?;
+                    return Ok(Err(error));
+                }
                 let (_, optional) =
                     tokio::try_join!(self.batch_policy(required, cancel, true), async {
                         Ok::<_, String>(self.batch_policy(optional, cancel, false).await)
@@ -708,6 +755,13 @@ impl Downloader {
             log,
         )
         .await
+    }
+    async fn preflight(&self, artifacts: &[Artifact], cancel: &AtomicBool) -> Result<(), String> {
+        tokio::select! {
+            biased;
+            _ = cancelled(cancel) => Err(CANCELLED.to_string()),
+            result = self.space.artifacts(artifacts) => result,
+        }
     }
     async fn report<F: std::future::Future>(&self, future: F, log: &dyn Fn(String)) -> F::Output {
         tokio::pin!(future);
