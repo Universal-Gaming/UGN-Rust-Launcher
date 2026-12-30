@@ -18,6 +18,11 @@ public final class UgnRuntimeFixture {
 
     public static void main(String[] args) throws Exception {
         if (Runtime.version().feature() != 25 || args.length != 1) throw new IllegalArgumentException("Java25 required");
+        Path outputPath = Path.of(args[0]).toAbsolutePath().normalize();
+        Path privateHome = outputPath.getParent();
+        if (!Files.isSameFile(Path.of(System.getProperty("user.home")), privateHome)
+                || !Files.isSameFile(Path.of(System.getProperty("java.io.tmpdir")), privateHome))
+            throw new IllegalStateException("The Java home/temp properties are not private fixture storage");
         Result result = ScopedValue.where(VALUE, "ugn-runtime-fixture")
             .call(() -> new Result(VALUE.get(), 6 * 7));
         // Original generated pixels/data only: exercise the headless image and
@@ -40,7 +45,7 @@ public final class UgnRuntimeFixture {
                 throw new IllegalStateException("ZIP UTF-8 roundtrip failed");
         }
         String output = "UGN_JAVA25_FIXTURE_OK\n" + result.text() + "\n" + result.number() + "\n";
-        Files.writeString(Path.of(args[0]), output, StandardCharsets.UTF_8);
+        Files.writeString(outputPath, output, StandardCharsets.UTF_8);
         System.out.print("UGN_JAVA25_FIXTURE_OK\n");
         // This must terminate only the child JVM, leaving the Android probe UI.
         System.exit(0);

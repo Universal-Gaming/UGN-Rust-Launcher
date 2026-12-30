@@ -97,6 +97,23 @@ x86_64 emulator must prove child exit/result and continued Android activity life
 ARM64 compilation and actual ARM64 device execution remain separate evidence.
 Host fixture success alone is never an Android pass.
 
+For a separate host-only fixture check, use an installed host JDK25 and a fresh
+absolute scratch folder. Both Java properties must name the output file's parent;
+the fixture verifies this before generating its original PNG/ZIP data. Setting
+only `HOME`/`TMPDIR` is insufficient for OpenJDK's Unix defaults.
+
+```sh
+UGN_JRE_HOST_JDK=/host-jdk-25
+UGN_JRE_FIXTURE_ROOT=$(mktemp -d)
+mkdir "$UGN_JRE_FIXTURE_ROOT/classes"
+"$UGN_JRE_HOST_JDK/bin/javac" -J-Xmx256m --release 25 \
+  -d "$UGN_JRE_FIXTURE_ROOT/classes" tools/android/runtime-smoke/fixture/UgnRuntimeFixture.java
+"$UGN_JRE_HOST_JDK/bin/java" -Xmx128m -Djava.awt.headless=true \
+  "-Duser.home=$UGN_JRE_FIXTURE_ROOT" "-Djava.io.tmpdir=$UGN_JRE_FIXTURE_ROOT" \
+  -cp "$UGN_JRE_FIXTURE_ROOT/classes" dev.ugnstudios.probe.UgnRuntimeFixture \
+  "$UGN_JRE_FIXTURE_ROOT/fixture-output.txt"
+```
+
 ## Distribution boundary
 
 Inspection deliberately returns `distribution_ready: false`. Before shipping a

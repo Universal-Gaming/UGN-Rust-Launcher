@@ -98,7 +98,10 @@ public final class ProbeActivity extends Activity {
 
     private String run(File launcher, File home, File nativeDir, List<String> arguments) throws Exception {
         require(!closed);
-        List<String> command = new ArrayList<>(); command.add(launcher.getAbsolutePath()); command.addAll(arguments);
+        List<String> command = new ArrayList<>(); command.add(launcher.getAbsolutePath());
+        command.add("-Duser.home=" + home.getAbsolutePath());
+        command.add("-Djava.io.tmpdir=" + home.getAbsolutePath());
+        command.addAll(arguments);
         ProcessBuilder builder = new ProcessBuilder(command).directory(home).redirectErrorStream(true);
         Map<String, String> env = builder.environment();
         for (String name : Arrays.asList("JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS", "LD_PRELOAD")) env.remove(name);
