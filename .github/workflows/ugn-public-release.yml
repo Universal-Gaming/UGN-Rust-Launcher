@@ -1,6 +1,10 @@
 name: UGN Rust Launcher Windows release candidate
 
 on:
+  push:
+    branches: ['ugn-rust-launcher']
+    paths:
+      - .github/workflows/ugn-public-release.yml
   pull_request:
     paths:
       - tools/assemble_ugn_candidate.py
@@ -33,10 +37,11 @@ jobs:
       - run: python -m unittest discover -s tools -p test_ugn_public_capabilities.py -v
 
   windows-candidate:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     needs: packaging-tests
     runs-on: windows-latest
-    timeout-minutes: 180
+    # Cold native builds plus the complete ownership regression suite exceeded 180 minutes.
+    timeout-minutes: 330
     env:
       CARGO_BUILD_JOBS: '2'
       RUSTFLAGS: -C target-feature=+crt-static -C debuginfo=0
