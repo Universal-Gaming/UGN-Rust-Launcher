@@ -56,10 +56,7 @@ fn exporters_write_to_their_log_file_without_a_console() {
     let root = probe().parent().unwrap();
     let path = root.join("exporter.log");
     let log = fs::File::create(&path).unwrap();
-    let jdk = horizon_platform::prepare::java::Jdk {
-        java: probe().into(),
-        javac: probe().into(),
-    };
+    let jdk = horizon_platform::prepare::java::Jdk::from_tools(probe(), probe());
     jdk.java(&[], Some(root), &log).unwrap();
     let output = fs::read_to_string(path).unwrap();
     for expected in [

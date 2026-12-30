@@ -2765,6 +2765,7 @@ pub fn preparer(
                 minecraft_dir: Some(minecraft.clone()),
                 server_jar: (!reused).then_some(jar),
                 java_home: Some(java_home.clone()),
+                embedded_runtime: None,
                 inputs: Default::default(),
                 output: None,
             };

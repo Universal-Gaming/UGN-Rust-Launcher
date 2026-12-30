@@ -107,6 +107,9 @@ pub struct Options {
     /// The Java runtime to try after JAVA_HOME and the PATH (the launcher's pick, e.g. Minecraft's
     /// own Java it downloaded from Mojang).
     pub java_home: Option<PathBuf>,
+    /// An APK-installed read-only executable with a separate runtime-data home.
+    /// This explicit route never searches ambient Java tools or compiles exporters.
+    pub embedded_runtime: Option<java::EmbeddedRuntime>,
     /// Files named one by one instead of found in `minecraft_dir` (`--version-json`,
     /// `--client-jar`, `--libraries-dir`, `--assets-dir`).
     pub inputs: artifacts::Inputs,
@@ -631,11 +634,18 @@ fn prepare_impl(
         .map_err(|e| format!("{}: {e}", options.root.display()))?;
     let lock = artifacts::Lock::read(root)?;
     // Java first: nothing below can finish without it, and the player should hear it at once.
-    let mut homes: Vec<PathBuf> = options.java_home.iter().cloned().collect();
-    homes.extend(java::minecraft_runtimes(
-        &artifacts::game_files(options.minecraft_dir.as_deref(), &lock.version).runtimes,
-    ));
-    let jdk = java::find_runtime(lock.java_major, &homes)?;
+    let jdk = if let Some(runtime) = &options.embedded_runtime {
+        if !exporters::available(root) {
+            return Err("Embedded Java requires a verified shipped exporter bundle".into());
+        }
+        java::Jdk::from_embedded(runtime, lock.java_major)?
+    } else {
+        let mut homes: Vec<PathBuf> = options.java_home.iter().cloned().collect();
+        homes.extend(java::minecraft_runtimes(
+            &artifacts::game_files(options.minecraft_dir.as_deref(), &lock.version).runtimes,
+        ));
+        java::find_runtime(lock.java_major, &homes)?
+    };
     // The import and the exporters' scratch files.
     let _local_lock = hold_lock(&root.join(".local"), log)?;
     let reused = if options.import {

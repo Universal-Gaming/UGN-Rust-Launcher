@@ -99,6 +99,7 @@ fn main() -> ExitCode {
         minecraft_dir: None,
         server_jar: None,
         java_home: None,
+        embedded_runtime: None,
         inputs: Default::default(),
         output: None,
     };

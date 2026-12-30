@@ -1,7 +1,7 @@
 //! Java discovery and execution for the vanilla exporters. They call Mojang's own code, so they
 //! stay Java; everything around them is here.
 
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -11,6 +11,146 @@ use std::time::{Duration, Instant};
 pub struct Jdk {
     pub javac: PathBuf,
     pub java: PathBuf,
+    embedded: Option<EmbeddedRuntime>,
+}
+
+/// An installed native executable and its separate private runtime-data home.
+/// Locations do not grant ownership or authorize downloads. The Android caller
+/// must separately verify the APK runtime's complete inventory/build proof.
+#[derive(Clone)]
+pub struct EmbeddedRuntime {
+    executable: PathBuf,
+    home: PathBuf,
+    native_library_dir: PathBuf,
+}
+
+impl EmbeddedRuntime {
+    /// Accept only direct, installed code the current process cannot replace.
+    /// Writable runtime data may live elsewhere; no executable is copied there.
+    pub fn new(
+        executable: PathBuf,
+        home: PathBuf,
+        native_library_dir: PathBuf,
+    ) -> Result<Self, String> {
+        validate_installed_code(&executable, &native_library_dir)?;
+        let home = fs::canonicalize(&home).map_err(|e| format!("{}: {e}", home.display()))?;
+        if !home.is_dir() || home == native_library_dir || home.starts_with(&native_library_dir) {
+            return Err("Embedded Java needs a separate runtime-data directory".into());
+        }
+        Ok(Self {
+            executable,
+            home,
+            native_library_dir,
+        })
+    }
+
+    fn configure(&self, command: &mut Command) {
+        command
+            .env("JAVA_HOME", &self.home)
+            .env("LD_LIBRARY_PATH", &self.native_library_dir)
+            .env("HOME", &self.home)
+            .env("TMPDIR", &self.home)
+            .env_remove("LD_AUDIT");
+        // Unix OpenJDK obtains these defaults from passwd/P_tmpdir, so merely
+        // setting HOME/TMPDIR does not isolate Java's own file locations.
+        for property in ["-Duser.home=", "-Djava.io.tmpdir="] {
+            let mut option = OsString::from(property);
+            option.push(&self.home);
+            command.arg(option);
+        }
+    }
+}
+
+#[cfg(any(target_os = "android", target_os = "linux", target_os = "macos"))]
+fn validate_installed_code(executable: &Path, native_library_dir: &Path) -> Result<(), String> {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::fs::MetadataExt;
+
+    // Bionic deliberately rejects AT_EACCESS: Android app real/effective IDs
+    // are identical. Refuse unusual set-ID callers instead of guessing.
+    #[cfg(target_os = "android")]
+    // SAFETY: these identity queries have no pointer arguments or side effects.
+    if unsafe { libc::getuid() != libc::geteuid() || libc::getgid() != libc::getegid() } {
+        return Err("Embedded Java cannot validate a set-ID process".into());
+    }
+    // SAFETY: geteuid has no pointer arguments or side effects.
+    let process_uid = unsafe { libc::geteuid() };
+    let accessible = |path: &Path, mode| -> Result<bool, String> {
+        let path = CString::new(path.as_os_str().as_bytes()).map_err(|e| e.to_string())?;
+        #[cfg(target_os = "android")]
+        let result = {
+            // SAFETY: path is a live NUL-terminated string; this performs no write.
+            unsafe { libc::access(path.as_ptr(), mode) }
+        };
+        #[cfg(not(target_os = "android"))]
+        let result = {
+            // SAFETY: path is a live NUL-terminated string; this performs no write.
+            unsafe { libc::faccessat(libc::AT_FDCWD, path.as_ptr(), mode, libc::AT_EACCESS) }
+        };
+        if result == 0 {
+            return Ok(true);
+        }
+        let error = std::io::Error::last_os_error();
+        match error.raw_os_error() {
+            Some(libc::EACCES | libc::EPERM | libc::EROFS) => Ok(false),
+            _ => Err(format!("Cannot verify embedded Java permissions: {error}")),
+        }
+    };
+    for path in [executable, native_library_dir] {
+        if !path.is_absolute()
+            || fs::canonicalize(path).map_err(|e| format!("{}: {e}", path.display()))? != path
+        {
+            return Err(
+                "Embedded Java code paths must be canonical and contain no symlinks".into(),
+            );
+        }
+        // An unwritable file inside a writable ancestor can still be replaced.
+        for ancestor in path.ancestors() {
+            let metadata = fs::symlink_metadata(ancestor).map_err(|e| e.to_string())?;
+            if metadata.file_type().is_symlink()
+                || metadata.uid() == process_uid
+                || accessible(ancestor, libc::W_OK)?
+            {
+                return Err(
+                    "Embedded Java code and its ancestors must be installed read-only".into(),
+                );
+            }
+        }
+    }
+    if !executable.is_file()
+        || !native_library_dir.is_dir()
+        || executable.parent() != Some(native_library_dir)
+    {
+        return Err(
+            "Embedded Java must execute a direct file in its native library directory".into(),
+        );
+    }
+    if !accessible(executable, libc::X_OK)? {
+        return Err("The installed embedded Java file is not executable".into());
+    }
+    for entry in fs::read_dir(native_library_dir).map_err(|e| e.to_string())? {
+        let path = entry.map_err(|e| e.to_string())?.path();
+        if path.extension() == Some(OsStr::new("so")) {
+            let metadata = fs::symlink_metadata(&path).map_err(|e| e.to_string())?;
+            if !metadata.is_file()
+                || metadata.file_type().is_symlink()
+                || metadata.uid() == process_uid
+                || accessible(&path, libc::W_OK)?
+            {
+                return Err(
+                    "Embedded Java native libraries must be regular installed read-only files"
+                        .into(),
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(not(any(target_os = "android", target_os = "linux", target_os = "macos")))]
+fn validate_installed_code(_: &Path, _: &Path) -> Result<(), String> {
+    Err("Installed embedded Java validation is unavailable on this platform".into())
 }
 
 const TIMEOUT: Duration = Duration::from_secs(3600);
@@ -35,6 +175,9 @@ pub(crate) fn command(program: impl AsRef<OsStr>) -> Command {
     for var in JVM_OPTION_VARS {
         command.env_remove(var);
     }
+    // Keep host native preloads out of every Java child, without changing the
+    // parent process's environment.
+    command.env_remove("LD_PRELOAD");
     #[cfg(windows)]
     let command = {
         use std::os::windows::process::CommandExt;
@@ -95,7 +238,11 @@ fn path_homes(path: &OsStr, tool: &str) -> Vec<PathBuf> {
 
 /// The major version `javac -version` or `java -version` reports, including Java 8's `1.8`.
 fn tool_major(program: &Path, name: &str) -> Result<u32, String> {
-    let output = command(program)
+    tool_major_command(command(program), program, name)
+}
+
+fn tool_major_command(mut command: Command, program: &Path, name: &str) -> Result<u32, String> {
+    let output = command
         .arg("-version")
         .stdin(Stdio::null())
         .output()
@@ -329,10 +476,10 @@ fn find_tools(major: i64, more: &[PathBuf], compiler: bool) -> Result<Jdk, Strin
             // Absolute: the exporters run in another working directory, where a relative
             // `JAVA_HOME`, `--java-home` or `PATH` entry would name nothing.
             Ok(()) => {
-                return Ok(Jdk {
-                    javac: std::path::absolute(&javac).unwrap_or(javac),
-                    java: std::path::absolute(&java).unwrap_or(java),
-                });
+                return Ok(Jdk::from_tools(
+                    std::path::absolute(&javac).unwrap_or(javac),
+                    std::path::absolute(&java).unwrap_or(java),
+                ));
             }
             Err(e) => problems.push(format!("{from}: {e}")),
         }
@@ -386,8 +533,55 @@ pub fn classpath<'a>(paths: impl IntoIterator<Item = &'a Path>) -> String {
 }
 
 impl Jdk {
+    /// The same ordinary tools selected by desktop discovery, without an
+    /// embedded-runtime override or changes to the parent environment.
+    pub fn from_tools(javac: impl Into<PathBuf>, java: impl Into<PathBuf>) -> Self {
+        Self {
+            javac: javac.into(),
+            java: java.into(),
+            embedded: None,
+        }
+    }
+
+    /// Probe the explicitly installed runtime with its own child-only context;
+    /// never search JAVA_HOME/PATH or fall back to a compiler on this route.
+    pub fn from_embedded(runtime: &EmbeddedRuntime, major: i64) -> Result<Self, String> {
+        validate_installed_code(&runtime.executable, &runtime.native_library_dir)?;
+        let jdk = Self {
+            javac: runtime.home.join("bin/javac"),
+            java: runtime.executable.clone(),
+            embedded: Some(runtime.clone()),
+        };
+        let found = tool_major_command(jdk.command(), &jdk.java, "java")?;
+        if i64::from(found) < major {
+            return Err(format!(
+                "Embedded Java {found} is older than required Java {major}"
+            ));
+        }
+        Ok(jdk)
+    }
+
+    pub(crate) fn requires_precompiled(&self) -> bool {
+        self.embedded.is_some()
+    }
+
+    pub(crate) fn command(&self) -> Command {
+        if let Some(runtime) = &self.embedded {
+            // Use the private immutable descriptor, even if a caller changes a
+            // legacy public tool-path field after construction.
+            let mut command = command(&runtime.executable);
+            runtime.configure(&mut command);
+            command
+        } else {
+            command(&self.java)
+        }
+    }
+
     /// The JDK's home, the folder above `bin` (what `JAVA_HOME` names).
     pub fn home(&self) -> PathBuf {
+        if let Some(runtime) = &self.embedded {
+            return runtime.home.clone();
+        }
         self.java
             .parent()
             .and_then(Path::parent)
@@ -398,6 +592,9 @@ impl Jdk {
     /// `javac --release <major> -proc:none` with Python's `subprocess.run(..., check=True,
     /// stdout=log, stderr=STDOUT, timeout=3600)`.
     pub fn javac(&self, major: i64, args: &[String], log: &fs::File) -> Result<(), String> {
+        if self.requires_precompiled() {
+            return Err("Embedded Java requires a verified precompiled exporter bundle".into());
+        }
         let mut command = command(&self.javac);
         command
             .args(BATCH_OPTIONS.map(|option| format!("-J{option}")))
@@ -407,7 +604,7 @@ impl Jdk {
     }
 
     pub fn java(&self, args: &[String], cwd: Option<&Path>, log: &fs::File) -> Result<(), String> {
-        let mut command = command(&self.java);
+        let mut command = self.command();
         command.args(BATCH_OPTIONS).args(args);
         if let Some(dir) = cwd {
             command.current_dir(dir);
@@ -451,6 +648,7 @@ fn run(mut command: Command, log: &fs::File) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    include!("../tests/support/embedded_context.rs");
 
     #[test]
     fn missing_timezone_data_explains_which_java_to_repair() {

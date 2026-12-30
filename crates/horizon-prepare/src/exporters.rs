@@ -104,6 +104,9 @@ pub(crate) fn classes(run: &Run) -> Result<PathBuf, String> {
     if valid(&shipped, &key) {
         return Ok(shipped);
     }
+    if run.jdk.requires_precompiled() {
+        return Err("Embedded Java requires a verified shipped exporter bundle".into());
+    }
     let cached = run.local.join("exporters").join(&key);
     if valid(&cached, &key) {
         return Ok(cached);
