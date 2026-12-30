@@ -37,6 +37,7 @@ fn fixture_jdk(root: &Path) -> Jdk {
             home: root.join("runtime-data"),
             native_library_dir: native,
         }),
+        cancellation: None,
     }
 }
 
@@ -312,6 +313,7 @@ fn embedded_preparation_requires_the_verified_bundle_before_java_or_import() {
         server_jar: None,
         java_home: Some(root.join("must-not-discover")),
         embedded_runtime: fixture_jdk(root).embedded,
+        cancellation: None,
         inputs: Default::default(),
         output: None,
     };

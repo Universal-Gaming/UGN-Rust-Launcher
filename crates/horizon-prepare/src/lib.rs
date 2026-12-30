@@ -11,6 +11,7 @@
 //! run, keyed by the sha256 of their inputs and outputs recorded in the manifest, as before.
 
 pub mod artifacts;
+mod cancellation;
 mod check;
 mod execution;
 pub mod exporters;
@@ -24,6 +25,7 @@ mod sounds;
 mod survival;
 mod worker;
 
+pub use cancellation::CancellationToken;
 pub use check::{check, missing_extras, STAMP};
 pub use files::clone_or_copy;
 pub use sounds::{add_assets, fonts, languages, packs, panorama, sounds, BUILT_IN_PACKS};
@@ -112,6 +114,10 @@ pub struct Options {
     /// An APK-installed read-only executable with a separate runtime-data home.
     /// This explicit route never searches ambient Java tools or compiles exporters.
     pub embedded_runtime: Option<java::EmbeddedRuntime>,
+    /// One operation's optional stop request. If already canceled, it refuses
+    /// before input access. Active children are reaped before cancellation returns;
+    /// individual file copy/hash calls observe it at their next stage boundary.
+    pub cancellation: Option<CancellationToken>,
     /// Files named one by one instead of found in `minecraft_dir` (`--version-json`,
     /// `--client-jar`, `--libraries-dir`, `--assets-dir`).
     pub inputs: artifacts::Inputs,
@@ -185,6 +191,15 @@ impl Drop for PreparationLock {
 /// or sharing `root`'s `.local`, would interleave their writes. A second one waits, saying so;
 /// the returned guard releases it when preparation ends, even if a child inherited the file.
 pub(crate) fn hold_lock(dir: &Path, log: Log) -> Result<PreparationLock, String> {
+    hold_lock_cancellable(dir, log, None)
+}
+
+fn hold_lock_cancellable(
+    dir: &Path,
+    log: Log,
+    token: Option<&CancellationToken>,
+) -> Result<PreparationLock, String> {
+    cancellation::check(token)?;
     mkdir(dir)?;
     let path = dir.join(LOCK);
     let error = |e: std::io::Error| format!("{}: {e}", path.display());
@@ -201,11 +216,26 @@ pub(crate) fn hold_lock(dir: &Path, log: Log) -> Result<PreparationLock, String>
                 "Waiting for another horizon-prepare to finish with {}",
                 dir.display()
             ));
-            file.lock().map_err(error)?;
+            if token.is_none() {
+                file.lock().map_err(error)?;
+            } else {
+                loop {
+                    cancellation::check(token)?;
+                    match file.try_lock() {
+                        Ok(()) => break,
+                        Err(fs::TryLockError::WouldBlock) => {
+                            std::thread::sleep(std::time::Duration::from_millis(10));
+                        }
+                        Err(fs::TryLockError::Error(e)) => return Err(error(e)),
+                    }
+                }
+            }
         }
         Err(fs::TryLockError::Error(e)) => return Err(error(e)),
     }
-    Ok(PreparationLock(file))
+    let held = PreparationLock(file);
+    cancellation::check(token)?;
+    Ok(held)
 }
 
 /// Whether two folders are one, through `..`, links and case; a missing folder is created first.
@@ -464,13 +494,16 @@ const PARITY: &str = "mods/horizon/src/test/java/dev/horizonlab/parity";
 
 impl Run<'_> {
     /// Opens the next stage of `steps`.
-    fn stage(&self) {
+    fn stage(&self) -> Result<(), String> {
+        self.jdk.check_cancelled()?;
         (self.stage)();
+        Ok(())
     }
 
     /// The exporter classes, compiled once: a lane that needs them while another compiles waits,
     /// and a failed compile fails every lane without compiling again.
     fn bundle(&self) -> Result<PathBuf, String> {
+        self.jdk.check_cancelled()?;
         self.bundles
             .lock()
             .unwrap()
@@ -534,7 +567,7 @@ impl Run<'_> {
         } else {
             "server"
         });
-        if self.jdk.execution().retain_workers()
+        if self.jdk.retain_workers()
             && !matches!(
                 main,
                 "VanillaCommandParseOracle" | "VanillaCreativeTabsExporter"
@@ -637,6 +670,7 @@ fn prepare_impl(
     progress: Progress,
     compile_only: bool,
 ) -> Result<PathBuf, String> {
+    cancellation::check(options.cancellation.as_ref())?;
     let started = Instant::now();
     let root = &std::path::absolute(&options.root)
         .map_err(|e| format!("{}: {e}", options.root.display()))?;
@@ -646,16 +680,28 @@ fn prepare_impl(
         if !exporters::available(root) {
             return Err("Embedded Java requires a verified shipped exporter bundle".into());
         }
-        java::Jdk::from_embedded(runtime, lock.java_major)?
+        match &options.cancellation {
+            Some(token) => {
+                java::Jdk::from_embedded_with_cancellation(runtime, lock.java_major, token.clone())?
+            }
+            None => java::Jdk::from_embedded(runtime, lock.java_major)?,
+        }
     } else {
         let mut homes: Vec<PathBuf> = options.java_home.iter().cloned().collect();
         homes.extend(java::minecraft_runtimes(
             &artifacts::game_files(options.minecraft_dir.as_deref(), &lock.version).runtimes,
         ));
-        java::find_runtime(lock.java_major, &homes)?
+        java::find_tools(
+            lock.java_major,
+            &homes,
+            false,
+            options.cancellation.as_ref(),
+        )?
     };
     // The import and the exporters' scratch files.
-    let _local_lock = hold_lock(&root.join(".local"), log)?;
+    let _local_lock =
+        hold_lock_cancellable(&root.join(".local"), log, options.cancellation.as_ref())?;
+    jdk.check_cancelled()?;
     let reused = if options.import {
         artifacts::reuse_verified(root, log)?
     } else {
@@ -665,6 +711,7 @@ fn prepare_impl(
         Some(checked) => checked,
         None => {
             if options.import {
+                jdk.check_cancelled()?;
                 artifacts::import(
                     root,
                     &lock,
@@ -680,6 +727,7 @@ fn prepare_impl(
         }
     };
     let local = root.join(".local");
+    jdk.check_cancelled()?;
     let resources = match &options.output {
         Some(output) => {
             std::path::absolute(output).map_err(|e| format!("{}: {e}", output.display()))?
@@ -691,7 +739,11 @@ fn prepare_impl(
     let _resources_lock = if same_dir(&resources, &local)? {
         None
     } else {
-        Some(hold_lock(&resources, log)?)
+        Some(hold_lock_cancellable(
+            &resources,
+            log,
+            options.cancellation.as_ref(),
+        )?)
     };
     let manifest_path = resources.join("horizon-resources.json");
     let oracle = root.join(PARITY).join("VanillaHeightmapOracle.java");
@@ -752,6 +804,7 @@ fn prepare_impl(
             // after a failure.
             check::remove_stamp(&resources)?;
             steps(&run, &lock, &oracle, minecraft)?;
+            run.jdk.check_cancelled()?;
             check::write_stamp(&resources)?;
             Ok(resources)
         });
@@ -815,7 +868,7 @@ fn steps(
     let server_cp = run.server_classpath.as_str();
     let client_cp = run.client_classpath.as_str();
 
-    run.stage();
+    run.stage()?;
     let block_tags = "data/minecraft/tags/block/";
     let tags = json_resources(&mut open_zip(&run.server)?, block_tags)?;
     if tags != json_resources(&mut open_zip(&run.client)?, block_tags)? {
@@ -911,7 +964,7 @@ fn steps(
             .unwrap()
             .iter()
             .all(|(k, v)| run.previous(k) == Some(v));
-        run.stage();
+        run.stage()?;
         if !(origin_same
             && facts.exists()
             && run.previous("facts_sha256") == Some(&run.file_hash("facts.json")?))
@@ -928,7 +981,7 @@ fn steps(
             )?;
         }
 
-        run.stage();
+        run.stage()?;
         if !(run.previous("motion_exporters_sha256") == Some(&motion_sources)
             && run.same("server_sha256")
             && run.previous("block_tags_sha256") == Some(&run.file_hash("block-tags.json")?)
@@ -958,7 +1011,7 @@ fn steps(
             )?;
         }
 
-        run.stage();
+        run.stage()?;
         if !(run.previous("health_exporters_sha256") == Some(&health_sources)
             && run.same("server_sha256")
             && run.files_unchanged("health_files_sha256", &health_files)?)
@@ -998,7 +1051,7 @@ fn steps(
         }
 
         let collision_file = root.join("cached-collision.nbt");
-        run.stage();
+        run.stage()?;
         if !(run.previous("collision_exporters_sha256") == Some(&collision_sources)
             && run.same("server_sha256")
             && collision_file.exists()
@@ -1019,7 +1072,7 @@ fn steps(
             copy(&export.join("cached-collision.nbt"), &collision_file)?;
         }
 
-        run.stage();
+        run.stage()?;
         if !(run.previous("render_exporters_sha256") == Some(&render_sources)
             && run.same("server_sha256")
             && run.previous("block_tags_sha256") == Some(&run.file_hash("block-tags.json")?)
@@ -1045,7 +1098,7 @@ fn steps(
             copy(&export.join("occlusion.nbt"), &root.join("occlusion.nbt"))?;
         }
 
-        run.stage();
+        run.stage()?;
         let gameplay = single(
             "gameplay facts",
             "gameplay-facts.json",
@@ -1058,7 +1111,7 @@ fn steps(
             "gameplay-export.log",
         )?;
         // Entity dimensions, categories and default attributes for the client's mobs.
-        run.stage();
+        run.stage()?;
         let entity_types = single(
             "entity types",
             "entity-types.json",
@@ -1072,7 +1125,7 @@ fn steps(
         )?;
         // Block classes, instance configuration and per-state support/signal/fluid
         // facts for horizon-world's level behaviour (level::Behaviours::load).
-        run.stage();
+        run.stage()?;
         let behaviour = single(
             "block behaviours",
             "block-behaviours.json",
@@ -1086,7 +1139,7 @@ fn steps(
         )?;
         // The id tables of the 1.13-era data fixers, for upgrading saves made before 1.13
         // (horizon-world's datafix/tables.rs and block_state_data.rs).
-        run.stage();
+        run.stage()?;
         let datafix = single(
             "datafix tables",
             "datafix-tables.json",
@@ -1114,7 +1167,7 @@ fn steps(
     let client: pool::Lane<Entries> = Box::new(|| {
         // Block state to model bindings, from the client.
         let model_states = root.join("model-states.json");
-        run.stage();
+        run.stage()?;
         if !(run.previous("model_state_exporters_sha256") == Some(&binding_sources)
             && run.same("client_sha256")
             && model_states.exists()
@@ -1131,7 +1184,7 @@ fn steps(
                 &root.join("model-state-export.log"),
             )?;
         }
-        run.stage();
+        run.stage()?;
         let entity_models = single(
             "entity models",
             "entity-models.json",
@@ -1145,7 +1198,7 @@ fn steps(
         )?;
         // Mob AI and animation facts: per-state path types, spawn placements and the
         // client's keyframe animation definitions (needs the client jar).
-        run.stage();
+        run.stage()?;
         let mob_data = single(
             "mob data",
             "mob-data.json",
@@ -1162,7 +1215,7 @@ fn steps(
         // Vanilla's built-in registries for in-game command parsing (mob effects,
         // data component types, dialogs, block entity and tag members).
         let command_registries = root.join("command-registries.json");
-        run.stage();
+        run.stage()?;
         if !(run.previous("command_registries_exporters_sha256") == Some(&command_sources)
             && reusable_export(&command_registries)
             && run.same("server_sha256"))
@@ -1188,7 +1241,7 @@ fn steps(
 
     // The data generator's JVM, then the creative inventory's.
     let reports: pool::Lane<Entries> = Box::new(|| {
-        run.stage();
+        run.stage()?;
         if datagen_reports_missing(root) || !run.same("server_sha256") {
             // Vanilla's own data generator reports every item's default components.
             (run.log)("Running vanilla's data generator reports");
@@ -1242,7 +1295,7 @@ fn steps(
         // The creative inventory (creative-inventory.json): every tab built by vanilla's
         // CreativeModeTabs over the vanilla data pack's registries, with the search
         // tab's tooltip lines and tags.
-        run.stage();
+        run.stage()?;
         let creative = single(
             "the creative inventory",
             "creative-inventory.json",
@@ -1261,7 +1314,7 @@ fn steps(
     // and every data-pack resource (worldgen, recipes, loot tables, tags), and
     // the vanilla pack's icon (`pack.png`) for the pack screen.
     let files: pool::Lane<Entries> = Box::new(|| {
-        run.stage();
+        run.stage()?;
         (run.log)("Copying the client's assets and data");
         let started = Instant::now();
         let mut indexed = sounds::Assets::load(repo, Some(root), minecraft, &run.inputs, run.log);
@@ -1299,7 +1352,7 @@ fn steps(
         .flatten()
         .collect();
     // Biome parameter tables come from the data generator reports above.
-    run.stage();
+    run.stage()?;
     worldgen_tables(run)?;
 
     let entry = |key: &str| entries.iter().find(|(k, _)| *k == key).unwrap().1.clone();
@@ -1311,7 +1364,7 @@ fn steps(
                 .collect::<Result<_, String>>()?,
         ))
     };
-    run.stage();
+    run.stage()?;
     let mut manifest = vec![("schema".to_string(), Value::Int(SCHEMA.to_string()))];
     manifest.extend(run.origin.as_object().unwrap().iter().cloned());
     manifest.extend([
@@ -1846,7 +1899,7 @@ mod tests {
         let source = include_str!("lib.rs").replace("\r\n", "\n");
         let body = &source[source.find("\nfn steps(").unwrap()..];
         let body = &body[..body.find("\n}\n").unwrap()];
-        assert_eq!(body.matches("run.stage();").count() as u32, STAGES);
+        assert_eq!(body.matches("run.stage()?;").count() as u32, STAGES);
     }
 
     #[test]

@@ -1,7 +1,10 @@
 //! Preparation resource limits, separate from account/download authorization.
 use std::path::Path;
 use std::process::Command;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard, TryLockError};
+use std::time::Duration;
+
+use crate::cancellation::{self, CancellationToken};
 
 pub(crate) enum Target<'a> {
     Class {
@@ -106,13 +109,32 @@ impl Policy {
         }
     }
 
-    pub(crate) fn lease(self) -> Result<Option<MutexGuard<'static, ()>>, String> {
+    pub(crate) fn lease(
+        self,
+        token: Option<&CancellationToken>,
+    ) -> Result<Option<MutexGuard<'static, ()>>, String> {
+        cancellation::check(token)?;
         match self {
             Self::Desktop => Ok(None),
-            Self::Embedded => EMBEDDED_JVM
-                .lock()
-                .map(Some)
-                .map_err(|_| "The embedded exporter process lease is unavailable".into()),
+            Self::Embedded => loop {
+                cancellation::check(token)?;
+                match EMBEDDED_JVM.try_lock() {
+                    Ok(lease) => {
+                        cancellation::check(token)?;
+                        break Ok(Some(lease));
+                    }
+                    Err(TryLockError::WouldBlock) => {
+                        #[cfg(test)]
+                        if let Some(token) = token {
+                            token.observed_contention();
+                        }
+                        std::thread::sleep(Duration::from_millis(10));
+                    }
+                    Err(TryLockError::Poisoned(_)) => {
+                        break Err("The embedded exporter process lease is unavailable".into());
+                    }
+                }
+            },
         }
     }
 }

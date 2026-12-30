@@ -185,7 +185,7 @@ fn embedded_probe_limits_and_unwind_reap_owned_children() {
             .expect("Owned unwind fixture handshake failed");
         assert_eq!(ready.trim(), "original-probe-fixture-ready");
         let monitor = ProbeChildMonitor::new(child.0.id());
-        let lease = crate::execution::Policy::Embedded.lease().unwrap();
+        let lease = crate::execution::Policy::Embedded.lease(None).unwrap();
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
             let _lease = lease;
             let _child = child;
@@ -194,7 +194,7 @@ fn embedded_probe_limits_and_unwind_reap_owned_children() {
         assert!(result.is_err());
         monitor.assert_reaped();
         assert!(
-            crate::execution::Policy::Embedded.lease().is_err(),
+            crate::execution::Policy::Embedded.lease(None).is_err(),
             "Poisoned lease must refuse another process"
         );
         return;

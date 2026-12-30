@@ -2766,6 +2766,7 @@ pub fn preparer(
                 server_jar: (!reused).then_some(jar),
                 java_home: Some(java_home.clone()),
                 embedded_runtime: None,
+                cancellation: None,
                 inputs: Default::default(),
                 output: None,
             };

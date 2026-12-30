@@ -8,10 +8,13 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
+use crate::cancellation::{self, CancellationToken};
+
 pub struct Jdk {
     pub javac: PathBuf,
     pub java: PathBuf,
     embedded: Option<EmbeddedRuntime>,
+    cancellation: Option<CancellationToken>,
 }
 
 /// An installed native executable and its separate private runtime-data home.
@@ -204,7 +207,12 @@ fn read_probe_pipe(
     });
 }
 
-fn embedded_probe_output(mut command: Command, limits: ProbeLimits) -> Result<Output, String> {
+fn embedded_probe_output(
+    mut command: Command,
+    limits: ProbeLimits,
+    token: Option<&CancellationToken>,
+) -> Result<Output, String> {
+    cancellation::check(token)?;
     let mut child = OwnedChild(
         command
             .stdin(Stdio::null())
@@ -230,6 +238,7 @@ fn embedded_probe_output(mut command: Command, limits: ProbeLimits) -> Result<Ou
     let mut status = None;
     let mut output = [None, None];
     loop {
+        cancellation::check(token)?;
         loop {
             match receive.try_recv() {
                 Ok((index, bytes)) => output[index] = Some(bytes?),
@@ -503,15 +512,21 @@ pub fn runtime_home(dir: &Path) -> Option<PathBuf> {
 /// `/usr/libexec/java_home -v <major>` reports, else the homes in `more` (the launcher's pick,
 /// Minecraft's own runtimes), else the folders installers use (`jdk_parents`).
 pub fn find(major: i64, more: &[PathBuf]) -> Result<Jdk, String> {
-    find_tools(major, more, true)
+    find_tools(major, more, true, None)
 }
 
 /// Finds a compatible runtime; precompiled exporters do not need javac.
 pub fn find_runtime(major: i64, more: &[PathBuf]) -> Result<Jdk, String> {
-    find_tools(major, more, false)
+    find_tools(major, more, false, None)
 }
 
-fn find_tools(major: i64, more: &[PathBuf], compiler: bool) -> Result<Jdk, String> {
+pub(crate) fn find_tools(
+    major: i64,
+    more: &[PathBuf],
+    compiler: bool,
+    token: Option<&CancellationToken>,
+) -> Result<Jdk, String> {
+    cancellation::check(token)?;
     let tool = if compiler { "javac" } else { "java" };
     let need = format!(
         "Java {major} is needed ({tool}, e.g. Eclipse Temurin {major}). \
@@ -533,11 +548,18 @@ fn find_tools(major: i64, more: &[PathBuf], compiler: bool) -> Result<Jdk, Strin
         }
     }
     if cfg!(target_os = "macos") {
-        if let Ok(out) = command("/usr/libexec/java_home")
-            .args(["-v", &major.to_string()])
-            .stderr(Stdio::null())
-            .output()
-        {
+        let mut command = command("/usr/libexec/java_home");
+        command.args(["-v", &major.to_string()]);
+        let output = if token.is_some() {
+            embedded_probe_output(command, EMBEDDED_PROBE, token)
+        } else {
+            command
+                .stderr(Stdio::null())
+                .output()
+                .map_err(|e| e.to_string())
+        };
+        cancellation::check(token)?;
+        if let Ok(out) = output {
             let home = String::from_utf8_lossy(&out.stdout).trim().to_string();
             if out.status.success() && !home.is_empty() {
                 let bin = Path::new(&home).join("bin");
@@ -567,6 +589,7 @@ fn find_tools(major: i64, more: &[PathBuf], compiler: bool) -> Result<Jdk, Strin
     }
     let mut problems = Vec::new();
     for (javac, java, from) in candidates {
+        cancellation::check(token)?;
         if (compiler && !javac.is_file()) || !java.is_file() {
             problems.push(format!(
                 "{from} ({}) has no compatible Java tools",
@@ -578,21 +601,34 @@ fn find_tools(major: i64, more: &[PathBuf], compiler: bool) -> Result<Jdk, Strin
             .into_iter()
             .filter(|(_, name)| compiler || *name == "java")
             .try_for_each(|(program, name)| {
-                let found = tool_major(program, name)?;
+                let found = if token.is_some() {
+                    let mut command = command(program);
+                    command.arg("-version");
+                    tool_major_output(
+                        embedded_probe_output(command, EMBEDDED_PROBE, token)?,
+                        program,
+                        name,
+                    )?
+                } else {
+                    tool_major(program, name)?
+                };
                 if i64::from(found) >= major {
                     Ok(())
                 } else {
                     Err(format!("{name} {found} ({})", program.display()))
                 }
             });
+        cancellation::check(token)?;
         match checked {
             // Absolute: the exporters run in another working directory, where a relative
             // `JAVA_HOME`, `--java-home` or `PATH` entry would name nothing.
             Ok(()) => {
-                return Ok(Jdk::from_tools(
+                let mut jdk = Jdk::from_tools(
                     std::path::absolute(&javac).unwrap_or(javac),
                     std::path::absolute(&java).unwrap_or(java),
-                ));
+                );
+                jdk.cancellation = token.cloned();
+                return Ok(jdk);
             }
             Err(e) => problems.push(format!("{from}: {e}")),
         }
@@ -653,17 +689,38 @@ impl Jdk {
             javac: javac.into(),
             java: java.into(),
             embedded: None,
+            cancellation: None,
         }
     }
 
     /// Probe the explicitly installed runtime with its own child-only context;
     /// never search JAVA_HOME/PATH or fall back to a compiler on this route.
     pub fn from_embedded(runtime: &EmbeddedRuntime, major: i64) -> Result<Self, String> {
+        Self::embedded(runtime, major, None)
+    }
+
+    /// The same explicit runtime with one preparation's cancellation request,
+    /// including its readiness probe and process-wide JVM lease wait.
+    pub fn from_embedded_with_cancellation(
+        runtime: &EmbeddedRuntime,
+        major: i64,
+        token: CancellationToken,
+    ) -> Result<Self, String> {
+        Self::embedded(runtime, major, Some(token))
+    }
+
+    fn embedded(
+        runtime: &EmbeddedRuntime,
+        major: i64,
+        token: Option<CancellationToken>,
+    ) -> Result<Self, String> {
+        cancellation::check(token.as_ref())?;
         validate_installed_code(&runtime.executable, &runtime.native_library_dir)?;
         let jdk = Self {
             javac: runtime.home.join("bin/javac"),
             java: runtime.executable.clone(),
             embedded: Some(runtime.clone()),
+            cancellation: token,
         };
         let found = jdk.major()?;
         if i64::from(found) < major {
@@ -672,6 +729,25 @@ impl Jdk {
             ));
         }
         Ok(jdk)
+    }
+
+    /// Bind subsequent child execution to this operation without changing the
+    /// environment or cancellation state of any other JDK/preparation.
+    pub fn with_cancellation(mut self, token: CancellationToken) -> Self {
+        self.cancellation = Some(token);
+        self
+    }
+
+    pub(crate) fn check_cancelled(&self) -> Result<(), String> {
+        cancellation::check(self.cancellation.as_ref())
+    }
+
+    pub(crate) fn cancellation(&self) -> Option<&CancellationToken> {
+        self.cancellation.as_ref()
+    }
+
+    pub(crate) fn retain_workers(&self) -> bool {
+        self.execution().retain_workers() && self.cancellation.is_none()
     }
 
     pub(crate) fn requires_precompiled(&self) -> bool {
@@ -687,8 +763,18 @@ impl Jdk {
     }
 
     fn major(&self) -> Result<u32, String> {
+        self.check_cancelled()?;
         if self.requires_precompiled() {
             return self.embedded_major(EMBEDDED_PROBE);
+        }
+        if self.cancellation.is_some() {
+            let mut command = self.command();
+            command.arg("-version");
+            return tool_major_output(
+                embedded_probe_output(command, EMBEDDED_PROBE, self.cancellation.as_ref())?,
+                &self.java,
+                "java",
+            );
         }
         tool_major_command(self.command(), &self.java, "java")
     }
@@ -699,7 +785,7 @@ impl Jdk {
             .as_ref()
             .ok_or("No embedded Java runtime was selected")?;
         let policy = self.execution();
-        let _lease = policy.lease()?;
+        let _lease = policy.lease(self.cancellation.as_ref())?;
         let mut command = self.command();
         command
             .args(BATCH_OPTIONS)
@@ -707,7 +793,7 @@ impl Jdk {
             .arg("-version")
             .current_dir(&runtime.home);
         tool_major_output(
-            embedded_probe_output(command, limits)?,
+            embedded_probe_output(command, limits, self.cancellation.as_ref())?,
             &runtime.executable,
             "java",
         )
@@ -740,6 +826,7 @@ impl Jdk {
     /// `javac --release <major> -proc:none` with Python's `subprocess.run(..., check=True,
     /// stdout=log, stderr=STDOUT, timeout=3600)`.
     pub fn javac(&self, major: i64, args: &[String], log: &fs::File) -> Result<(), String> {
+        self.check_cancelled()?;
         if self.requires_precompiled() {
             return Err("Embedded Java requires a verified precompiled exporter bundle".into());
         }
@@ -748,10 +835,11 @@ impl Jdk {
             .args(BATCH_OPTIONS.map(|option| format!("-J{option}")))
             .args(["--release", &major.to_string(), "-proc:none"])
             .args(args);
-        run(command, log)
+        run_cancellable(command, log, self.cancellation.as_ref())
     }
 
     pub fn java(&self, args: &[String], cwd: Option<&Path>, log: &fs::File) -> Result<(), String> {
+        self.check_cancelled()?;
         if self.requires_precompiled() {
             return Err("Embedded Java requires a structured exporter invocation".into());
         }
@@ -760,7 +848,7 @@ impl Jdk {
         if let Some(dir) = cwd {
             command.current_dir(dir);
         }
-        run(command, log)
+        run_cancellable(command, log, self.cancellation.as_ref())
     }
 
     pub(crate) fn invoke(
@@ -770,7 +858,7 @@ impl Jdk {
         log: &fs::File,
     ) -> Result<(), String> {
         let policy = self.execution();
-        let _lease = policy.lease()?;
+        let _lease = policy.lease(self.cancellation.as_ref())?;
         let mut command = self.command();
         command.args(BATCH_OPTIONS);
         let heap = match policy {
@@ -785,11 +873,16 @@ impl Jdk {
         invocation.target.append(&mut command)?;
         // Class/JAR arguments are appended after the entry point unchanged.
         command.args(invocation.arguments).current_dir(cwd);
-        run(command, log)
+        run_cancellable(command, log, self.cancellation.as_ref())
     }
 }
 
-fn run(mut command: Command, log: &fs::File) -> Result<(), String> {
+fn run_cancellable(
+    mut command: Command,
+    log: &fs::File,
+    token: Option<&CancellationToken>,
+) -> Result<(), String> {
+    cancellation::check(token)?;
     let out = log.try_clone().map_err(|e| e.to_string())?;
     let err = log.try_clone().map_err(|e| e.to_string())?;
     let program = Path::new(command.get_program())
@@ -807,6 +900,7 @@ fn run(mut command: Command, log: &fs::File) -> Result<(), String> {
     );
     let start = Instant::now();
     loop {
+        cancellation::check(token)?;
         match child.0.try_wait() {
             Ok(Some(status)) => {
                 break if status.success() {
@@ -837,6 +931,13 @@ mod tests {
         target_os = "android"
     ))]
     include!("../tests/support/embedded_probe.rs");
+    #[cfg(any(
+        windows,
+        target_os = "linux",
+        target_os = "macos",
+        target_os = "android"
+    ))]
+    include!("../tests/support/embedded_cancellation.rs");
 
     #[test]
     fn missing_timezone_data_explains_which_java_to_repair() {

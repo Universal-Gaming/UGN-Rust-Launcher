@@ -100,6 +100,7 @@ fn main() -> ExitCode {
         server_jar: None,
         java_home: None,
         embedded_runtime: None,
+        cancellation: None,
         inputs: Default::default(),
         output: None,
     };
