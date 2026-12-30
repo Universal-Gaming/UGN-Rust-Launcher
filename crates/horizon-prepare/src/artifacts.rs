@@ -1018,6 +1018,16 @@ fn native_library_matches(library: &Value, names: &[&str]) -> bool {
 /// The client libraries the official launcher installs on this OS and architecture: each
 /// library's Maven name and its download.
 fn client_library_artifacts(manifest: &Value) -> Result<Vec<(&str, &Value)>, String> {
+    client_library_artifacts_for(manifest, cfg!(target_os = "android"))
+}
+
+fn client_library_artifacts_for(
+    manifest: &Value,
+    portable: bool,
+) -> Result<Vec<(&str, &Value)>, String> {
+    if portable {
+        return portable_library_artifacts(manifest);
+    }
     let libraries = manifest
         .get("libraries")
         .and_then(Value::as_array)
@@ -1035,6 +1045,88 @@ fn client_library_artifacts(manifest: &Value) -> Result<Vec<(&str, &Value)>, Str
             let name = library.get("name").and_then(Value::as_str).unwrap_or("");
             artifacts.push((name, artifact));
         }
+    }
+    Ok(artifacts)
+}
+
+/// Android exporters run common Java code rather than Linux desktop native
+/// libraries. Keep the official manifest untouched and match the mobile input
+/// planner's common three-coordinate main-JAR subset.
+fn portable_library_artifacts(manifest: &Value) -> Result<Vec<(&str, &Value)>, String> {
+    let libraries = manifest
+        .get("libraries")
+        .and_then(Value::as_array)
+        .ok_or("The version JSON has no libraries")?;
+    if libraries.is_empty() || libraries.len() > 2048 {
+        return Err("Invalid portable library count".into());
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    let mut artifacts = Vec::new();
+    for library in libraries {
+        let name = library
+            .get("name")
+            .and_then(Value::as_str)
+            .ok_or("Missing portable library coordinate")?;
+        if name.len() > 512 || !seen.insert(name) {
+            return Err("Duplicate or oversized portable library coordinate".into());
+        }
+        let parts: Vec<_> = name.split(':').collect();
+        if parts.len() > 3 {
+            continue;
+        }
+        let component = |part: &&str| {
+            !part.is_empty()
+                && part.len() <= 128
+                && *part != "."
+                && *part != ".."
+                && !part.ends_with('.')
+                && part
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || b"._-+".contains(&byte))
+        };
+        if parts.len() != 3 || !parts.iter().all(component) {
+            return Err("Invalid portable library coordinate".into());
+        }
+        if parts[1].contains("-natives-")
+            || parts[1].ends_with("-natives")
+            || parts[1].starts_with("natives-")
+        {
+            continue;
+        }
+        let mut allowed = true;
+        if let Some(rules) = library.get("rules") {
+            let rules = rules.as_array().ok_or("Invalid portable library rules")?;
+            if rules.len() > 64 {
+                return Err("Too many portable library rules".into());
+            }
+            allowed = rules.is_empty();
+            for rule in rules {
+                if rule.get("os").is_some() || rule.get("features").is_some() {
+                    allowed = false;
+                    break;
+                }
+                allowed = match rule.get("action").and_then(Value::as_str) {
+                    Some("allow") => true,
+                    Some("disallow") => false,
+                    _ => return Err("Invalid portable library rule action".into()),
+                };
+            }
+        }
+        if !allowed {
+            continue;
+        }
+        let artifact = library
+            .get("downloads")
+            .and_then(|value| value.get("artifact"))
+            .ok_or("Missing portable main library artifact")?;
+        let (path, _) = artifact_fields(artifact)?;
+        if maven_relative(name).as_deref() != Some(path) {
+            return Err("Portable library path differs from its coordinate".into());
+        }
+        artifacts.push((name, artifact));
+    }
+    if artifacts.is_empty() {
+        return Err("No portable common JAR libraries".into());
     }
     Ok(artifacts)
 }
@@ -1636,6 +1728,72 @@ pub fn client_libraries(lock: &Lock, manifest: &Value) -> Result<Vec<PathBuf>, S
 mod tests {
     use super::*;
     use std::io::Write;
+
+    #[test]
+    fn portable_preparation_selects_common_jars_without_desktop_native_dependencies() {
+        let library = |name: &str, path: &str, rules: &str| {
+            format!(
+                r#"{{"name":"{name}","downloads":{{"artifact":{{"path":"{path}","sha1":"0123456789abcdef0123456789abcdef01234567"}}}}{rules}}}"#
+            )
+        };
+        let native_rules = format!(
+            r#","rules":[{{"action":"allow","os":{{"name":"{}"}}}}]"#,
+            rule_system()
+        );
+        let manifest = pyjson::loads(&format!(
+            r#"{{"libraries":[{}]}}"#,
+            [
+                library("demo:common:1", "demo/common/1/common-1.jar", ""),
+                library(
+                    "demo:shared:1",
+                    "demo/shared/1/shared-1.jar",
+                    r#","rules":[{"action":"allow"}]"#
+                ),
+                library(
+                    "org.lwjgl:lwjgl:1:natives-current",
+                    "org/lwjgl/lwjgl/1/lwjgl-1-natives-current.jar",
+                    &native_rules
+                ),
+                library(
+                    "demo:helper-natives-current:1",
+                    "demo/helper-natives-current/1/helper-natives-current-1.jar",
+                    &native_rules
+                ),
+                library(
+                    "demo:desktop-only:1",
+                    "demo/desktop-only/1/desktop-only-1.jar",
+                    &native_rules
+                ),
+                library(
+                    "demo:feature:1",
+                    "demo/feature/1/feature-1.jar",
+                    r#","rules":[{"action":"allow","features":{"is_demo_user":true}}]"#
+                ),
+            ]
+            .join(",")
+        ))
+        .unwrap();
+        let names = |portable| {
+            client_library_artifacts_for(&manifest, portable)
+                .unwrap()
+                .into_iter()
+                .map(|(name, _)| name)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(names(true), ["demo:common:1", "demo:shared:1"]);
+        let desktop = names(false);
+        assert!(desktop.contains(&"org.lwjgl:lwjgl:1:natives-current"));
+        assert!(desktop.contains(&"demo:desktop-only:1"));
+        assert!(!desktop.contains(&"demo:feature:1"));
+    }
+
+    #[test]
+    fn portable_preparation_refuses_mismatched_main_artifacts() {
+        let manifest = pyjson::loads(r#"{"libraries":[{"name":"demo:common:1","downloads":{"artifact":{"path":"demo/other/1/other-1.jar","sha1":"0123456789abcdef0123456789abcdef01234567"}}}]}"#).unwrap();
+        assert!(client_library_artifacts_for(&manifest, true)
+            .unwrap_err()
+            .contains("differs from its coordinate"));
+    }
 
     fn jar(marker: &[u8]) -> Vec<u8> {
         let mut archive = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
