@@ -29,6 +29,9 @@ pub(crate) struct Worker {
 
 impl Worker {
     pub(crate) fn new(run: &Run, name: &str, classes: &Path, cp: &str) -> Result<Self, String> {
+        if !run.jdk.execution().retain_workers() {
+            return Err("Embedded exporter execution does not retain worker JVMs".into());
+        }
         let mut command = run.jdk.command();
         command.args(java::BATCH_OPTIONS).args([
             "-Xmx2G",

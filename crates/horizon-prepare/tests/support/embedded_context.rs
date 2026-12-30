@@ -103,24 +103,37 @@ fn embedded_commands_keep_context_in_the_child() {
         let before: Vec<_> = names.iter().map(|name| std::env::var_os(name)).collect();
         let mut jdk = fixture_jdk(&root);
         assert_eq!(jdk.home(), root.join("runtime-data"));
+        assert_eq!(jdk.major().unwrap(), 25);
+        assert_embedded_context(&root.join("runtime-data/probe-context.txt"), &root);
         assert_eq!(
-            tool_major_command(jdk.command(), &jdk.java, "java").unwrap(),
-            25
+            context_file(&root.join("runtime-data/probe-context.txt"))["heap_argument"],
+            "-Xmx1G"
         );
-        assert_embedded_context(&root.join("probe-context.txt"), &root);
 
         // A public legacy field cannot redirect an embedded command away from
         // the immutable descriptor validated by the production constructor.
         jdk.java = root.join("must-not-execute");
         let report = root.join("direct-context.txt");
         let log = fs::File::create(root.join("direct.log")).unwrap();
-        jdk.java(
-            &["record".into(), report.display().to_string()],
-            Some(&root),
+        jdk.invoke(
+            crate::execution::Invocation {
+                heap: Some(crate::execution::Heap::Gib2),
+                target: crate::execution::Target::Class {
+                    classpath: "unused",
+                    main: "OriginalRecordFixture",
+                },
+                arguments: &["record".into(), report.display().to_string()],
+            },
+            &root,
             &log,
         )
         .unwrap();
         assert_embedded_context(&report, &root);
+        assert_eq!(context_file(&report)["heap_argument"], "-Xmx1G");
+        assert!(jdk
+            .java(&[], Some(&root), &log)
+            .unwrap_err()
+            .contains("structured"));
         assert!(jdk
             .javac(25, &[], &log)
             .unwrap_err()
@@ -152,13 +165,12 @@ fn embedded_commands_keep_context_in_the_child() {
             inputs: Default::default(),
         };
         {
-            let mut worker =
+            let error =
                 crate::worker::Worker::new(&run, "fixture", &root.join("classes"), "unused")
-                    .unwrap();
-            worker
-                .run("OriginalFixture", &[], &root.join("request.log"))
-                .unwrap();
-            assert_embedded_context(&root.join("worker-context.txt"), &root);
+                    .err()
+                    .expect("embedded preparation must not retain a worker JVM");
+            assert!(error.contains("does not retain"), "{error}");
+            assert!(!root.join("worker-context.txt").exists());
         }
 
         let probe = executable(&root.join("installed-fixture"), "probe");
@@ -178,6 +190,32 @@ fn embedded_commands_keep_context_in_the_child() {
         assert_eq!(result["LD_PRELOAD"], "<unset>");
         assert_eq!(result["user_home_argument"], "<unset>");
         assert_eq!(result["temp_argument"], "<unset>");
+        let desktop_run = crate::Run {
+            jdk: Jdk::from_tools(&probe, &probe),
+            ..run
+        };
+        {
+            let mut worker = crate::worker::Worker::new(
+                &desktop_run,
+                "desktop-fixture",
+                &root.join("classes"),
+                "unused",
+            )
+            .unwrap();
+            worker
+                .run("OriginalFixture", &[], &root.join("request.log"))
+                .unwrap();
+            let first = context_file(&root.join("worker-context.txt"));
+            assert_eq!(first["JAVA_HOME"], "ambient-java-home");
+            assert_eq!(first["heap_argument"], "-Xmx2G");
+            worker
+                .run("OriginalFixture", &[], &root.join("request.log"))
+                .unwrap();
+            assert_eq!(
+                context_file(&root.join("worker-context.txt"))["pid"],
+                first["pid"]
+            );
+        }
         let after: Vec<_> = names.iter().map(|name| std::env::var_os(name)).collect();
         assert!(
             before == after,
@@ -195,20 +233,7 @@ fn embedded_commands_keep_context_in_the_child() {
         b"original private subprocess fixture",
     )
     .unwrap();
-    let probe = executable(&root.join("installed-fixture"), "probe");
-    let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
-    let output = command(rustc)
-        .arg("--edition=2021")
-        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support/embedded_java_probe.rs"))
-        .arg("-o")
-        .arg(&probe)
-        .output()
-        .unwrap();
-    assert!(
-        output.status.success(),
-        "Fixture compilation failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    compile_embedded_probe(root);
     let output = command(std::env::current_exe().unwrap())
         .args(["--exact", EMBEDDED_CONTEXT_TEST, "--nocapture"])
         .current_dir(root)
@@ -227,6 +252,23 @@ fn embedded_commands_keep_context_in_the_child() {
         output.status.success(),
         "Isolated child failed:\n{}\n{}",
         String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+fn compile_embedded_probe(root: &Path) {
+    let probe = executable(&root.join("installed-fixture"), "probe");
+    let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
+    let output = command(rustc)
+        .arg("--edition=2021")
+        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support/embedded_java_probe.rs"))
+        .arg("-o")
+        .arg(&probe)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "Fixture compilation failed: {}",
         String::from_utf8_lossy(&output.stderr)
     );
 }
@@ -280,4 +322,5 @@ fn embedded_preparation_requires_the_verified_bundle_before_java_or_import() {
     );
     assert!(!root.join(".local").exists());
     assert!(!root.join("probe-context.txt").exists());
+    assert!(!root.join("runtime-data/probe-context.txt").exists());
 }

@@ -12,6 +12,7 @@
 
 pub mod artifacts;
 mod check;
+mod execution;
 pub mod exporters;
 mod files;
 mod inventory;
@@ -27,6 +28,7 @@ pub use check::{check, missing_extras, STAMP};
 pub use files::clone_or_copy;
 pub use sounds::{add_assets, fonts, languages, packs, panorama, sounds, BUILT_IN_PACKS};
 
+use execution::{Heap, Invocation, Target};
 use pyjson::Value;
 use sha2::Digest;
 use std::fs;
@@ -520,7 +522,7 @@ impl Run<'_> {
         &self,
         side: usize,
         worker: usize,
-        heap: &str,
+        heap: Heap,
         classpath: &str,
         main: &str,
         args: &[String],
@@ -532,10 +534,12 @@ impl Run<'_> {
         } else {
             "server"
         });
-        if !matches!(
-            main,
-            "VanillaCommandParseOracle" | "VanillaCreativeTabsExporter"
-        ) && std::env::var_os("HORIZON_PREPARE_ISOLATED").is_none()
+        if self.jdk.execution().retain_workers()
+            && !matches!(
+                main,
+                "VanillaCommandParseOracle" | "VanillaCreativeTabsExporter"
+            )
+            && std::env::var_os("HORIZON_PREPARE_ISOLATED").is_none()
         {
             let name = ["server", "client", "server-blocks"][worker];
             let mut worker = self.workers[worker].lock().unwrap();
@@ -545,16 +549,20 @@ impl Run<'_> {
             return worker.as_mut().unwrap().run(main, args, log_path);
         }
         let separator = if cfg!(windows) { ";" } else { ":" };
-        let mut all = vec![
-            format!("-Xmx{heap}"),
-            "-cp".into(),
-            format!("{}{separator}{classpath}", classes.display()),
-            format!("dev.horizonlab.parity.{main}"),
-        ];
-        all.extend_from_slice(args);
         // Vanilla's code in the exporters logs relative to the working directory (logs/): keep
         // that in the scratch, not where the preparer was started.
-        self.jdk.java(&all, Some(&self.local), log)
+        self.jdk.invoke(
+            Invocation {
+                heap: Some(heap),
+                target: Target::Class {
+                    classpath: &format!("{}{separator}{classpath}", classes.display()),
+                    main: &format!("dev.horizonlab.parity.{main}"),
+                },
+                arguments: args,
+            },
+            &self.local,
+            log,
+        )
     }
 
     /// Runs each exporter from the verified shared bundle, with output in
@@ -567,7 +575,7 @@ impl Run<'_> {
         classpath: &str,
         classes: &Path,
         mains: &[&str],
-        heap: &str,
+        heap: Heap,
         args: &[String],
         log: &Path,
     ) -> Result<(), String> {
@@ -584,7 +592,7 @@ impl Run<'_> {
         classpath: &str,
         classes: &Path,
         mains: &[&str],
-        heap: &str,
+        heap: Heap,
         args: &[String],
         log: &Path,
     ) -> Result<(), String> {
@@ -848,7 +856,7 @@ fn steps(
     let command_oracle = run.oracle("VanillaCommandParseOracle.java");
     let command_sources = source_hashes(repo, &[&command_oracle])?;
 
-    let split_blocks = pool::jobs() >= SPLIT_BLOCKS_JOBS;
+    let split_blocks = run.jdk.execution().jobs() >= SPLIT_BLOCKS_JOBS;
 
     // One file each, exported again when the exporter or the jar it reads changed.
     let single = |what: &str,
@@ -857,7 +865,7 @@ fn steps(
                   key: &str,
                   jar: &str,
                   classes: &str,
-                  heap: &str,
+                  heap: Heap,
                   extra: &[String],
                   log: &str|
      -> Result<Value, String> {
@@ -914,7 +922,7 @@ fn steps(
                 server_cp,
                 &root.join("classes"),
                 &["VanillaHeightmapOracle"],
-                "512M",
+                Heap::Mib512,
                 &["export".into(), arg(&facts)],
                 &root.join("export.log"),
             )?;
@@ -935,7 +943,7 @@ fn steps(
                 server_cp,
                 &export.join("classes"),
                 &["VanillaBlockLandingOracle", "VanillaEntityAttributeOracle"],
-                "768M",
+                Heap::Mib768,
                 &["export".into(), arg(&export)],
                 &export.join("export.log"),
             )?;
@@ -975,7 +983,7 @@ fn steps(
                 server_cp,
                 &export.join("classes"),
                 &["VanillaPlayerHealthOracle", "VanillaDamageSourceOracle"],
-                "768M",
+                Heap::Mib768,
                 &["export".into(), arg(&export)],
                 &export.join("export.log"),
             )?;
@@ -1004,7 +1012,7 @@ fn steps(
                 server_cp,
                 &export.join("classes"),
                 &["VanillaCollisionOracle"],
-                "768M",
+                Heap::Mib768,
                 &["generate".into(), arg(&export)],
                 &export.join("export.log"),
             )?;
@@ -1026,7 +1034,7 @@ fn steps(
                 server_cp,
                 &export.join("classes"),
                 &["VanillaFaceVisibilityOracle"],
-                "768M",
+                Heap::Mib768,
                 &["export".into(), arg(&export)],
                 &export.join("export.log"),
             )?;
@@ -1045,7 +1053,7 @@ fn steps(
             "gameplay_exporters_sha256",
             "server_sha256",
             "gameplay-facts/classes",
-            "1G",
+            Heap::Gib1,
             &[],
             "gameplay-export.log",
         )?;
@@ -1058,7 +1066,7 @@ fn steps(
             "entity_types_exporters_sha256",
             "server_sha256",
             "entity-types/classes",
-            "1G",
+            Heap::Gib1,
             &[],
             "entity-types-export.log",
         )?;
@@ -1072,7 +1080,7 @@ fn steps(
             "behaviour_exporters_sha256",
             "server_sha256",
             "block-behaviours/classes",
-            "1G",
+            Heap::Gib1,
             &[],
             "behaviour-export.log",
         )?;
@@ -1086,7 +1094,7 @@ fn steps(
             "datafix_exporters_sha256",
             "server_sha256",
             "datafix-tables/classes",
-            "1G",
+            Heap::Gib1,
             &[],
             "datafix-export.log",
         )?;
@@ -1118,7 +1126,7 @@ fn steps(
                 client_cp,
                 &root.join("client-classes"),
                 &["VanillaBlockStateBindingOracle"],
-                "512M",
+                Heap::Mib512,
                 &["export".into(), arg(&model_states)],
                 &root.join("model-state-export.log"),
             )?;
@@ -1131,7 +1139,7 @@ fn steps(
             "entity_model_exporters_sha256",
             "client_sha256",
             "entity-models/classes",
-            "1G",
+            Heap::Gib1,
             &[],
             "entity-model-export.log",
         )?;
@@ -1145,7 +1153,7 @@ fn steps(
             "mob_data_exporters_sha256",
             "client_sha256",
             "mob-data/classes",
-            "1G",
+            Heap::Gib1,
             &[arg(&run.client)],
             "mob-data-export.log",
         )?;
@@ -1166,7 +1174,7 @@ fn steps(
                 server_cp,
                 &export.join("classes"),
                 &["VanillaCommandParseOracle"],
-                "1G",
+                Heap::Gib1,
                 &["registries".into(), arg(&export)],
                 &root.join("command-registries-export.log"),
             )?;
@@ -1191,27 +1199,29 @@ fn steps(
             let log = run.log_file(&log_path)?;
             // A server bundle names the data generator in its manifest; with the client jar as
             // the server side (a Prism install has no server jar) the classpath names it instead.
-            let args = if run.server_from_client {
-                vec![
-                    "-cp".into(),
-                    run.server_classpath.clone(),
-                    "net.minecraft.data.Main".into(),
-                    "--reports".into(),
-                    "--output".into(),
-                    "out".into(),
-                ]
+            let jar = lock.directory.join("jars").join("server.jar");
+            let target = if run.server_from_client {
+                Target::Class {
+                    classpath: &run.server_classpath,
+                    main: "net.minecraft.data.Main",
+                }
             } else {
-                vec![
-                    "-DbundlerMainClass=net.minecraft.data.Main".into(),
-                    "-jar".into(),
-                    arg(&lock.directory.join("jars").join("server.jar")),
-                    "--reports".into(),
-                    "--output".into(),
-                    "out".into(),
-                ]
+                Target::Jar {
+                    path: &jar,
+                    bundler_main: Some("net.minecraft.data.Main"),
+                }
             };
+            let args = ["--reports".into(), "--output".into(), "out".into()];
             run.jdk
-                .java(&args, Some(&datagen), &log)
+                .invoke(
+                    Invocation {
+                        heap: None,
+                        target,
+                        arguments: &args,
+                    },
+                    &datagen,
+                    &log,
+                )
                 .map_err(|e| format!("{e} in the data generator; see {}", log_path.display()))?;
             let reports = datagen.join("out").join("reports");
             install_datagen_reports(root, &reports)?;
@@ -1240,7 +1250,7 @@ fn steps(
             "creative_exporters_sha256",
             "server_sha256",
             "creative-inventory/classes",
-            "2G",
+            Heap::Gib2,
             &[],
             "creative-export.log",
         )?;
@@ -1284,7 +1294,10 @@ fn steps(
             Ok(Vec::new())
         }));
     }
-    let entries: Entries = pool::lanes(lanes)?.into_iter().flatten().collect();
+    let entries: Entries = pool::lanes(lanes, run.jdk.execution())?
+        .into_iter()
+        .flatten()
+        .collect();
     // Biome parameter tables come from the data generator reports above.
     run.stage();
     worldgen_tables(run)?;
@@ -1587,7 +1600,7 @@ fn worldgen_blocks(run: &Run, worker: usize) -> Result<(), String> {
             &run.server_classpath,
             &structures.join("classes"),
             &["VanillaStructureBlockExporter"],
-            "1G",
+            Heap::Gib1,
             &[arg(&output)],
             &structures.join("export.log"),
         )?;
@@ -1705,7 +1718,7 @@ fn export_block_behavior(run: &Run, worker: usize, export: &Path) -> Result<(), 
         &run.server_classpath,
         &export.join("classes"),
         &["VanillaSimpleBlockOracle"],
-        "1G",
+        Heap::Gib1,
         &["export".into(), arg(export)],
         &export.join("export.log"),
     )?;

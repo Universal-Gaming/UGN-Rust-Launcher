@@ -5,7 +5,7 @@ use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
 pub struct Jdk {
@@ -155,6 +155,115 @@ fn validate_installed_code(_: &Path, _: &Path) -> Result<(), String> {
 
 const TIMEOUT: Duration = Duration::from_secs(3600);
 
+#[derive(Clone, Copy)]
+struct ProbeLimits {
+    timeout: Duration,
+    max_output: usize,
+}
+
+const EMBEDDED_PROBE: ProbeLimits = ProbeLimits {
+    timeout: Duration::from_secs(30),
+    max_output: 64 * 1024,
+};
+
+/// Scoped ownership also covers Rust unwinding. Already-reaped success never
+/// signals a PID that the operating system may since have assigned elsewhere.
+struct OwnedChild(Child);
+
+impl Drop for OwnedChild {
+    fn drop(&mut self) {
+        if !matches!(self.0.try_wait(), Ok(Some(_))) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+}
+
+type ProbePipeResult = (usize, Result<Vec<u8>, String>);
+
+fn read_probe_pipe(
+    pipe: impl Read + Send + 'static,
+    index: usize,
+    limit: usize,
+    send: std::sync::mpsc::SyncSender<ProbePipeResult>,
+) {
+    std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let result = pipe
+            .take(limit as u64 + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|e| format!("Cannot read embedded Java probe: {e}"))
+            .and_then(|_| {
+                if bytes.len() <= limit {
+                    Ok(bytes)
+                } else {
+                    Err("Embedded Java probe output exceeded its limit".into())
+                }
+            });
+        let _ = send.send((index, result));
+    });
+}
+
+fn embedded_probe_output(mut command: Command, limits: ProbeLimits) -> Result<Output, String> {
+    let mut child = OwnedChild(
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("Cannot start embedded Java probe: {e}"))?,
+    );
+    let stdout = child
+        .0
+        .stdout
+        .take()
+        .ok_or("Embedded Java probe stdout is unavailable")?;
+    let stderr = child
+        .0
+        .stderr
+        .take()
+        .ok_or("Embedded Java probe stderr is unavailable")?;
+    let (send, receive) = std::sync::mpsc::sync_channel(2);
+    read_probe_pipe(stdout, 0, limits.max_output, send.clone());
+    read_probe_pipe(stderr, 1, limits.max_output, send);
+    let start = Instant::now();
+    let mut status = None;
+    let mut output = [None, None];
+    loop {
+        loop {
+            match receive.try_recv() {
+                Ok((index, bytes)) => output[index] = Some(bytes?),
+                Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                Err(std::sync::mpsc::TryRecvError::Disconnected)
+                    if output.iter().all(Option::is_some) =>
+                {
+                    break
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    return Err("Embedded Java probe output stopped unexpectedly".into())
+                }
+            }
+        }
+        if status.is_none() {
+            status = child.0.try_wait().map_err(|e| e.to_string())?;
+        }
+        if let Some(status) = status
+            .as_ref()
+            .filter(|_| output.iter().all(Option::is_some))
+        {
+            return Ok(Output {
+                status: *status,
+                stdout: output[0].take().unwrap(),
+                stderr: output[1].take().unwrap(),
+            });
+        }
+        if start.elapsed() >= limits.timeout {
+            return Err("Embedded Java probe timed out".into());
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 /// Options for every JVM preparing starts (the exporters, the data generator, javac with `-J`).
 /// They are short batch jobs that run side by side: the C2 compiler's background work costs
 /// more CPU than it wins back, and the serial collector keeps their heaps small. Measured on the
@@ -247,6 +356,10 @@ fn tool_major_command(mut command: Command, program: &Path, name: &str) -> Resul
         .stdin(Stdio::null())
         .output()
         .map_err(|e| format!("{}: {e}", program.display()))?;
+    tool_major_output(output, program, name)
+}
+
+fn tool_major_output(output: Output, program: &Path, name: &str) -> Result<u32, String> {
     let text = String::from_utf8_lossy(&output.stdout).into_owned()
         + &String::from_utf8_lossy(&output.stderr);
     // macOS ships /usr/bin/java and /usr/bin/javac as placeholders.
@@ -552,7 +665,7 @@ impl Jdk {
             java: runtime.executable.clone(),
             embedded: Some(runtime.clone()),
         };
-        let found = tool_major_command(jdk.command(), &jdk.java, "java")?;
+        let found = jdk.major()?;
         if i64::from(found) < major {
             return Err(format!(
                 "Embedded Java {found} is older than required Java {major}"
@@ -563,6 +676,41 @@ impl Jdk {
 
     pub(crate) fn requires_precompiled(&self) -> bool {
         self.embedded.is_some()
+    }
+
+    pub(crate) fn execution(&self) -> crate::execution::Policy {
+        if self.embedded.is_some() {
+            crate::execution::Policy::Embedded
+        } else {
+            crate::execution::Policy::Desktop
+        }
+    }
+
+    fn major(&self) -> Result<u32, String> {
+        if self.requires_precompiled() {
+            return self.embedded_major(EMBEDDED_PROBE);
+        }
+        tool_major_command(self.command(), &self.java, "java")
+    }
+
+    fn embedded_major(&self, limits: ProbeLimits) -> Result<u32, String> {
+        let runtime = self
+            .embedded
+            .as_ref()
+            .ok_or("No embedded Java runtime was selected")?;
+        let policy = self.execution();
+        let _lease = policy.lease()?;
+        let mut command = self.command();
+        command
+            .args(BATCH_OPTIONS)
+            .arg(policy.heap(crate::execution::Heap::Gib1).argument())
+            .arg("-version")
+            .current_dir(&runtime.home);
+        tool_major_output(
+            embedded_probe_output(command, limits)?,
+            &runtime.executable,
+            "java",
+        )
     }
 
     pub(crate) fn command(&self) -> Command {
@@ -604,11 +752,39 @@ impl Jdk {
     }
 
     pub fn java(&self, args: &[String], cwd: Option<&Path>, log: &fs::File) -> Result<(), String> {
+        if self.requires_precompiled() {
+            return Err("Embedded Java requires a structured exporter invocation".into());
+        }
         let mut command = self.command();
         command.args(BATCH_OPTIONS).args(args);
         if let Some(dir) = cwd {
             command.current_dir(dir);
         }
+        run(command, log)
+    }
+
+    pub(crate) fn invoke(
+        &self,
+        invocation: crate::execution::Invocation<'_>,
+        cwd: &Path,
+        log: &fs::File,
+    ) -> Result<(), String> {
+        let policy = self.execution();
+        let _lease = policy.lease()?;
+        let mut command = self.command();
+        command.args(BATCH_OPTIONS);
+        let heap = match policy {
+            crate::execution::Policy::Desktop => invocation.heap,
+            crate::execution::Policy::Embedded => {
+                Some(invocation.heap.unwrap_or(crate::execution::Heap::Gib1))
+            }
+        };
+        if let Some(heap) = heap {
+            command.arg(policy.heap(heap).argument());
+        }
+        invocation.target.append(&mut command)?;
+        // Class/JAR arguments are appended after the entry point unchanged.
+        command.args(invocation.arguments).current_dir(cwd);
         run(command, log)
     }
 }
@@ -621,25 +797,29 @@ fn run(mut command: Command, log: &fs::File) -> Result<(), String> {
         .unwrap_or_default()
         .to_string_lossy()
         .into_owned();
-    let mut child = command
-        .stdin(Stdio::null())
-        .stdout(out)
-        .stderr(err)
-        .spawn()
-        .map_err(|e| format!("Cannot start {program}: {e}"))?;
+    let mut child = OwnedChild(
+        command
+            .stdin(Stdio::null())
+            .stdout(out)
+            .stderr(err)
+            .spawn()
+            .map_err(|e| format!("Cannot start {program}: {e}"))?,
+    );
     let start = Instant::now();
     loop {
-        if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
-            return if status.success() {
-                Ok(())
-            } else {
-                Err(format!("{program} failed ({status})"))
-            };
+        match child.0.try_wait() {
+            Ok(Some(status)) => {
+                break if status.success() {
+                    Ok(())
+                } else {
+                    Err(format!("{program} failed ({status})"))
+                }
+            }
+            Ok(None) => {}
+            Err(error) => break Err(error.to_string()),
         }
         if start.elapsed() > TIMEOUT {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(format!("{program} took over an hour and was stopped"));
+            break Err(format!("{program} took over an hour and was stopped"));
         }
         std::thread::sleep(Duration::from_millis(50));
     }
@@ -649,6 +829,14 @@ fn run(mut command: Command, log: &fs::File) -> Result<(), String> {
 mod tests {
     use super::*;
     include!("../tests/support/embedded_context.rs");
+    include!("../tests/support/embedded_execution.rs");
+    #[cfg(any(
+        windows,
+        target_os = "linux",
+        target_os = "macos",
+        target_os = "android"
+    ))]
+    include!("../tests/support/embedded_probe.rs");
 
     #[test]
     fn missing_timezone_data_explains_which_java_to_repair() {

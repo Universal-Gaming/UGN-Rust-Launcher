@@ -65,8 +65,11 @@ pub(crate) type Lane<'a, R> = Box<dyn FnOnce() -> Result<R, String> + Send + 'a>
 /// Runs the lanes at once, each to its end; the first lane's error, in the lanes' order, wins.
 /// With `jobs()` 1 they run one after another and the first error stops them. A lane that
 /// panics fails the preparation instead of the program.
-pub(crate) fn lanes<R: Send>(lanes: Vec<Lane<'_, R>>) -> Result<Vec<R>, String> {
-    lanes_with(jobs(), lanes)
+pub(crate) fn lanes<R: Send>(
+    lanes: Vec<Lane<'_, R>>,
+    policy: crate::execution::Policy,
+) -> Result<Vec<R>, String> {
+    lanes_with(policy.jobs(), lanes)
 }
 
 fn lanes_with<R: Send>(jobs: usize, lanes: Vec<Lane<'_, R>>) -> Result<Vec<R>, String> {
