@@ -48,6 +48,48 @@ def source_tree():
                 shutil.rmtree(root)
 
 
+class PowerShellSignatureTests(unittest.TestCase):
+    def test_prefers_powershell7_and_drops_inherited_module_search_path(self):
+        with patch.object(installer.shutil, 'which', return_value='pwsh.exe') as which, patch.object(
+                installer.subprocess, 'check_output', return_value='{"status":"Valid"}') as run:
+            self.assertEqual(installer.powershell_json('probe', {
+                'PSModulePath': 'wrong-version-modules', 'UGN_VC_PACKAGE_FILE': 'signed.exe',
+            }), {'status': 'Valid'})
+        which.assert_called_once_with('pwsh.exe')
+        args, kwargs = run.call_args
+        self.assertEqual(args[0][0], 'pwsh.exe')
+        self.assertIn("Import-Module Microsoft.PowerShell.Security -ErrorAction Stop", args[0][-1])
+        self.assertIn("$ErrorActionPreference='Stop'", args[0][-1])
+        self.assertEqual(kwargs['env'], {'UGN_VC_PACKAGE_FILE': 'signed.exe'})
+
+    def test_legacy_fallback_only_when_modern_shell_is_absent(self):
+        with patch.object(installer.shutil, 'which', side_effect=[None, 'powershell.exe']), patch.object(
+                installer.subprocess, 'check_output', return_value='{"status":"NotSigned"}') as run:
+            self.assertEqual(installer.powershell_json('probe', {'PSMODULEPATH': 'wrong'}), {'status': 'NotSigned'})
+        self.assertEqual(run.call_args.args[0][0], 'powershell.exe')
+        self.assertEqual(run.call_args.kwargs['env'], {})
+
+    def test_failed_security_probe_is_not_retried_or_accepted(self):
+        failure = installer.subprocess.CalledProcessError(1, 'pwsh.exe')
+        with patch.object(installer.shutil, 'which', return_value='pwsh.exe'), patch.object(
+                installer.subprocess, 'check_output', side_effect=failure) as run:
+            with self.assertRaises(installer.subprocess.CalledProcessError):
+                installer.powershell_json('probe', {})
+        run.assert_called_once()
+
+    @unittest.skipUnless(installer.os.name == 'nt', 'Windows Authenticode integration')
+    def test_real_windows_security_module_and_signature_probe(self):
+        # Check that the actual cmdlet works before the expensive native build.
+        # The installer separately requires a valid Microsoft signature and pinned version.
+        result = installer.powershell_json(
+            "$file=Join-Path $env:SystemRoot 'System32\\kernel32.dll'; "
+            "$s=Get-AuthenticodeSignature -LiteralPath $file; "
+            "@{status=$s.Status.ToString();version=(Get-Item -LiteralPath $file).VersionInfo.FileVersion} "
+            "| ConvertTo-Json -Compress", dict(installer.os.environ))
+        self.assertEqual(result['status'], 'Valid')
+        self.assertTrue(result['version'])
+
+
 class NativeInstallerStagingTests(unittest.TestCase):
     def test_current_preparer_source_and_exact_retained_helper_provenance_are_separate(self):
         with source_tree() as root:
