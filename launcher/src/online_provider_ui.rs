@@ -71,6 +71,7 @@ pub(super) struct OnlineProviderUi {
     local_game_active: bool,
     setup_available: bool,
     setup_ready: bool,
+    setup_auto_pending: bool,
     setup_finishing: bool,
     setup_progress: Option<String>,
     files: Option<Result<Detection, String>>,
@@ -101,6 +102,25 @@ impl OnlineProviderUi {
         self.idle() && !self.files_checking && !self.files_picking
     }
 
+    /// A successful provider exit permits setup to check the account itself;
+    /// it does not prove ownership or allow play. Failed or canceled exits do
+    /// not enqueue preparation. Consume once to avoid retry/download loops.
+    fn record_setup_exit(&mut self, target: Target, completed: Option<(bool, Option<i32>)>) {
+        if target == Target::SetupAccount && completed.is_some_and(|(success, _)| success) {
+            self.setup_ready = true;
+            self.setup_auto_pending = true;
+        }
+    }
+
+    fn take_automatic_setup(&mut self) -> bool {
+        if self.setup_auto_pending && self.setup_ready && self.can_setup() {
+            self.setup_auto_pending = false;
+            true
+        } else {
+            false
+        }
+    }
+
     /// A click can only request the approved provider, never the native local-play pipeline.
     fn begin(&mut self, action: Action) -> Option<Target> {
         let target = match action {
@@ -110,6 +130,10 @@ impl OnlineProviderUi {
             Action::Play | Action::Account if self.can_setup() => Target::SetupAccount,
             _ => return None,
         };
+        if target == Target::SetupAccount {
+            self.setup_ready = false;
+            self.setup_auto_pending = false;
+        }
         self.opening = true;
         self.launch_id = self.launch_id.wrapping_add(1);
         self.outcome = None;
@@ -336,6 +360,7 @@ impl Launcher {
                 this.online_provider.configuration = Some(configuration);
                 this.online_provider.reach = reach;
                 this.online_provider.checking = false;
+                this.maybe_finish_online_setup(cx);
                 cx.notify();
             });
         })
@@ -415,19 +440,28 @@ impl Launcher {
                         this.online_provider.running = false;
                         this.online_provider.outcome = None;
                     }
-                    if target == Target::SetupAccount
-                        && completed.is_some_and(|(success, _)| success)
-                    {
-                        this.online_provider.setup_ready = true;
-                    }
+                    this.online_provider.record_setup_exit(target, completed);
                     if let Some(error) = error {
                         this.online_provider.outcome = Some(Err(error));
                     }
+                    this.maybe_finish_online_setup(cx);
                     cx.notify();
                 }
             });
         })
         .detach();
+    }
+
+    fn maybe_finish_online_setup(&mut self, cx: &mut Context<Self>) {
+        if !cfg!(test)
+            && !specimen::wanted()
+            && self.client.is_none()
+            && self.starting_client.is_none()
+            && !self.preparing
+            && self.online_provider.take_automatic_setup()
+        {
+            self.finish_online_setup(cx);
+        }
     }
 
     fn finish_online_setup(&mut self, cx: &mut Context<Self>) {
@@ -445,6 +479,7 @@ impl Launcher {
         }
         self.online_provider.opening = true;
         self.online_provider.setup_finishing = true;
+        self.online_provider.setup_auto_pending = false;
         self.online_provider.outcome = None;
         self.online_provider.setup_progress =
             Some(tr("Preparing the UGN game and your licensed resources…").into());
@@ -604,7 +639,7 @@ fn configuration_line(state: &OnlineProviderUi) -> String {
         return progress.clone();
     }
     if state.setup_ready && state.setup_available {
-        return tr("After completing sign-in in the provider, choose Finish online setup. Compatible files already on this PC are reused; missing licensed resources can be downloaded for your account.").into();
+        return tr("After sign-in, setup starts automatically. If preparation needs attention, choose Finish online setup to retry. Compatible files are reused when available.").into();
     }
     match (&state.configuration, state.checking) {
         (None, _) => tr("Checking the approved online provider…").into(),
@@ -904,6 +939,46 @@ mod tests {
         view.read_with(window, |state, _| {
             assert_eq!(state.targets_requested, [Target::SetupAccount])
         });
+    }
+
+    #[test]
+    fn successful_first_run_exit_enqueues_exactly_one_setup_after_status_check() {
+        let mut state = OnlineProviderUi {
+            configuration: Some(ConfigurationStatus::NotConfigured),
+            setup_available: true,
+            ..Default::default()
+        };
+        assert_eq!(state.begin(Action::Play), Some(Target::SetupAccount));
+        state.opening = false;
+        state.running = false;
+        state.checking = true;
+        state.record_setup_exit(Target::SetupAccount, Some((true, Some(0))));
+        assert!(!state.can_join());
+        assert!(!state.take_automatic_setup());
+        state.checking = false;
+        assert!(state.take_automatic_setup());
+        assert!(!state.take_automatic_setup());
+        assert!(state.setup_ready); // a failure can still be retried explicitly
+        assert!(!state.can_join());
+    }
+
+    #[test]
+    fn failed_account_exit_and_regular_provider_exit_never_enqueue_setup() {
+        let mut state = OnlineProviderUi {
+            configuration: Some(ConfigurationStatus::NotConfigured),
+            setup_available: true,
+            ..Default::default()
+        };
+        for (target, completed) in [
+            (Target::SetupAccount, Some((false, Some(1)))),
+            (Target::SetupAccount, None),
+            (Target::Play, Some((true, Some(0)))),
+            (Target::Account, Some((true, Some(0)))),
+        ] {
+            state.record_setup_exit(target, completed);
+            assert!(!state.take_automatic_setup());
+            assert!(!state.setup_ready);
+        }
     }
 
     #[test]
