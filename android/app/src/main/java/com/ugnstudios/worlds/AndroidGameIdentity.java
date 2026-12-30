@@ -303,7 +303,8 @@ public final class AndroidGameIdentity {
 
     enum Problem {
         NETWORK(R.string.game_network_error), CANCELLED(R.string.game_cancelled),
-        APPROVAL(R.string.game_approval_required), OWNER(R.string.game_ownership_required),
+        APPROVAL(R.string.ugn_login_refused),
+        ENTITLEMENT_DENIED(R.string.ugn_entitlements_refused), PROFILE_DENIED(R.string.ugn_profile_refused), OWNER(R.string.game_ownership_required),
         PROFILE(R.string.game_profile_required), EXPIRED(R.string.game_sign_in_again),
         XBOX_PROFILE(R.string.game_xbox_profile), XBOX_REGION(R.string.game_xbox_region),
         XBOX_ADULT(R.string.game_xbox_adult), XBOX_CHILD(R.string.game_xbox_child),
@@ -376,6 +377,7 @@ public final class AndroidGameIdentity {
     static Profile checkOwnership(String access, String expectedUuid, Http http, BooleanSupplier active) throws Exception {
         current(active); validToken(access);
         Response entitlements = http.call(MC + "/entitlements/mcstore", null, access);
+        if (entitlements.status == 403) throw new Failure(Problem.ENTITLEMENT_DENIED);
         success(entitlements, true); current(active);
         JSONArray items = entitlements.data.getJSONArray("items");
         if (items.length() > 1024) throw new Failure(Problem.INVALID);
@@ -386,6 +388,7 @@ public final class AndroidGameIdentity {
         }
         if (!owns) throw new Failure(Problem.OWNER);
         Response result = http.call(MC + "/minecraft/profile", null, access);
+        if (result.status == 403) throw new Failure(Problem.PROFILE_DENIED);
         if (result.status == 404) throw new Failure(Problem.PROFILE);
         success(result, true); current(active);
         String uuid = result.data.getString("id"), name = result.data.getString("name");

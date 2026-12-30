@@ -56,4 +56,7 @@
     <string name="sign_out_both">Sign out clears UGN and online credentials cached on this device.</string>
     <string name="game_closing">The game is finishing and saving. Wait before starting another session.</string>
     <string name="close_game_for_import">Quit the running game before importing or replacing game files.</string>
+    <string name="ugn_login_refused">Minecraft refused Xbox sign-in (HTTP 403). Sign in again. If this continues, report the login step to UGN Studios.</string>
+    <string name="ugn_entitlements_refused">Minecraft refused the ownership check (HTTP 403). Sign in again with your Java Edition account.</string>
+    <string name="ugn_profile_refused">Minecraft refused the Java profile request (HTTP 403). Sign in again or report the profile step to UGN Studios.</string>
 </resources>
