@@ -303,6 +303,484 @@
           "sha256": "e870d7fd7819a9f0453c62798cb52ae95d148a8c91dc2de1d983f997143c72de"
         }
       ]
+    },
+    "accesskit_atspi_common@0.19.1": {
+      "license": "MIT OR Apache-2.0",
+      "upstream_commit": "c88605b96d04431f9c3c792464a0f2f253480e94",
+      "repository": "https://github.com/AccessKit/accesskit",
+      "files": [
+        {
+          "path": "AccessKit-accesskit-c88605b96d04/LICENSE-APACHE",
+          "source": "https://raw.githubusercontent.com/AccessKit/accesskit/c88605b96d04431f9c3c792464a0f2f253480e94/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "path": "AccessKit-accesskit-c88605b96d04/LICENSE-MIT",
+          "source": "https://raw.githubusercontent.com/AccessKit/accesskit/c88605b96d04431f9c3c792464a0f2f253480e94/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        },
+        {
+          "path": "AccessKit-accesskit-c88605b96d04/LICENSE.chromium",
+          "source": "https://raw.githubusercontent.com/AccessKit/accesskit/c88605b96d04431f9c3c792464a0f2f253480e94/LICENSE.chromium",
+          "sha256": "845022e0c1db1abb41a6ba4cd3c4b674ec290f3359d9d3c78ae558d4c0ed9308"
+        }
+      ]
+    },
+    "accesskit_unix@0.22.1": {
+      "license": "MIT OR Apache-2.0",
+      "upstream_commit": "c88605b96d04431f9c3c792464a0f2f253480e94",
+      "repository": "https://github.com/AccessKit/accesskit",
+      "files": [
+        {
+          "path": "AccessKit-accesskit-c88605b96d04/LICENSE-APACHE",
+          "source": "https://raw.githubusercontent.com/AccessKit/accesskit/c88605b96d04431f9c3c792464a0f2f253480e94/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "path": "AccessKit-accesskit-c88605b96d04/LICENSE-MIT",
+          "source": "https://raw.githubusercontent.com/AccessKit/accesskit/c88605b96d04431f9c3c792464a0f2f253480e94/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        },
+        {
+          "path": "AccessKit-accesskit-c88605b96d04/LICENSE.chromium",
+          "source": "https://raw.githubusercontent.com/AccessKit/accesskit/c88605b96d04431f9c3c792464a0f2f253480e94/LICENSE.chromium",
+          "sha256": "845022e0c1db1abb41a6ba4cd3c4b674ec290f3359d9d3c78ae558d4c0ed9308"
+        }
+      ]
+    },
+    "asn1-rs-impl@0.2.0": {
+      "license": "MIT/Apache-2.0",
+      "upstream_commit": "a20e5f7319c896737ad0f2557037817b91ad854f",
+      "repository": "https://github.com/rusticata/asn1-rs",
+      "files": [
+        {
+          "path": "rusticata-asn1-rs-a20e5f7319c8/LICENSE-MIT",
+          "source": "https://raw.githubusercontent.com/rusticata/asn1-rs/a20e5f7319c896737ad0f2557037817b91ad854f/LICENSE-MIT",
+          "sha256": "a5c61b93b6ee1d104af9920cf020ff3c7efe818e31fe562c72261847a728f513"
+        },
+        {
+          "path": "rusticata-asn1-rs-a20e5f7319c8/LICENSE-APACHE",
+          "source": "https://raw.githubusercontent.com/rusticata/asn1-rs/a20e5f7319c896737ad0f2557037817b91ad854f/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        }
+      ]
+    },
+    "cranelift-assembler-x64@0.137.4": {
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "upstream_commit": "b8fda1ac3663af015d430147be1c70ca56a664c1",
+      "repository": "https://github.com/bytecodealliance/wasmtime",
+      "files": [
+        {
+          "path": "bytecodealliance-wasmtime-b8fda1ac3663/LICENSE",
+          "source": "https://raw.githubusercontent.com/bytecodealliance/wasmtime/b8fda1ac3663af015d430147be1c70ca56a664c1/LICENSE",
+          "sha256": "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5"
+        }
+      ]
+    },
+    "cranelift-assembler-x64-meta@0.137.4": {
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "upstream_commit": "b8fda1ac3663af015d430147be1c70ca56a664c1",
+      "repository": "https://github.com/bytecodealliance/wasmtime",
+      "files": [
+        {
+          "path": "bytecodealliance-wasmtime-b8fda1ac3663/LICENSE",
+          "source": "https://raw.githubusercontent.com/bytecodealliance/wasmtime/b8fda1ac3663af015d430147be1c70ca56a664c1/LICENSE",
+          "sha256": "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5"
+        }
+      ]
+    },
+    "cranelift-bitset@0.137.4": {
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "upstream_commit": "b8fda1ac3663af015d430147be1c70ca56a664c1",
+      "repository": "https://github.com/bytecodealliance/wasmtime",
+      "files": [
+        {
+          "path": "bytecodealliance-wasmtime-b8fda1ac3663/LICENSE",
+          "source": "https://raw.githubusercontent.com/bytecodealliance/wasmtime/b8fda1ac3663af015d430147be1c70ca56a664c1/LICENSE",
+          "sha256": "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5"
+        }
+      ]
+    },
+    "cranelift-isle@0.137.4": {
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "upstream_commit": "b8fda1ac3663af015d430147be1c70ca56a664c1",
+      "repository": "https://github.com/bytecodealliance/wasmtime",
+      "files": [
+        {
+          "path": "bytecodealliance-wasmtime-b8fda1ac3663/LICENSE",
+          "source": "https://raw.githubusercontent.com/bytecodealliance/wasmtime/b8fda1ac3663af015d430147be1c70ca56a664c1/LICENSE",
+          "sha256": "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5"
+        }
+      ]
+    },
+    "cranelift-srcgen@0.137.4": {
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "upstream_commit": "b8fda1ac3663af015d430147be1c70ca56a664c1",
+      "repository": "https://github.com/bytecodealliance/wasmtime",
+      "files": [
+        {
+          "path": "bytecodealliance-wasmtime-b8fda1ac3663/LICENSE",
+          "source": "https://raw.githubusercontent.com/bytecodealliance/wasmtime/b8fda1ac3663af015d430147be1c70ca56a664c1/LICENSE",
+          "sha256": "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5"
+        }
+      ]
+    },
+    "pulley-interpreter@50.0.4": {
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "upstream_commit": "b8fda1ac3663af015d430147be1c70ca56a664c1",
+      "repository": "https://github.com/bytecodealliance/wasmtime",
+      "files": [
+        {
+          "path": "bytecodealliance-wasmtime-b8fda1ac3663/LICENSE",
+          "source": "https://raw.githubusercontent.com/bytecodealliance/wasmtime/b8fda1ac3663af015d430147be1c70ca56a664c1/LICENSE",
+          "sha256": "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5"
+        }
+      ]
+    },
+    "pulley-macros@50.0.4": {
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "upstream_commit": "b8fda1ac3663af015d430147be1c70ca56a664c1",
+      "repository": "https://github.com/bytecodealliance/wasmtime",
+      "files": [
+        {
+          "path": "bytecodealliance-wasmtime-b8fda1ac3663/LICENSE",
+          "source": "https://raw.githubusercontent.com/bytecodealliance/wasmtime/b8fda1ac3663af015d430147be1c70ca56a664c1/LICENSE",
+          "sha256": "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5"
+        }
+      ]
+    },
+    "wasmtime-internal-component-util@50.0.4": {
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "upstream_commit": "b8fda1ac3663af015d430147be1c70ca56a664c1",
+      "repository": "https://github.com/bytecodealliance/wasmtime",
+      "files": [
+        {
+          "path": "bytecodealliance-wasmtime-b8fda1ac3663/LICENSE",
+          "source": "https://raw.githubusercontent.com/bytecodealliance/wasmtime/b8fda1ac3663af015d430147be1c70ca56a664c1/LICENSE",
+          "sha256": "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5"
+        }
+      ]
+    },
+    "wasmtime-internal-core@50.0.4": {
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "upstream_commit": "b8fda1ac3663af015d430147be1c70ca56a664c1",
+      "repository": "https://github.com/bytecodealliance/wasmtime",
+      "files": [
+        {
+          "path": "bytecodealliance-wasmtime-b8fda1ac3663/LICENSE",
+          "source": "https://raw.githubusercontent.com/bytecodealliance/wasmtime/b8fda1ac3663af015d430147be1c70ca56a664c1/LICENSE",
+          "sha256": "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5"
+        }
+      ]
+    },
+    "wasmtime-internal-jit-debug@50.0.4": {
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "upstream_commit": "b8fda1ac3663af015d430147be1c70ca56a664c1",
+      "repository": "https://github.com/bytecodealliance/wasmtime",
+      "files": [
+        {
+          "path": "bytecodealliance-wasmtime-b8fda1ac3663/LICENSE",
+          "source": "https://raw.githubusercontent.com/bytecodealliance/wasmtime/b8fda1ac3663af015d430147be1c70ca56a664c1/LICENSE",
+          "sha256": "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5"
+        }
+      ]
+    },
+    "wasmtime-internal-jit-icache-coherence@50.0.4": {
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "upstream_commit": "b8fda1ac3663af015d430147be1c70ca56a664c1",
+      "repository": "https://github.com/bytecodealliance/wasmtime",
+      "files": [
+        {
+          "path": "bytecodealliance-wasmtime-b8fda1ac3663/LICENSE",
+          "source": "https://raw.githubusercontent.com/bytecodealliance/wasmtime/b8fda1ac3663af015d430147be1c70ca56a664c1/LICENSE",
+          "sha256": "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5"
+        }
+      ]
+    },
+    "wasmtime-internal-versioned-export-macros@50.0.4": {
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "upstream_commit": "b8fda1ac3663af015d430147be1c70ca56a664c1",
+      "repository": "https://github.com/bytecodealliance/wasmtime",
+      "files": [
+        {
+          "path": "bytecodealliance-wasmtime-b8fda1ac3663/LICENSE",
+          "source": "https://raw.githubusercontent.com/bytecodealliance/wasmtime/b8fda1ac3663af015d430147be1c70ca56a664c1/LICENSE",
+          "sha256": "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5"
+        }
+      ]
+    },
+    "dasp_sample@0.11.0": {
+      "license": "MIT OR Apache-2.0",
+      "upstream_commit": "97c3bb9b2363c0b46ac1633858bf1054fd02a980",
+      "repository": "https://github.com/rustaudio/sample",
+      "files": [
+        {
+          "path": "rustaudio-sample-97c3bb9b2363/LICENSE-MIT",
+          "source": "https://raw.githubusercontent.com/rustaudio/sample/97c3bb9b2363c0b46ac1633858bf1054fd02a980/LICENSE-MIT",
+          "sha256": "b1d6df41ed3aa96806e74c729444d7c121d90e6660a6aed01d298e03fde475a0"
+        },
+        {
+          "path": "rustaudio-sample-97c3bb9b2363/LICENSE-APACHE",
+          "source": "https://raw.githubusercontent.com/rustaudio/sample/97c3bb9b2363c0b46ac1633858bf1054fd02a980/LICENSE-APACHE",
+          "sha256": "756c8d2ab2dc24f256e1455b5f03937f4933d83d7bc9f2d55009fc962377d512"
+        }
+      ]
+    },
+    "harfrust@0.5.2": {
+      "license": "MIT",
+      "upstream_commit": "efdae3142ab76a2f1524d72cff9e3dfdc5afd7ca",
+      "repository": "https://github.com/harfbuzz/harfrust",
+      "files": [
+        {
+          "path": "harfbuzz-harfrust-efdae3142ab7/LICENSE",
+          "source": "https://raw.githubusercontent.com/harfbuzz/harfrust/efdae3142ab76a2f1524d72cff9e3dfdc5afd7ca/LICENSE",
+          "sha256": "3a7c3f0b887abb7c638faf022d29257418458614c6724b120ceeffb279f9c7d2"
+        }
+      ]
+    },
+    "pathfinder_simd@0.5.7": {
+      "license": "MIT OR Apache-2.0",
+      "upstream_commit": "c1baff34ca00e0fa77d9f5ca015dbbdc0b5268c0",
+      "repository": "https://github.com/servo/pathfinder",
+      "files": [
+        {
+          "path": "servo-pathfinder-c1baff34ca00/LICENSE-MIT",
+          "source": "https://raw.githubusercontent.com/servo/pathfinder/c1baff34ca00e0fa77d9f5ca015dbbdc0b5268c0/LICENSE-MIT",
+          "sha256": "0621878e61f0d0fda054bcbe02df75192c28bde1ecc8289cbd86aeba2dd72720"
+        },
+        {
+          "path": "servo-pathfinder-c1baff34ca00/LICENSE-APACHE",
+          "source": "https://raw.githubusercontent.com/servo/pathfinder/c1baff34ca00e0fa77d9f5ca015dbbdc0b5268c0/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        }
+      ]
+    },
+    "perf-event-open-sys2@5.0.6": {
+      "license": "MIT OR Apache-2.0",
+      "upstream_commit": "6e5e01cfec051b6ed683376bbd27be2198c4fca0",
+      "repository": "https://github.com/Phantomical/perf-event",
+      "files": [
+        {
+          "path": "Phantomical-perf-event-6e5e01cfec05/LICENSE-MIT",
+          "source": "https://raw.githubusercontent.com/Phantomical/perf-event/6e5e01cfec051b6ed683376bbd27be2198c4fca0/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        },
+        {
+          "path": "Phantomical-perf-event-6e5e01cfec05/LICENSE-APACHE",
+          "source": "https://raw.githubusercontent.com/Phantomical/perf-event/6e5e01cfec051b6ed683376bbd27be2198c4fca0/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        }
+      ]
+    },
+    "perf-event2@0.7.4": {
+      "license": "MIT OR Apache-2.0",
+      "upstream_commit": "aa2a46d2929f6b063dfb6be71881977dd79dc83f",
+      "repository": "https://github.com/Phantomical/perf-event",
+      "files": [
+        {
+          "path": "Phantomical-perf-event-aa2a46d2929f/LICENSE-MIT",
+          "source": "https://raw.githubusercontent.com/Phantomical/perf-event/aa2a46d2929f6b063dfb6be71881977dd79dc83f/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        },
+        {
+          "path": "Phantomical-perf-event-aa2a46d2929f/LICENSE-APACHE",
+          "source": "https://raw.githubusercontent.com/Phantomical/perf-event/aa2a46d2929f6b063dfb6be71881977dd79dc83f/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        }
+      ]
+    },
+    "symphonia@0.5.5": {
+      "license": "MPL-2.0",
+      "upstream_commit": "6d533f26150953a882a6a111ebd13f0abf7129d5",
+      "repository": "https://github.com/pdeljanov/Symphonia",
+      "files": [
+        {
+          "path": "pdeljanov-Symphonia-6d533f261509/LICENSE",
+          "source": "https://raw.githubusercontent.com/pdeljanov/Symphonia/6d533f26150953a882a6a111ebd13f0abf7129d5/LICENSE",
+          "sha256": "c76f740d1521b9bed9ca7a04ad526c310493c62621b1341d623b431736533b30"
+        }
+      ]
+    },
+    "symphonia-codec-vorbis@0.5.5": {
+      "license": "MPL-2.0",
+      "upstream_commit": "6d533f26150953a882a6a111ebd13f0abf7129d5",
+      "repository": "https://github.com/pdeljanov/Symphonia",
+      "files": [
+        {
+          "path": "pdeljanov-Symphonia-6d533f261509/LICENSE",
+          "source": "https://raw.githubusercontent.com/pdeljanov/Symphonia/6d533f26150953a882a6a111ebd13f0abf7129d5/LICENSE",
+          "sha256": "c76f740d1521b9bed9ca7a04ad526c310493c62621b1341d623b431736533b30"
+        }
+      ]
+    },
+    "symphonia-core@0.5.5": {
+      "license": "MPL-2.0",
+      "upstream_commit": "6d533f26150953a882a6a111ebd13f0abf7129d5",
+      "repository": "https://github.com/pdeljanov/Symphonia",
+      "files": [
+        {
+          "path": "pdeljanov-Symphonia-6d533f261509/LICENSE",
+          "source": "https://raw.githubusercontent.com/pdeljanov/Symphonia/6d533f26150953a882a6a111ebd13f0abf7129d5/LICENSE",
+          "sha256": "c76f740d1521b9bed9ca7a04ad526c310493c62621b1341d623b431736533b30"
+        }
+      ]
+    },
+    "symphonia-format-ogg@0.5.5": {
+      "license": "MPL-2.0",
+      "upstream_commit": "6d533f26150953a882a6a111ebd13f0abf7129d5",
+      "repository": "https://github.com/pdeljanov/Symphonia",
+      "files": [
+        {
+          "path": "pdeljanov-Symphonia-6d533f261509/LICENSE",
+          "source": "https://raw.githubusercontent.com/pdeljanov/Symphonia/6d533f26150953a882a6a111ebd13f0abf7129d5/LICENSE",
+          "sha256": "c76f740d1521b9bed9ca7a04ad526c310493c62621b1341d623b431736533b30"
+        }
+      ]
+    },
+    "symphonia-metadata@0.5.5": {
+      "license": "MPL-2.0",
+      "upstream_commit": "6d533f26150953a882a6a111ebd13f0abf7129d5",
+      "repository": "https://github.com/pdeljanov/Symphonia",
+      "files": [
+        {
+          "path": "pdeljanov-Symphonia-6d533f261509/LICENSE",
+          "source": "https://raw.githubusercontent.com/pdeljanov/Symphonia/6d533f26150953a882a6a111ebd13f0abf7129d5/LICENSE",
+          "sha256": "c76f740d1521b9bed9ca7a04ad526c310493c62621b1341d623b431736533b30"
+        }
+      ]
+    },
+    "symphonia-utils-xiph@0.5.5": {
+      "license": "MPL-2.0",
+      "upstream_commit": "6d533f26150953a882a6a111ebd13f0abf7129d5",
+      "repository": "https://github.com/pdeljanov/Symphonia",
+      "files": [
+        {
+          "path": "pdeljanov-Symphonia-6d533f261509/LICENSE",
+          "source": "https://raw.githubusercontent.com/pdeljanov/Symphonia/6d533f26150953a882a6a111ebd13f0abf7129d5/LICENSE",
+          "sha256": "c76f740d1521b9bed9ca7a04ad526c310493c62621b1341d623b431736533b30"
+        }
+      ]
+    },
+    "xim-ctext@0.3.0": {
+      "license": "MIT",
+      "upstream_commit": "65f77e44524ba487285a63aac4080faf2c05b4ed",
+      "repository": "https://github.com/Riey/xim-rs",
+      "files": [
+        {
+          "path": "Riey-xim-rs-65f77e44524b/LICENSE",
+          "source": "https://raw.githubusercontent.com/Riey/xim-rs/65f77e44524ba487285a63aac4080faf2c05b4ed/LICENSE",
+          "sha256": "efa1224931b98468f5005f77285457f8d2eab0a77a15941aa10abbab1ae9a74e"
+        }
+      ]
+    },
+    "xim-parser@0.2.2": {
+      "license": "MIT",
+      "upstream_commit": "7300de35a111de2df1a694bf70454532a8419685",
+      "repository": "https://github.com/Riey/xim-rs",
+      "files": [
+        {
+          "path": "Riey-xim-rs-7300de35a111/LICENSE",
+          "source": "https://raw.githubusercontent.com/Riey/xim-rs/7300de35a111de2df1a694bf70454532a8419685/LICENSE",
+          "sha256": "efa1224931b98468f5005f77285457f8d2eab0a77a15941aa10abbab1ae9a74e"
+        }
+      ]
+    },
+    "zune-core@0.4.12": {
+      "license": "MIT OR Apache-2.0 OR Zlib",
+      "upstream_commit": "f8fbb123d5ed04441e8324a555bfcda0cb1bd28f",
+      "repository": "https://github.com/etemesi254/zune-image",
+      "files": [
+        {
+          "path": "etemesi254-zune-image-f8fbb123d5ed/LICENSE.md",
+          "source": "https://raw.githubusercontent.com/etemesi254/zune-image/f8fbb123d5ed04441e8324a555bfcda0cb1bd28f/LICENSE.md",
+          "sha256": "c6dff146a9f31848ac296faa5a08a4253caf2c384c86f906dc99e7fc0a39cc8c"
+        },
+        {
+          "path": "etemesi254-zune-image-f8fbb123d5ed/LICENSE-ZLIB",
+          "source": "https://raw.githubusercontent.com/etemesi254/zune-image/f8fbb123d5ed04441e8324a555bfcda0cb1bd28f/LICENSE-ZLIB",
+          "sha256": "7fa429541e55b1509909e058f2d21a37467e4958ec713b357f6e0cf9dc4ee352"
+        }
+      ]
+    },
+    "zune-jpeg@0.4.21": {
+      "license": "MIT OR Apache-2.0 OR Zlib",
+      "upstream_commit": "fa2c767a01d7d9373911d0bf63e0588553d67e0e",
+      "repository": "https://github.com/etemesi254/zune-image",
+      "files": [
+        {
+          "path": "etemesi254-zune-image-fa2c767a01d7/LICENSE.md",
+          "source": "https://raw.githubusercontent.com/etemesi254/zune-image/fa2c767a01d7d9373911d0bf63e0588553d67e0e/LICENSE.md",
+          "sha256": "c6dff146a9f31848ac296faa5a08a4253caf2c384c86f906dc99e7fc0a39cc8c"
+        },
+        {
+          "path": "etemesi254-zune-image-fa2c767a01d7/LICENSE-ZLIB",
+          "source": "https://raw.githubusercontent.com/etemesi254/zune-image/fa2c767a01d7d9373911d0bf63e0588553d67e0e/LICENSE-ZLIB",
+          "sha256": "7fa429541e55b1509909e058f2d21a37467e4958ec713b357f6e0cf9dc4ee352"
+        }
+      ]
+    },
+    "cms@0.2.3": {
+      "license": "Apache-2.0 OR MIT",
+      "upstream_commit": "5821a21553509dbd03eae593b0a1fad4e2083d4e",
+      "repository": "https://github.com/RustCrypto/formats",
+      "canonical_terms_exception": true,
+      "published_crate_sha256": "7b77c319abfd5219629c45c34c89ba945ed3c5e49fcde9d16b6c3885f118a730",
+      "published_crate_source": "https://crates.io/api/v1/crates/cms/0.2.3/download",
+      "files": [
+        {
+          "path": "seahash-canonical-mit/MIT.txt",
+          "source": "https://raw.githubusercontent.com/spdx/license-list-data/v3.26.0/text/MIT.txt",
+          "sha256": "6d7c9e9d7d12c8d3753bdb24417b84819ba4d6c2f025c37948113d86dc81eef9"
+        },
+        {
+          "path": "canonical-spdx-v3.26.0/Apache-2.0.txt",
+          "source": "https://raw.githubusercontent.com/spdx/license-list-data/v3.26.0/text/Apache-2.0.txt",
+          "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff"
+        }
+      ],
+      "note": "The exact published crate declares the license expression recorded above. Its exact recorded upstream source has no standalone main license file for this crate. These are unmodified canonical SPDX license texts, not claimed upstream files, invented copyrights or a new license assignment. The original exact published .crate archive, Cargo.toml, README, authors and available copyright notices are retained in the Linux legal/source inventory. This explicit reviewed exception applies only to this package/version and its matching declared license, locked archive SHA-256 and recorded VCS revision."
+    },
+    "p12-keystore@0.2.1": {
+      "license": "MIT/Apache-2.0",
+      "upstream_commit": "a9505f993d3ada0c3be3c03eba8c3cce2f2490f5",
+      "repository": "https://github.com/ancwrd1/p12-keystore",
+      "canonical_terms_exception": true,
+      "published_crate_sha256": "ffb9bf5222606eb712d3bb30e01bc9420545b00859970897e70c682353a034f2",
+      "published_crate_source": "https://crates.io/api/v1/crates/p12-keystore/0.2.1/download",
+      "files": [
+        {
+          "path": "seahash-canonical-mit/MIT.txt",
+          "source": "https://raw.githubusercontent.com/spdx/license-list-data/v3.26.0/text/MIT.txt",
+          "sha256": "6d7c9e9d7d12c8d3753bdb24417b84819ba4d6c2f025c37948113d86dc81eef9"
+        },
+        {
+          "path": "canonical-spdx-v3.26.0/Apache-2.0.txt",
+          "source": "https://raw.githubusercontent.com/spdx/license-list-data/v3.26.0/text/Apache-2.0.txt",
+          "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff"
+        }
+      ],
+      "note": "The exact published crate declares the license expression recorded above. Its exact recorded upstream source has no standalone main license file for this crate. These are unmodified canonical SPDX license texts, not claimed upstream files, invented copyrights or a new license assignment. The original exact published .crate archive, Cargo.toml, README, authors and available copyright notices are retained in the Linux legal/source inventory. This explicit reviewed exception applies only to this package/version and its matching declared license, locked archive SHA-256 and recorded VCS revision."
+    },
+    "pathfinder_geometry@0.5.1": {
+      "license": "MIT/Apache-2.0",
+      "upstream_commit": "a5e98fac00f433fe2ff4b2135383d82491b8bfc5",
+      "repository": "https://github.com/servo/pathfinder",
+      "canonical_terms_exception": true,
+      "published_crate_sha256": "0b7b7e7b4ea703700ce73ebf128e1450eb69c3a8329199ffbfb9b2a0418e5ad3",
+      "published_crate_source": "https://crates.io/api/v1/crates/pathfinder_geometry/0.5.1/download",
+      "files": [
+        {
+          "path": "seahash-canonical-mit/MIT.txt",
+          "source": "https://raw.githubusercontent.com/spdx/license-list-data/v3.26.0/text/MIT.txt",
+          "sha256": "6d7c9e9d7d12c8d3753bdb24417b84819ba4d6c2f025c37948113d86dc81eef9"
+        },
+        {
+          "path": "canonical-spdx-v3.26.0/Apache-2.0.txt",
+          "source": "https://raw.githubusercontent.com/spdx/license-list-data/v3.26.0/text/Apache-2.0.txt",
+          "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff"
+        }
+      ],
+      "note": "The exact published crate declares the license expression recorded above. Its recorded upstream commit is unavailable from the recorded repository. These are unmodified canonical SPDX license texts, not claimed upstream files, invented copyrights or a new license assignment. The original exact published .crate archive, Cargo.toml, README, authors and available copyright notices are retained in the Linux legal/source inventory. This explicit reviewed exception applies only to this package/version and its matching declared license, locked archive SHA-256 and recorded VCS revision."
     }
   }
 }

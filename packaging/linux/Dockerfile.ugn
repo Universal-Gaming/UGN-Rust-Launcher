@@ -1,0 +1,47 @@
+# Build tools only. Player distributions contain the compiled Rust programs,
+# public preparation inputs and redistributable libraries, never this toolchain.
+FROM ubuntu:22.04
+
+ARG DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential ca-certificates clang cmake curl git pkg-config \
+    libssl-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev \
+    libfontconfig-dev libvulkan-dev libasound2-dev libudev-dev \
+    patchelf xvfb xauth openbox xdotool imagemagick mesa-vulkan-drivers \
+    vulkan-tools fonts-dejavu-core fonts-noto-color-emoji \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo
+RUN mkdir -p /opt/ugn-build && cd /opt/ugn-build \
+    && curl --fail --silent --show-error --location --output rustup-init \
+       https://static.rust-lang.org/rustup/dist/x86_64-unknown-linux-gnu/rustup-init \
+    && curl --fail --silent --show-error --location --output rustup-init.sha256 \
+       https://static.rust-lang.org/rustup/dist/x86_64-unknown-linux-gnu/rustup-init.sha256 \
+    && sha256sum --check rustup-init.sha256 \
+    && chmod 755 rustup-init \
+    && ./rustup-init --yes --no-modify-path --profile minimal \
+       --default-toolchain 1.100.1 --component rustfmt --component clippy \
+    && rm rustup-init rustup-init.sha256
+
+# Python is a build/integrity tool only. Ubuntu 22.04's Python 3.10 lacks the
+# file_digest API used by the existing verified-donor packaging tools.
+RUN cd /opt/ugn-build \
+    && curl --fail --silent --show-error --location --output Python.tar.xz \
+       https://www.python.org/ftp/python/3.13.11/Python-3.13.11.tar.xz \
+    && echo '16ede7bb7cdbfa895d11b0642fa0e523f291e6487194d53cf6d3b338c3a17ea2  Python.tar.xz' | sha256sum --check - \
+    && tar -xf Python.tar.xz && cd Python-3.13.11 \
+    && ./configure --prefix=/opt/python --without-ensurepip --disable-test-modules \
+    && make -j1 && make install \
+    && cd / && rm -rf /opt/ugn-build/Python-3.13.11 /opt/ugn-build/Python.tar.xz
+
+ENV PATH=/opt/python/bin:/opt/cargo/bin:$PATH LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 \
+    CARGO_HOME=/cargo CARGO_TARGET_DIR=/target CARGO_BUILD_JOBS=1 \
+    CARGO_INCREMENTAL=0 RUSTFLAGS="-C debuginfo=0" \
+    CARGO_PROFILE_RELEASE_OPT_LEVEL=1 CARGO_PROFILE_RELEASE_LTO=false \
+    CARGO_PROFILE_FAST_OPT_LEVEL=1 CARGO_PROFILE_FAST_LTO=false \
+    HORIZON_NO_AUDIO=1 HORIZON_NO_KEYCHAIN=1 \
+    HORIZON_LAUNCHER_NO_SELF_UPDATE=1 UGN_LAUNCHER_NO_UPDATE_CHECK=1 \
+    HORIZON_TELEMETRY_URL=off
+
+WORKDIR /work
+CMD ["sleep", "infinity"]
