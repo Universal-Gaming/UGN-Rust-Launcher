@@ -1,28 +1,34 @@
 # UGN Rust Launcher
 
-**UGN Studios · Windows x64 · Preview 6 experimental UI testing build**
+**UGN Studios · Minecraft: Java Edition · Windows, Android and Linux development**
 
-[Testing downloads](https://launcher.universalgaming.us/#download) · [UGN website](https://universalgaming.us/) · [Release archive](https://github.com/Universal-Gaming/UGN-Launcher/releases) · [Installation and troubleshooting](docs/ugn-windows-installer.md) · [Security](SECURITY.md)
+[Downloads](https://launcher.universalgaming.us/downloads/) · [Help](https://launcher.universalgaming.us/help/) · [UGN Studios](https://universalgaming.us/) · [Licensing & credits](docs/ugn-licensing.md) · [Security](SECURITY.md)
 
-Preview 6 is for UGN branding, launcher-interface and package feedback while Minecraft Services access remains unconfirmed. It is not an accepted gameplay release. Download only files actually offered by the official testing page and attached to official UGN-Launcher releases, and compare their SHA-256 checksums. Earlier UGN Worlds previews remain historical. Players do not need Rust or a development environment.
+UGN Studios develops UGN Rust Launcher, its bundled native Rust Minecraft-compatible client and dedicated server. Preview 6 is for launcher-interface and package feedback; authenticated game installation and gameplay remain unverified. Download only the files actually offered on the official site and compare their SHA-256 checksums. Players do not need Rust or a development environment for a published player package.
 
 The [experimental download policy](docs/ugn-experimental-preview.md) keeps UI testing separate from the full [acceptance gates](docs/ugn-publish-accepted-candidate.md). [Preview 5 verification](docs/ugn-preview-5-verification.md) records the previous renamed candidate's exact engineering results; it does not verify changed Preview 6 binaries. Each offered download needs its own source, hashes and observed test scope. No unperformed owning-account or clean-device gate is counted as passed.
 
 <p align="center"><img src="docs/media/ugn-rust-launcher-banner.svg" width="1000" alt="UGN Rust Launcher by UGN Studios, Universal Gaming Network"></p>
 
-The [launcher website](https://launcher.universalgaming.us/#candidate-screenshots) includes genuine, source-pinned Preview 5 launcher captures. Historical [earlier GUI evidence](docs/ugn-preview5-gui-verification.md) is retained for its exact binaries. Neither gallery is a Preview 6 gameplay test.
+The [UGN Studios launcher site](https://launcher.universalgaming.us/) now has dedicated Downloads, Help and Licensing pages. Its [genuine launcher gallery](https://launcher.universalgaming.us/#gallery) separates the published Android Preview 6 interface from earlier Windows Preview 5 and historical captures. [Earlier GUI evidence](docs/ugn-preview5-gui-verification.md) remains scoped to its exact binaries; none of these images verifies current gameplay.
 
-UGN Studios develops a native Rust Minecraft-compatible client and dedicated server. Minecraft Java Edition ownership is required. No Minecraft files are distributed here.
+Minecraft: Java Edition ownership is required. Proprietary Minecraft jars, game assets, account files and worlds are not distributed here.
 
-Windows x64 is the current release target. Android development has a separate branch; no verified Android download is available.
+| Platform | Actual availability |
+| --- | --- |
+| Windows x64 | The new installer and portable package are in validation; the older UGN Worlds Preview 4 archive is separate. |
+| Android | [Signed Preview 6 UI-testing APK](https://github.com/Universal-Gaming/UGN-Launcher/releases/tag/ugn-worlds-android-preview-6-20261229) is public. It still requires a privately prepared resource ZIP. Automatic on-device setup, import, physical phones, sign-in and gameplay are unverified. |
+| Linux x86_64 | A genuine native build is in progress. No verified Linux download is published yet. |
 
-The UGN launcher selects this fork's locally compiled client and preserves Microsoft authentication and ownership checks. UGN menu identity, cosmic purple/cyan colors, window titles, icons, Windows metadata, credits and diagnostic branding are implemented. Existing technical crate names and resource formats remain compatible. Remote upstream game, launcher and server updates are disabled for this preview.
+The exact published Android APK passed installation, native-library loading, launcher UI, rotation and resume checks in a fresh Android API 36 x86_64 emulator with 16 KiB pages. That does not establish an ARM64 device or a game session. Current Android automatic-preparation work is separate from this released APK.
 
-The pinned game is **Minecraft Java Edition 26.3**, native protocol **777**, with **Java 25** for preparation. A JDK 25 is needed for the original exporters when no precompiled bundle is available. Builds require Rust 1.95+ and Windows x64 MSVC tools.
+The UGN launcher selects its matching bundled native client and preserves Microsoft authentication and ownership checks. UGN menu identity, cosmic purple/cyan colors, window titles, icons, Windows metadata, credits and diagnostic branding are implemented. Existing technical crate names and resource formats remain compatible. Remote upstream game, launcher and server updates are disabled for this preview.
+
+The pinned game is **Minecraft Java Edition 26.3**, native protocol **777**, with **Java 25** for preparation. A JDK 25 is needed for the original exporters when no precompiled bundle is available. Windows source builds require Rust 1.95+ and Windows x64 MSVC tools.
 
 The current development path uses one UGN application for game-account sign-in, ownership checks, required-file preparation and the bundled native client. New packages omit the separate compatibility launcher. Microsoft authentication still uses Microsoft's normal browser/device-code page; it does not open a second game launcher. Once configured and authorized, UGN prepares matching licensed resources and starts its native client. The optional featured server is `play.universalgaming.us`.
 
-**Minecraft Services access review is pending.** UGN's Microsoft application is configured and its AppID Review request has been submitted. The account test reached Microsoft/Xbox/XSTS, then Minecraft returned HTTP 403 before entitlement/profile checks; its exact reason was not captured. Authenticated installation and gameplay remain unverified. See the [application status](docs/ugn-microsoft-application.md).
+**Minecraft sign-in integration remains unresolved.** The owner received a December 30 Mojang Enforcement batch-approval email that does not name a client ID. A fresh diagnostic completed Microsoft, Xbox Live and XSTS, then both Minecraft login endpoints returned HTTP 403; `authentication/login_with_xbox` reported `InvalidAppRegistration`. No entitlement/profile request was made. The batch email and observed registration failure are separate facts; application-specific approval/activation, authenticated setup and gameplay remain unverified. See the [application status](docs/ugn-microsoft-application.md).
 
 Public launcher and native gameplay require verified entitlement and matching identity. Account-free local-preview/developer switches and missing/fake native sessions refuse. Same-account cached offline play requires a matching private owner record, no known revocation and a recognized temporary outage; it never authorizes new downloads. Optional UGN identity, detected files and source/environment markers are not entitlement. Private nondefault `ugn-dev-harness` builds are test-only, rejected by public packaging and excluded from authenticated public acceptance.
 
@@ -49,6 +55,6 @@ The older Preview 1 workflow remains historical baseline tooling. See [the relea
 
 [Build a Windows candidate](docs/ugn-build-candidate.md) | [Contributing](CONTRIBUTING.md) | [Report an issue](https://github.com/Universal-Gaming/UGN-Rust-Launcher/issues) | [Installation and support](docs/ugn-windows-installer.md)
 
-UGN Rust Launcher is an independent UGN Studios fork based on [Horizon](https://github.com/horizon-rust/horizon), founded by Ludovic Marie and built by the Horizon Team and its contributors, including Kacper, Cosmic, levzzz, rdbt, Anthony S and Nikita. Upstream copyright (c) 2026 Ludovic Marie and the Horizon contributors. Original project work is released under the [GNU LGPL, version 3 or later](LICENSE); code merged before the move from MIT remains available under the [MIT license](LICENSES/MIT.txt). Dependencies retain their own licenses in [third-party notices](THIRD_PARTY_NOTICES.md); [GitLab-period credits](docs/gitlab-period-credits.md) are preserved.
+[Licensing & full upstream credits](docs/ugn-licensing.md) preserve the project history, named contributors and copyright. [LGPL-3.0-or-later](LICENSE), [historical MIT grants](LICENSES/MIT.txt), [third-party notices](THIRD_PARTY_NOTICES.md) and [GitLab-period credits](docs/gitlab-period-credits.md) remain unchanged and applicable.
 
-Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft. Minecraft is a trademark of Mojang Synergies AB; its code and assets belong to Mojang and Microsoft under the [Minecraft EULA](https://www.minecraft.net/en-us/eula).
+Not an official Minecraft product. This independent UGN product is not affiliated with or endorsed by Mojang or Microsoft. Minecraft is a trademark of Mojang Synergies AB; its code and assets belong to Mojang and Microsoft under the [Minecraft EULA](https://www.minecraft.net/en-us/eula).
