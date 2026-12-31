@@ -537,7 +537,8 @@ fn owned(path: &Path, exe: &Path, id: &str) -> bool {
                 "Comment={}\n",
                 trf("Play {name} in UGN Rust Launcher", &[("name", name)])
             );
-            comments(name)
+            let mut known_comments = comments(name);
+            known_comments
                 .any(|comment| text == current.replace(&line, &format!("Comment={comment}\n")))
         }
         "lnk" => {
