@@ -8,7 +8,8 @@ import java.util.function.BooleanSupplier;
 /** Nonexported operation controller; it has no Intent, credential file or download URL API. */
 final class AndroidPreparation implements AutoCloseable {
     enum Phase { VERIFYING_OWNER, DOWNLOADING_INPUTS, PREPARING, VERIFYING_FILES, PUBLISHING }
-    enum Result { READY, CANCELED, OWNER_REQUIRED, RUNTIME_UNAVAILABLE, FAILED }
+    enum Result { READY, CANCELED, OWNER_REQUIRED, RUNTIME_UNAVAILABLE, FAILED, NETWORK_UNAVAILABLE, NO_SPACE }
+    static final class RuntimeUnavailable extends Exception { private static final long serialVersionUID = 1L; }
     interface Progress { void update(Phase phase, long done, long total); }
     interface Listener { void progress(Phase phase, long done, long total); void finished(Result result); }
     interface Backend { Handle open(long operation) throws Exception; }
@@ -98,6 +99,8 @@ final class AndroidPreparation implements AutoCloseable {
             result = handle.prepare(session, operation.grant, operation::current,
                 (phase, done, total) -> progress(operation, phase, done, total));
             if (result == null) result = Result.FAILED;
+        } catch (RuntimeUnavailable missingRuntime) {
+            result = operation.current() ? Result.RUNTIME_UNAVAILABLE : Result.CANCELED;
         } catch (Exception refused) {
             result = operation.current() ? Result.FAILED : Result.CANCELED;
         } finally {

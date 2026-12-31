@@ -26,9 +26,12 @@ mod survival;
 mod worker;
 
 pub use cancellation::CancellationToken;
-pub use check::{check, missing_extras, STAMP};
+pub use check::{STAMP, check, missing_extras};
 pub use files::clone_or_copy;
-pub use sounds::{add_assets, fonts, languages, packs, panorama, sounds, BUILT_IN_PACKS};
+pub use sounds::{
+    BUILT_IN_PACKS, add_assets, add_assets_with_cancellation, fonts, languages, packs, panorama,
+    sounds,
+};
 
 use execution::{Heap, Invocation, Target};
 use pyjson::Value;
@@ -1854,10 +1857,12 @@ mod tests {
                 read(&reports.join(name)).unwrap()
             );
         }
-        assert!(read_json(&root.join("items.json"))
-            .unwrap()
-            .get("minecraft:stone")
-            .is_some());
+        assert!(
+            read_json(&root.join("items.json"))
+                .unwrap()
+                .get("minecraft:stone")
+                .is_some()
+        );
         assert!(root.join("biome-parameters/overworld.json").is_file());
         for name in ["registries.json", "commands.json", "items.json"] {
             fs::remove_file(root.join(name)).unwrap();

@@ -5,7 +5,7 @@
 
 use crate::artifacts::{self, Inputs, Lock};
 use crate::pyjson::Value;
-use crate::{digest, Log};
+use crate::{Log, digest};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -230,13 +230,44 @@ pub fn add_assets(
     inputs: &Inputs,
     log: Log,
 ) -> Result<PathBuf, String> {
+    add_assets_with_cancellation(kind, root, output, minecraft, inputs, log, None)
+}
+
+/// The operation-scoped form of [`add_assets`]. A canceled waiter never takes a peer's
+/// lease, and canceled staging drops its own partial copies before publishing replacements.
+pub fn add_assets_with_cancellation(
+    kind: &str,
+    root: &Path,
+    output: Option<&Path>,
+    minecraft: Option<&Path>,
+    inputs: &Inputs,
+    log: Log,
+    token: Option<&crate::CancellationToken>,
+) -> Result<PathBuf, String> {
+    crate::cancellation::check(token)?;
     let (_, wanted, label, required) = KINDS
         .iter()
         .find(|(name, ..)| *name == kind)
         .ok_or_else(|| format!("no assets called {kind}"))?;
+    // With an explicit operation, acquire the target before load writes its cached index.
+    // Keep the existing no-token entry point's ordering and blocking behavior unchanged.
+    let early = if token.is_some() {
+        let lock = Lock::read(root)?;
+        let target = crate::resources_dir(root, &lock.version, output);
+        Some((crate::hold_lock_cancellable(&target, log, token)?, target))
+    } else {
+        None
+    };
+    crate::cancellation::check(token)?;
     let mut assets = Assets::load(root, output, minecraft, inputs, log)?;
-    let _lock = crate::hold_lock(&assets.target, log)?;
-    assets.copy(*wanted, label, required, log)
+    let _lock = match &early {
+        Some((_, target)) if target != &assets.target => {
+            return Err("Asset output changed while acquiring its lease".into());
+        }
+        Some(_) => None,
+        None => Some(crate::hold_lock(&assets.target, log)?),
+    };
+    copy_indexed(&mut assets, *wanted, label, required, log, token)
 }
 
 /// A preparation's index and verified destinations. Never persisted: a later invocation
@@ -313,7 +344,7 @@ impl Assets {
         required: &[&str],
         log: Log,
     ) -> Result<PathBuf, String> {
-        copy_indexed(self, wanted_asset, label, required, log)
+        copy_indexed(self, wanted_asset, label, required, log, None)
     }
 }
 
@@ -323,12 +354,15 @@ fn copy_indexed(
     label: &str,
     required: &[&str],
     log: Log,
+    token: Option<&crate::CancellationToken>,
 ) -> Result<PathBuf, String> {
+    crate::cancellation::check(token)?;
     let objects = &assets.objects;
     // A repeated name keeps its first place and its last value, as a Python dict does.
     let mut wanted: Vec<(&str, &Value)> = Vec::new();
     let mut positions = HashMap::new();
     for (name, info) in objects.iter().filter(|(name, _)| wanted_asset(name)) {
+        crate::cancellation::check(token)?;
         if let Some(&position) = positions.get(name.as_str()) {
             wanted[position] = (name.as_str(), info);
         } else {
@@ -344,6 +378,7 @@ fn copy_indexed(
     let mut total: u64 = 0;
     let mut copies = Vec::with_capacity(wanted.len());
     for (name, info) in &wanted {
+        crate::cancellation::check(token)?;
         let hash = info
             .get("hash")
             .and_then(Value::as_str)
@@ -357,12 +392,14 @@ fn copy_indexed(
             .ok_or_else(|| format!("Unsafe asset name {name:?} in the asset index"))?;
         let source = object_path(&assets.store, hash)?;
         let destination = assets.target.join("assets").join(relative);
-        let import = crate::files::Import::stage(
+        let check = || crate::cancellation::check(token);
+        let import = crate::files::Import::stage_checked(
             &source,
             &destination,
             hash,
             "sha1",
             assets.verified.contains(&destination),
+            token.map(|_| &check as &dyn Fn() -> Result<(), String>),
         )
         .map_err(|error| {
             if !source.is_file() {
@@ -385,9 +422,11 @@ fn copy_indexed(
     // Check the entire set before replacing any placeholders: a missing late face
     // must not leave a mixture of real textures and gray faces in either entry point.
     for (import, destination) in copies {
+        crate::cancellation::check(token)?;
         import.commit()?;
         assets.verified.insert(destination);
     }
+    crate::cancellation::check(token)?;
     log(&format!(
         "{label} assets ready: {} files, {:.1} MB",
         wanted.len(),
@@ -564,9 +603,11 @@ mod tests {
             lines.borrow_mut().push(l.to_string())
         })
         .unwrap();
-        assert!(fs::read(target.join("assets/pack.mcmeta"))
-            .unwrap()
-            .starts_with(b"{\"language\""));
+        assert!(
+            fs::read(target.join("assets/pack.mcmeta"))
+                .unwrap()
+                .starts_with(b"{\"language\"")
+        );
         assert_eq!(
             fs::read(target.join("assets/minecraft/lang/fr_fr.json")).unwrap(),
             b"{}"
@@ -597,15 +638,17 @@ mod tests {
             version_json: Some(version_json.clone()),
             ..Default::default()
         };
-        assert!(add_assets(
-            "languages",
-            &f.root,
-            None,
-            Some(&empty),
-            &only_json,
-            &|_| {}
-        )
-        .is_err());
+        assert!(
+            add_assets(
+                "languages",
+                &f.root,
+                None,
+                Some(&empty),
+                &only_json,
+                &|_| {}
+            )
+            .is_err()
+        );
         let inputs = crate::artifacts::Inputs {
             version_json: Some(version_json),
             assets_dir: Some(store),
@@ -613,9 +656,105 @@ mod tests {
         };
         let target =
             add_assets("languages", &f.root, None, Some(&empty), &inputs, &|_| {}).unwrap();
-        assert!(fs::read(target.join("assets/pack.mcmeta"))
-            .unwrap()
-            .starts_with(b"{\"language\""));
+        assert!(
+            fs::read(target.join("assets/pack.mcmeta"))
+                .unwrap()
+                .starts_with(b"{\"language\"")
+        );
+    }
+
+    #[test]
+    fn canceled_language_asset_wait_preserves_the_owner_and_its_resource_files() {
+        use std::sync::mpsc;
+        use std::time::Duration;
+        let f = Fixture::with_extras("language-cancel-lock", &[], &[("pack.mcmeta", b"{}")]);
+        let target = f.dir.join("private-output");
+        fs::create_dir_all(target.join("assets/minecraft/lang")).unwrap();
+        let previous = target.join("assets/minecraft/lang/fr_fr.json");
+        fs::write(&previous, b"original predecessor language fixture").unwrap();
+        fs::write(
+            target.join("asset-index.json"),
+            b"original predecessor index fixture",
+        )
+        .unwrap();
+        let owner = crate::hold_lock(&target, &|_| {}).unwrap();
+        let token = crate::CancellationToken::new();
+        std::thread::scope(|scope| {
+            let (waiting_tx, waiting_rx) = mpsc::sync_channel(1);
+            let (result_tx, result_rx) = mpsc::sync_channel(1);
+            let child_token = token.clone();
+            let fixture = &f;
+            let output = &target;
+            let child = scope.spawn(move || {
+                let result = add_assets_with_cancellation(
+                    "languages",
+                    &fixture.root,
+                    Some(output),
+                    Some(&fixture.minecraft),
+                    &Inputs::default(),
+                    &|line| {
+                        if line.starts_with("Waiting for another horizon-prepare") {
+                            let _ = waiting_tx.try_send(());
+                        }
+                    },
+                    Some(&child_token),
+                );
+                result_tx.send(result).unwrap();
+            });
+            waiting_rx
+                .recv_timeout(Duration::from_secs(5))
+                .expect("waiter never encountered the real held resource lease");
+            token.cancel();
+            let error = result_rx
+                .recv_timeout(Duration::from_secs(5))
+                .expect("canceled asset waiter did not finish")
+                .unwrap_err();
+            assert!(error.contains("canceled"), "{error}");
+            child.join().unwrap();
+            let probe = fs::OpenOptions::new()
+                .write(true)
+                .open(target.join(crate::LOCK))
+                .unwrap();
+            assert!(
+                matches!(probe.try_lock(), Err(fs::TryLockError::WouldBlock)),
+                "canceling the waiter released its peer's lease"
+            );
+        });
+        assert_eq!(
+            fs::read(&previous).unwrap(),
+            b"original predecessor language fixture"
+        );
+        assert_eq!(
+            fs::read(target.join("asset-index.json")).unwrap(),
+            b"original predecessor index fixture"
+        );
+        drop(owner);
+        // The original no-token API remains usable after the canceled operation.
+        add_assets(
+            "languages",
+            &f.root,
+            Some(&target),
+            Some(&f.minecraft),
+            &Inputs::default(),
+            &|_| {},
+        )
+        .unwrap();
+        assert_eq!(fs::read(&previous).unwrap(), b"{}");
+        let absent = f.dir.join("must-stay-absent");
+        assert!(
+            add_assets_with_cancellation(
+                "languages",
+                &absent,
+                Some(&absent),
+                None,
+                &Inputs::default(),
+                &|_| {},
+                Some(&token)
+            )
+            .unwrap_err()
+            .contains("canceled")
+        );
+        assert!(!absent.exists());
     }
 
     /// #1076: the launcher holds an index Mojang republished under the same id, so its SHA-1
@@ -669,10 +808,11 @@ mod tests {
         fs::write(f.object(1), b"not the sound").unwrap();
         let error = f.run().unwrap_err();
         assert!(error.starts_with("Corrupt asset object"), "{error}");
-        assert!(!f
-            .root
-            .join(".local/horizon-client/9.9/assets/minecraft/sounds/ambient/cave1.ogg")
-            .exists());
+        assert!(
+            !f.root
+                .join(".local/horizon-client/9.9/assets/minecraft/sounds/ambient/cave1.ogg")
+                .exists()
+        );
         fs::remove_file(f.object(1)).unwrap();
         assert!(f.run().unwrap_err().starts_with("Missing asset object"));
     }
@@ -710,14 +850,18 @@ mod tests {
             .join(f.objects[FIRST_FACE].0);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(&path, b"placeholder").unwrap();
-        assert!(panorama(&f.root, Some(&f.minecraft), &|_| {})
-            .unwrap_err()
-            .starts_with("Corrupt asset object"));
+        assert!(
+            panorama(&f.root, Some(&f.minecraft), &|_| {})
+                .unwrap_err()
+                .starts_with("Corrupt asset object")
+        );
         assert_eq!(fs::read(path).unwrap(), b"placeholder");
         fs::remove_file(f.object(FIRST_FACE)).unwrap();
-        assert!(panorama(&f.root, Some(&f.minecraft), &|_| {})
-            .unwrap_err()
-            .starts_with("Missing asset object"));
+        assert!(
+            panorama(&f.root, Some(&f.minecraft), &|_| {})
+                .unwrap_err()
+                .starts_with("Missing asset object")
+        );
     }
 
     #[test]
@@ -833,9 +977,11 @@ mod tests {
         for (name, data) in &f.objects[FIRST_PACK..FIRST_FACE] {
             assert_eq!(&fs::read(target.join("assets").join(name)).unwrap(), data);
         }
-        assert!(target
-            .join("assets/minecraft/resourcepacks/programmer_art.zip")
-            .is_file());
+        assert!(
+            target
+                .join("assets/minecraft/resourcepacks/programmer_art.zip")
+                .is_file()
+        );
         assert_eq!(
             *lines.borrow(),
             ["Built-in pack assets ready: 2 files, 0.0 MB"]
@@ -901,10 +1047,12 @@ mod tests {
             lines.borrow_mut().push(line.to_string())
         });
         assert_eq!(lines.borrow().len(), 4);
-        assert!(lines
-            .borrow()
-            .iter()
-            .all(|line| line.contains("assets ready")));
+        assert!(
+            lines
+                .borrow()
+                .iter()
+                .all(|line| line.contains("assets ready"))
+        );
         assets
             .copy(is_sound, "Sound", &["minecraft/sounds.json"], &|_| {})
             .unwrap();

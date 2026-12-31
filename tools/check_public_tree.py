@@ -37,6 +37,7 @@ ORIGINAL_ANDROID_SOURCES = {
     "android/app/src/main/java/com/ugnstudios/worlds/AndroidGameIdentity.java",
     "android/app/src/main/java/com/ugnstudios/worlds/AndroidPreparation.java",
     "android/app/src/main/java/com/ugnstudios/worlds/AndroidPreparationGrant.java",
+    "android/app/src/main/java/com/ugnstudios/worlds/NativePreparation.java",
     "android/app/src/main/java/com/ugnstudios/worlds/OnlineGameLaunchActivity.java",
     "android/app/src/main/java/com/ugnstudios/worlds/ResourceRepairAttempt.java",
     "android/app/src/test/java/com/ugnstudios/worlds/AndroidUpdatesTest.java",

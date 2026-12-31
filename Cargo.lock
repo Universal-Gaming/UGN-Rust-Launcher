@@ -7591,8 +7591,16 @@ name = "ugn-worlds-android"
 version = "0.1.0"
 dependencies = [
  "horizon-game",
+ "horizon-prepare",
  "jni 0.21.1",
+ "serde",
  "serde_json",
+ "sha1 0.10.7",
+ "sha2 0.10.9",
+ "tempfile",
+ "ugn-auth",
+ "ureq",
+ "zeroize",
 ]
 
 [[package]]

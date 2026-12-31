@@ -1,6 +1,21 @@
 //! Android's native activity entry into the existing UGN Rust Launcher game.
 #![deny(unsafe_op_in_unsafe_fn)]
 
+#[cfg(any(target_os = "android", test))]
+mod official_inputs;
+#[cfg(target_os = "android")]
+mod preparation_assets;
+#[cfg(any(target_os = "android", test))]
+mod preparation_files;
+#[cfg(target_os = "android")]
+mod preparation_jni;
+#[cfg(any(target_os = "android", test))]
+mod preparation_jobs;
+#[cfg(any(target_os = "android", test))]
+mod preparation_manifest;
+#[cfg(any(target_os = "android", test))]
+mod preparation_run;
+
 /// Receives only a one-use session already validated and decrypted by the
 /// app-owned prelaunch activity. No credential crosses an Intent or file here.
 #[cfg(target_os = "android")]

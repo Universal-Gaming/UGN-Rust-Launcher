@@ -179,6 +179,23 @@ public final class AndroidPreparationTest {
         } finally { controller.close(); worker.shutdownNow(); assertTrue(worker.awaitTermination(5, TimeUnit.SECONDS)); }
     }
 
+    @Test public void unavailableRuntimeReportsRefusalAndWipesTheUnusedSession() throws Exception {
+        ExecutorService worker = Executors.newSingleThreadExecutor();
+        Queue<Runnable> callbacks = new ConcurrentLinkedQueue<>();
+        Events events = new Events();
+        byte[] bytes = text("original unavailable-runtime session");
+        AndroidPreparation controller = new AndroidPreparation(worker, callbacks::add,
+            id -> { throw new AndroidPreparation.RuntimeUnavailable(); }, events);
+        try {
+            assertTrue(controller.start(grant(bytes, new AtomicBoolean(true), new Object())));
+            worker.submit(() -> {}).get(5, TimeUnit.SECONDS);
+            for (Runnable callback; (callback = callbacks.poll()) != null;) callback.run();
+            assertFalse(controller.isBusy());
+            assertEquals(List.of(AndroidPreparation.Result.RUNTIME_UNAVAILABLE), events.results);
+            wiped(bytes);
+        } finally { controller.close(); worker.shutdownNow(); assertTrue(worker.awaitTermination(5, TimeUnit.SECONDS)); }
+    }
+
     @Test public void failedHandleCloseLatchesUnusableAndRetainsOnlyItsOwnedCleanup() throws Exception {
         Path root = temporary.newFolder().toPath();
         FileChannel owned = FileChannel.open(root.resolve("owned-native-resource.fixture"),

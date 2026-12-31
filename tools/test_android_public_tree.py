@@ -8,7 +8,8 @@ class AndroidSourceBoundary(unittest.TestCase):
     def test_only_the_reviewed_original_framework_sources_are_allowed(self):
         for name in ('MainActivity', 'GameActivity', 'ResourceArchive', 'AndroidIdentity',
                      'AndroidUpdates', 'AndroidGameIdentity', 'OnlineGameLaunchActivity',
-                     'ResourceRepairAttempt', 'AndroidPreparation', 'AndroidPreparationGrant'):
+                     'ResourceRepairAttempt', 'AndroidPreparation', 'AndroidPreparationGrant',
+                     'NativePreparation'):
             path = f'android/app/src/main/java/com/ugnstudios/worlds/{name}.java'
             self.assertFalse(check_public_tree.prohibited(path))
             self.assertTrue(check_public_tree.prohibited(path.replace('.java', '.class')))
