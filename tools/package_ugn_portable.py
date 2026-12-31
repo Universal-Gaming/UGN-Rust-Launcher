@@ -178,7 +178,10 @@ def microsoft_runtime(path, diagnostic=None):
         diagnostic(dict(signature))  # Observation cannot mutate the enforced result.
     require(signature["status"] == "Valid" and isinstance(signature["subject"], str)
             and "O=Microsoft Corporation," in signature["subject"]
-            and any(publisher in signature["subject"] for publisher in ["CN=Microsoft Corporation,", "CN=Microsoft Windows,"]),
+            and any(publisher in signature["subject"] for publisher in [
+                "CN=Microsoft Corporation,", "CN=Microsoft Windows,",
+                "CN=Microsoft Windows Software Compatibility Publisher,",
+            ]),
             "Microsoft CRT signature verification failed")
     require(re.fullmatch(r"\d+\.\d+\.\d+\.\d+", signature["version"])
             and tuple(map(int, signature["version"].split("."))) >= MIN_CRT_VERSION,

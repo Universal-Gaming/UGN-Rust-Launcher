@@ -11,6 +11,26 @@ from test_package_ugn_portable import pe_x64
 
 
 class MicrosoftRuntimePreflight(unittest.TestCase):
+    def test_verified_microsoft_compatibility_publisher_is_exact_and_still_requires_trust(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "vcruntime140.dll"
+            path.write_bytes(pe_x64())
+            cn = "CN=Microsoft Windows Software Compatibility Publisher"
+            subject = cn + ", O=Microsoft Corporation, L=Redmond, S=Washington, C=US"
+            baseline = {"status": "Valid", "subject": subject, "version": "14.52.37029.0"}
+            with patch.object(portable.os, "name", "nt"), patch.object(portable, "unlinked", side_effect=lambda path: path), \
+                 patch.object(portable.shutil, "which", return_value="pwsh.exe"), \
+                 patch.object(portable.subprocess, "check_output", return_value=json.dumps(baseline)) as probe:
+                self.assertEqual(portable.microsoft_runtime(path), baseline)
+                for rejected in (dict(baseline, status="NotTrusted"),
+                                 dict(baseline, subject=subject.replace("O=Microsoft Corporation,", "O=Another Publisher,")),
+                                 dict(baseline, subject=subject.replace(cn, cn + " Suffix"))):
+                    probe.reset_mock()
+                    probe.return_value = json.dumps(rejected)
+                    with self.assertRaisesRegex(ValueError, "signature verification failed"):
+                        portable.microsoft_runtime(path)
+                    probe.assert_called_once()
+
     def test_diagnostic_observer_cannot_promote_the_rejected_security_result(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "vcruntime140.dll"
