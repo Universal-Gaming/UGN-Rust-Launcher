@@ -16,14 +16,43 @@ use horizon_launcher::backend::{self, Settings};
 use horizon_launcher::data_location::Roots;
 use horizon_launcher::i18n::{self, tr};
 use horizon_launcher::installer::{self, Mode, Options, Step};
+use std::io;
 use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, Instant};
 
 enum Stage {
     Welcome,
-    Working { step: Step, fraction: f32 },
-    Done { left: Vec<String> },
+    Working {
+        step: Step,
+        fraction: f32,
+    },
+    Done {
+        left: Vec<String>,
+        launch_error: Option<String>,
+    },
     Failed(String),
+}
+
+impl Stage {
+    /// A failed process start leaves the installed screen and its retry action.
+    fn launch_completed(&mut self, result: io::Result<()>) -> bool {
+        let Self::Done { launch_error, .. } = self else {
+            return false;
+        };
+        match result {
+            Ok(()) => {
+                *launch_error = None;
+                true
+            }
+            Err(error) => {
+                *launch_error = Some(i18n::trf(
+                    "Could not start the launcher: {error}",
+                    &[("error", &error.to_string())],
+                ));
+                false
+            }
+        }
+    }
 }
 
 enum Event {
@@ -179,7 +208,10 @@ impl Setup {
             match event {
                 Event::Step(step, fraction) => self.stage = Stage::Working { step, fraction },
                 Event::Done(Ok(left)) => {
-                    self.stage = Stage::Done { left };
+                    self.stage = Stage::Done {
+                        left,
+                        launch_error: None,
+                    };
                     finished = true;
                 }
                 Event::Done(Err(e)) => {
@@ -218,10 +250,14 @@ impl Setup {
     }
 
     fn launch(&mut self, cx: &mut Context<Self>) {
-        if let Some(exe) = installer::installed_exe() {
-            let _ = std::process::Command::new(exe).spawn();
+        let result = installer::installed_exe()
+            .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))
+            .and_then(|exe| std::process::Command::new(exe).spawn().map(|_| ()));
+        if self.stage.launch_completed(result) {
+            cx.quit();
+        } else {
+            cx.notify();
         }
-        cx.quit();
     }
 
     /// A switch with its words (and a quiet line under them).
@@ -382,12 +418,19 @@ impl Setup {
                     .child(text(night::UI, c(n.ink)).child(step_text(*step)))
                     .child(crate::progress_bar(Some((0., *fraction)), &t));
             }
-            Stage::Done { left } => {
+            Stage::Done { left, launch_error } => {
                 let said = match self.mode {
                     Mode::Install => tr("UGN Rust Launcher is installed.").to_string(),
                     Mode::Uninstall => tr("UGN Rust Launcher was removed.").to_string(),
                 };
                 body = body.child(text(night::TITLE, c(n.ink)).child(said));
+                if let Some(error) = launch_error {
+                    body = body.child(
+                        text(night::CAPTION, c(n.danger))
+                            .debug_selector(|| "setup-launch-error".into())
+                            .child(error.clone()),
+                    );
+                }
                 if !left.is_empty() {
                     body = body.child(
                         text(night::CAPTION, c(n.warn))
@@ -404,17 +447,17 @@ impl Setup {
                 // The window's own close control is in the title bar, so the last screen has only
                 // the action worth taking; an uninstall just says so and is closed there.
                 if self.mode == Mode::Install {
-                    actions = Some(
-                        div().flex().items_center().justify_end().child(
-                            crate::button(
-                                "launch",
-                                tr("Launch UGN Rust Launcher"),
-                                Kind::Primary,
-                                &t,
-                            )
-                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.launch(cx))),
-                        ),
-                    );
+                    let label = if launch_error.is_some() {
+                        tr("Retry")
+                    } else {
+                        tr("Launch UGN Rust Launcher")
+                    };
+                    actions =
+                        Some(div().flex().items_center().justify_end().child(
+                            crate::button("launch", label, Kind::Primary, &t).on_click(
+                                cx.listener(|this, _: &ClickEvent, _, cx| this.launch(cx)),
+                            ),
+                        ));
                 }
             }
             Stage::Failed(error) => {
@@ -611,6 +654,40 @@ impl Render for Setup {
                     .child(card),
             )
             .children(titlebar::resize_handles(window))
+    }
+}
+
+#[cfg(test)]
+mod launch_tests {
+    use super::*;
+
+    #[test]
+    fn failed_process_start_keeps_the_installed_screen_for_retry() {
+        let scratch = tempfile::tempdir().unwrap();
+        let missing = scratch.path().join("missing-original-launch-fixture.exe");
+        let mut stage = Stage::Done {
+            left: vec!["retained original fixture".into()],
+            launch_error: None,
+        };
+        for _ in 0..2 {
+            let result = std::process::Command::new(&missing).spawn().map(|_| ());
+            assert!(!stage.launch_completed(result));
+            match &stage {
+                Stage::Done { left, launch_error } => {
+                    assert_eq!(left, &["retained original fixture"]);
+                    assert!(launch_error.as_ref().is_some_and(|error| !error.is_empty()));
+                }
+                _ => panic!("A failed start discarded the installed retry screen"),
+            }
+        }
+        assert!(stage.launch_completed(Ok(())));
+        assert!(matches!(
+            stage,
+            Stage::Done {
+                launch_error: None,
+                ..
+            }
+        ));
     }
 }
 

@@ -137,7 +137,9 @@ pub fn folder_for(chosen: &Path) -> PathBuf {
 /// The install this account has, if its launcher is still there.
 pub fn installed() -> Option<Installed> {
     let installed = registered()?;
-    installed.dir.join(BINARY).is_file().then_some(installed)
+    installed_executable(&installed.dir)
+        .is_ok()
+        .then_some(installed)
 }
 
 /// The install this account has in the registry, even if its launcher is gone (a removal still
@@ -155,7 +157,18 @@ fn registered() -> Option<Installed> {
 }
 
 pub fn installed_exe() -> Option<PathBuf> {
-    installed().map(|i| i.dir.join(BINARY))
+    installed_executable(&registered()?.dir).ok()
+}
+
+fn installed_executable(dir: &Path) -> io::Result<PathBuf> {
+    // CreateProcessW needs the verbatim spelling for a long executable path.
+    // Keep this canonical result out of displayed and registered directories.
+    let executable = fs::canonicalize(dir.join(BINARY))?;
+    if fs::metadata(&executable)?.is_file() {
+        Ok(executable)
+    } else {
+        Err(io::Error::from(io::ErrorKind::InvalidInput))
+    }
 }
 
 fn start_menu_link() -> Option<PathBuf> {
@@ -732,6 +745,133 @@ pub fn run_quiet() -> Option<i32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_long_installed_path_starts_the_original_test_program() {
+        use std::os::windows::{ffi::OsStrExt, process::CommandExt};
+        use std::process::{Child, Command, Stdio};
+        use std::time::{Duration, Instant};
+
+        const CHILD: &str = "UGN_INSTALLER_LONG_PATH_CHILD";
+        const PENDING: &[u8] = b"original installer launch fixture pending";
+        if let Some(marker) = std::env::var_os(CHILD) {
+            let marker = PathBuf::from(marker);
+            assert_eq!(marker.file_name().unwrap(), "launched.json");
+            assert!(marker
+                .parent()
+                .unwrap()
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("ugn-installer-launch-"));
+            assert_eq!(fs::read(&marker).unwrap(), PENDING);
+            let executable = std::env::current_exe().unwrap().canonicalize().unwrap();
+            assert!(executable.as_os_str().encode_wide().count() > 260);
+            fs::write(
+                marker,
+                serde_json::to_vec(&serde_json::json!({
+                    "executable": executable,
+                    "original_child_completed": true,
+                }))
+                .unwrap(),
+            )
+            .unwrap();
+            return;
+        }
+
+        struct OwnedChild(Child);
+        impl Drop for OwnedChild {
+            fn drop(&mut self) {
+                if !matches!(self.0.try_wait(), Ok(Some(_))) {
+                    let _ = self.0.kill();
+                    let _ = self.0.wait();
+                }
+            }
+        }
+
+        let source = std::env::current_exe().unwrap().canonicalize().unwrap();
+        let scratch = tempfile::Builder::new()
+            .prefix("ugn-installer-launch-")
+            .tempdir_in(source.parent().unwrap())
+            .unwrap();
+        let root = backend::plain(scratch.path().canonicalize().unwrap());
+        let mut directory = root.clone();
+        while directory.join(BINARY).as_os_str().encode_wide().count() <= 280 {
+            directory = directory.join("original-long-installation-directory-fixture");
+        }
+        fs::create_dir_all(&directory).unwrap();
+        let ordinary = directory.join(BINARY);
+        assert!(!ordinary.as_os_str().to_string_lossy().starts_with(r"\\?\"));
+        // One original test image only; do not allocate a second large image
+        // unless the caller's actual filesystem still retains a 5 GiB reserve.
+        let source_bytes = fs::metadata(&source).unwrap().len();
+        let required = source_bytes.checked_add(5 * 1024 * 1024 * 1024).unwrap();
+        assert!(
+            fs4::available_space(&root).unwrap() >= required,
+            "The isolated child fixture needs room for one test image plus 5 GiB"
+        );
+        assert_eq!(fs::copy(&source, &ordinary).unwrap(), source_bytes);
+        let marker = root.join("launched.json");
+        fs::write(&marker, PENDING).unwrap();
+        let mut command = Command::new(installed_executable(&directory).unwrap());
+        command
+            .args([
+                "--exact",
+                "installer::tests::a_long_installed_path_starts_the_original_test_program",
+            ])
+            .env(CHILD, &marker)
+            .env("RUST_TEST_THREADS", "1")
+            .env("HORIZON_NO_KEYCHAIN", "1")
+            .env("HORIZON_NO_AUDIO", "1")
+            .env("HORIZON_LAUNCHER_NO_SELF_UPDATE", "1")
+            .env("HORIZON_LAUNCHER_NO_UPDATE_CHECK", "1")
+            .current_dir(&root)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(0x0800_0000);
+        for name in [
+            "HOME",
+            "USERPROFILE",
+            "APPDATA",
+            "LOCALAPPDATA",
+            "TEMP",
+            "TMP",
+            "TMPDIR",
+            "XDG_DATA_HOME",
+            "XDG_CONFIG_HOME",
+            "XDG_CACHE_HOME",
+            "HORIZON_HOME",
+            "HORIZON_LAUNCHER_HOME",
+        ] {
+            let private = root.join(name.to_ascii_lowercase());
+            fs::create_dir(&private).unwrap();
+            command.env(name, private);
+        }
+        let mut child = OwnedChild(command.spawn().unwrap());
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let status = loop {
+            if let Some(status) = child.0.try_wait().unwrap() {
+                break status;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "The original isolated child did not finish"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        assert!(status.success(), "The isolated child failed: {status}");
+        let observed: serde_json::Value =
+            serde_json::from_slice(&fs::read(marker).unwrap()).unwrap();
+        assert_eq!(observed["original_child_completed"], true);
+        let actual = PathBuf::from(observed["executable"].as_str().unwrap());
+        assert_eq!(
+            actual.canonicalize().unwrap(),
+            ordinary.canonicalize().unwrap()
+        );
+        drop(child);
+        scratch.close().unwrap();
+    }
 
     #[test]
     fn installing_and_updating_long_windows_paths_keeps_final_bytes_and_attributes() {
