@@ -1304,7 +1304,12 @@ pub(crate) fn listed_file(
     crate::dist::small_from(bases, &tag.tag, sums, crate::dist::MAX_SUMS, |b| {
         tag.check_sums(b)
     })?
-    .ok_or_else(|| format!("{} has no {sums} on Horizon's download hosts.", tag.tag))?;
+    .ok_or_else(|| {
+        trf(
+            "{tag} has no {file} on the configured release hosts.",
+            &[("tag", &tag.tag), ("file", sums)],
+        )
+    })?;
     pinned_file(bases, tag, name)
 }
 
@@ -1370,7 +1375,12 @@ pub fn install(release: &Release, progress: impl Fn(f32)) -> Result<(), String> 
             listed,
             (asset.ok_or_else(no_build)?, fallback),
         )?,
-        None => return Err(format!("{tag} is not a Horizon release.")),
+        None => {
+            return Err(trf(
+                "{tag} is not an available native release.",
+                &[("tag", tag)],
+            ))
+        }
     };
     install_as(
         tag,
@@ -2285,9 +2295,9 @@ pub fn java_game(
     log: &dyn Fn(String),
 ) -> Result<Command, String> {
     let game = instance.java.as_ref().ok_or_else(|| {
-        format!(
-            "{} plays Horizon, not Minecraft: Java Edition",
-            instance.name
+        trf(
+            "{instance} plays the native client, not Minecraft: Java Edition",
+            &[("instance", &instance.name)],
         )
     })?;
     let player = account::java_player()?;
@@ -2395,7 +2405,7 @@ fn download_for(
                 sources::Os::Windows => "windows",
             };
             mojang::download_http(pins, dir, os, mojang::JOBS, fetch, &mojang::CANCEL, log).map_err(|e| {
-                format!("\n  • Horizon tried to download {v} from Mojang for {name}, but: {e}")
+                format!("\n  • {}", trf("UGN Rust Launcher tried to download {version} from Mojang for {name}, but: {error}", &[("version", v), ("name", &name), ("error", &e)]))
             })
         }
         // An owner by its last answer, who can't be asked now.
@@ -2404,10 +2414,7 @@ fn download_for(
              checked: {}",
             pass.offline.unwrap_or_default()
         )),
-        Err(_) if signed_in => Err(
-            "\n  • No signed-in account owns Minecraft: Java Edition, so Horizon can't download it."
-                .into(),
-        ),
+        Err(_) if signed_in => Err(format!("\n  • {}", crate::i18n::tr("No signed-in account owns Minecraft: Java Edition, so UGN Rust Launcher can't download it."))),
         Err(_) => Err(crate::i18n::trf(
             "\n  • Sign in with a Microsoft account that owns Minecraft: Java Edition to download \
              {version} from Mojang.",
@@ -2470,7 +2477,7 @@ fn java(
     let runtime = data_dir().join("minecraft").join("runtime");
     let home = mojang::java_runtime_http(&component, &runtime, mojang::JOBS, &fetch, &mojang::CANCEL, log)
         .map_err(|e| {
-        format!("{missing}\n  • Horizon also tried to download Minecraft's own Java from Mojang, but: {e}")
+        format!("{missing}\n  • {}", trf("UGN Rust Launcher also tried to download Minecraft's own Java from Mojang, but: {error}", &[("error", &e)]))
     })?;
     // On macOS the download's Java home is inside its jre.bundle (#17894).
     let home = prepare::java::runtime_home(&home).unwrap_or(home);
@@ -2635,7 +2642,10 @@ pub fn preparer(
         .ok_or("The version's research-lock.json doesn't pin the Minecraft files")?;
     let minecraft = {
         let own = data_dir().join("minecraft");
-        let mut known = vec![("Horizon's own download", own.clone())];
+        let mut known = vec![(
+            crate::i18n::tr("UGN Rust Launcher's own download"),
+            own.clone(),
+        )];
         known.extend(
             sources::Folders::current()
                 .map(|f| sources::known_folders(sources::Os::current(), &f))
@@ -3237,7 +3247,7 @@ fn start_crash_action_with_env<S: AsRef<str>>(
                 }),
                 Ok(false) => None,
                 Err(e) => {
-                    eprintln!("Horizon launcher: could not switch to {label}: {e}");
+                    eprintln!("UGN Rust Launcher: could not switch to {label}: {e}");
                     None
                 }
             }
@@ -3287,7 +3297,7 @@ pub fn switch_after_start_crash(
             return;
         }
         if let Err(e) = api_fallback::record_switch(home, "auto", api, build) {
-            eprintln!("Horizon launcher: could not record the switch to {api}: {e}");
+            eprintln!("UGN Rust Launcher: could not record the switch to {api}: {e}");
         }
     };
     record(run_home);
@@ -3295,7 +3305,7 @@ pub fn switch_after_start_crash(
         match switch_from_auto(game_home, api) {
             Ok(true) => record(game_home),
             Ok(false) => {}
-            Err(e) => eprintln!("Horizon launcher: could not switch the game home to {api}: {e}"),
+            Err(e) => eprintln!("UGN Rust Launcher: could not switch the game home to {api}: {e}"),
         }
     }
     Ok(true)
@@ -3471,7 +3481,7 @@ pub fn client_command(tag: &str) -> Command {
     if std::env::var_os("PIPEWIRE_PROPS").is_none() {
         cmd.env(
             "PIPEWIRE_PROPS",
-            "{ application.name = \"Horizon\" media.role = \"Game\" }",
+            "{ application.name = \"UGN Rust Launcher\" media.role = \"Game\" }",
         );
     }
     cmd
@@ -3845,7 +3855,7 @@ pub fn release_notes(tag: Option<&str>) -> Result<Release, String> {
     match tag {
         Some(tag) => release_selection::by_tag(&releases, tag)
             .cloned()
-            .ok_or_else(|| format!("No Horizon release is tagged {tag}.")),
+            .ok_or_else(|| trf("No native release is tagged {tag}.", &[("tag", tag)])),
         None => releases
             .into_iter()
             .next()
@@ -4075,7 +4085,7 @@ fn install_tag_with(
         latest_installable_update(&releases).ok_or_else(|| crate::refusals::no_build(None))?
     } else {
         release_selection::by_tag(&releases, tag)
-            .ok_or_else(|| format!("No Horizon release is tagged {tag}."))?
+            .ok_or_else(|| trf("No native release is tagged {tag}.", &[("tag", tag)]))?
     };
     if release.asset.is_none() {
         return Err(crate::refusals::no_build(Some(&release.tag)));
@@ -4797,7 +4807,12 @@ pub(crate) fn launcher_pinned(
         entry.check_launcher_sums(file, &sums, &text, &snapshot.roles)?;
         Ok([sums, signature])
     })?
-    .ok_or_else(|| format!("{tag} is on none of Horizon's download hosts."))?;
+    .ok_or_else(|| {
+        trf(
+            "{tag} is on none of the configured release hosts.",
+            &[("tag", tag)],
+        )
+    })?;
     Ok((pinned_file(bases, entry, asset)?, proof))
 }
 
@@ -4815,7 +4830,12 @@ fn offered_launcher<'a>(
     ),
     String,
 > {
-    let not_offered = || format!("{tag} is not a launcher update Horizon's releases list offers.");
+    let not_offered = || {
+        trf(
+            "{tag} is not a launcher update offered by the release index.",
+            &[("tag", tag)],
+        )
+    };
     if launcher_version(tag).is_none() || compare_launcher_versions(tag, own).is_le() {
         return Err(not_offered());
     }
@@ -6586,7 +6606,7 @@ pub fn {f}("
             .and_then(|(_, v)| v);
         assert!(props.is_some_and(|v| {
             v.to_string_lossy()
-                .contains("application.name = \"Horizon\"")
+                .contains("application.name = \"UGN Rust Launcher\"")
         }));
     }
 

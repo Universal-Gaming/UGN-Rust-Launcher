@@ -368,10 +368,9 @@ impl Instance {
     fn horizon(&self) -> Result<(), String> {
         match &self.java {
             None => Ok(()),
-            Some(java) => Err(format!(
-                "{} plays Minecraft {} (Java Edition), not Horizon: Play starts it, without a \
-                 Horizon version.",
-                self.name, java.minecraft
+            Some(java) => Err(crate::i18n::trf(
+                "{instance} plays Minecraft {version} (Java Edition), not the native client: Play starts it, without a native version.",
+                &[("instance", &self.name), ("version", &java.minecraft)]
             )),
         }
     }
@@ -460,7 +459,7 @@ fn list_in(game_home: &Path, data: &Path) -> Vec<Instance> {
         };
         match forget_missing() {
             Ok(saved) => store = saved,
-            Err(e) => eprintln!("Horizon: instances.json is not saved: {e}"),
+            Err(e) => eprintln!("UGN Rust Launcher: instances.json is not saved: {e}"),
         }
     }
     list_with_store(game_home, own.unwrap_or_default(), &store)
@@ -678,7 +677,7 @@ fn refuse_paths_with(
     for path in paths {
         if let Some(instance) = colliding_instance(&resolved_path(path), game_home, homes) {
             return Err(crate::i18n::trf(
-                "{path} is inside the {instance} instance folder, so a dedicated server cannot use it. Choose a path outside your Horizon instances.",
+            "{path} is inside the {instance} instance folder, so a dedicated server cannot use it. Choose a path outside your UGN Rust Launcher instances.",
                 &[
                     ("path", &path.display().to_string()),
                     ("instance", &instance),

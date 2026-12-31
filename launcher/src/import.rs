@@ -102,12 +102,12 @@ pub fn what(file: &Path) -> Result<Dropped, String> {
         // After the build check, which still takes a game build whatever its name.
         Some("hnmod") => {
             return Err(crate::i18n::trf(
-                "{name} is a native mod in the old .hnmod format, which this Horizon no longer loads. Install its current version from the Mods page, or ask its author to republish it as .hmod.",
+                "{name} is a native mod in the old .hnmod format, which this launcher no longer loads. Install its current version from the Mods page, or ask its author to republish it as .hmod.",
                 &[("name", &name)],
             ));
         }
         _ => {
-            let kinds = "a .mrpack, a .zip, a .hshader or a Horizon game build";
+            let kinds = crate::i18n::tr("a .mrpack, a .zip, a .hshader or a native game build");
             return Err(format!("{name} can't be imported: drop {kinds}."));
         }
     }
@@ -144,8 +144,8 @@ pub fn what(file: &Path) -> Result<Dropped, String> {
     if is_build(file) {
         return Ok(Dropped::Build);
     }
-    Err(format!(
-        "{name} is neither a pack, a shared instance nor a game build: nothing in it that Horizon reads."
+    Err(crate::i18n::trf(
+        "{name} is neither a pack, a shared instance nor a game build: nothing in it that UGN Rust Launcher reads.", &[("name", &name)]
     ))
 }
 

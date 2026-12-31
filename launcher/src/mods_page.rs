@@ -33,7 +33,7 @@ const CHECKING: usize = 2;
 const PAGE: usize = 20;
 const DEFAULT_SCAN_PAGES: usize = 3;
 const SOURCES: [(SourceId, &str); 2] = [
-    (SourceId::Horizon, "UGN Rust Launcher"),
+    (SourceId::Horizon, "Upstream catalog"),
     (SourceId::Modrinth, "Modrinth"),
 ];
 

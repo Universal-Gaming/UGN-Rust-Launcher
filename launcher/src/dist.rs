@@ -290,7 +290,7 @@ pub fn stale_notice(issued_at: Option<&str>, now: u64) -> Option<String> {
     let days = age / 86_400;
     (age > STALE_DAYS * 86_400).then(|| {
         crate::i18n::trf(
-            "Horizon's update list is {days} days old.",
+            "The release index is {days} days old.",
             &[("days", &days.to_string())],
         )
     })
@@ -405,9 +405,9 @@ pub fn download(
 ) -> Result<(), String> {
     match fetch(bases, tag, pin, to, progress, stop)? {
         Got::Saved => Ok(()),
-        Got::Nowhere => Err(format!(
-            "{tag}/{} is on none of Horizon's download hosts.",
-            pin.0
+        Got::Nowhere => Err(crate::i18n::trf(
+            "{tag}/{file} is on none of the configured release hosts.",
+            &[("tag", tag), ("file", pin.0)],
         )),
     }
 }

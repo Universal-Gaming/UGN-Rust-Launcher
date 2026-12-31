@@ -247,7 +247,7 @@ fn publish(home: &Path, ours: Option<(&Verified, &str)>, now: &Now<'_>) {
         }),
     }
     if let Err(e) = written {
-        eprintln!("Horizon: the game folder's registry copy wasn't updated: {e}");
+        eprintln!("UGN Rust Launcher: the game folder's registry copy wasn't updated: {e}");
     }
 }
 

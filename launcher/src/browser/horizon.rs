@@ -1402,7 +1402,7 @@ pub fn sync_copy(home: &Path) -> Option<String> {
         return None;
     }
     list::sync(home)
-        .inspect_err(|e| eprintln!("Horizon: {e}"))
+        .inspect_err(|e| eprintln!("UGN Rust Launcher: {e}"))
         .ok()
         .map(|(_, text)| text)
 }

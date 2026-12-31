@@ -350,9 +350,9 @@ impl RuntimeLinks {
         let releases = root.join("releases");
         let mut links = Self::default();
         let refused = |link: &Path| {
-            format!(
-                "{} is a link Horizon did not make; remove it, or set the servers up again, before moving data",
-                link.display()
+            crate::i18n::trf(
+                "{path} is a link UGN Rust Launcher did not make; remove it, or set the servers up again, before moving data",
+                &[("path", &link.display().to_string())]
             )
         };
         // A linked data folder is the copy's to refuse; a linked runtime is refused here.
@@ -529,18 +529,23 @@ pub fn game_files_ready() -> bool {
         .is_file()
 }
 
+/// The same localized preparation refusal is also recognized by the server action mapper.
+fn not_prepared(tag: &str) -> String {
+    crate::i18n::trf(
+        "Native version {version} isn't prepared yet: press Prepare on the Play page (it uses your own Minecraft {minecraft})",
+        &[("version", tag), ("minecraft", &backend::game_version(tag))],
+    )
+}
+
 /// Whether an installed version can host: it ships `horizon-server` and is prepared.
 pub fn can_host(tag: &str) -> Result<(), String> {
     if !backend::version_dir(tag).join(PROGRAM).is_file() {
-        return Err(format!(
-            "Horizon {tag} has no server program. Install a newer version on the Versions page."
+        return Err(crate::i18n::trf(
+            "Native version {version} has no server program. Install a newer version on the Versions page.", &[("version", tag)]
         ));
     }
     if !backend::check_prepared(tag) {
-        return Err(format!(
-            "Horizon {tag} isn't prepared yet: press Prepare on the Play page (it uses your own Minecraft {})",
-            backend::game_version(tag)
-        ));
+        return Err(not_prepared(tag));
     }
     Ok(())
 }
@@ -1102,11 +1107,16 @@ pub fn create(spec: &NewServer, tag: Option<&str>, log: &dyn Fn(String)) -> Resu
     }
     if program().is_none() || !game_files_ready() {
         let tag = tag.ok_or_else(|| {
-            Problem::plain("Install a Horizon version first (Versions page), then prepare it.")
+            Problem::plain(crate::i18n::tr(
+                "Install a native version first (Versions page), then prepare it.",
+            ))
         })?;
-        log(format!("Setting up the server programs from Horizon {tag}"));
+        log(crate::i18n::trf(
+            "Setting up the server programs from native version {version}",
+            &[("version", &tag)],
+        ));
         set_up(tag).map_err(|e| {
-            if e.contains("prepared") {
+            if e.contains("prepared") || e == not_prepared(tag) {
                 Problem {
                     message: e,
                     fix: Some(Fix::Prepare),

@@ -327,7 +327,10 @@ pub fn support(kind: Kind, game_versions: &[String], loaders: &[String]) -> Supp
         return match newest_release(game_versions)
             .filter(|_| !game_versions.iter().any(|v| v == GAME))
         {
-            Some(other) => Support::No(format!("Made for Horizon on {other}.")),
+            Some(other) => Support::No(crate::i18n::trf(
+                "Made for the native client on {system}.",
+                &[("system", other)],
+            )),
             None => Support::Works,
         };
     }

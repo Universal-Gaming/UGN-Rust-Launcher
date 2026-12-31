@@ -181,7 +181,7 @@ pub fn row_plain(row: &Row) -> String {
     let plain = match row.plain.as_str() {
         "Its blocks and items came over and passed Horizon's checks; the mod's own code is not run." => {
             tr(
-                "Its blocks and items came over and passed Horizon's checks; the mod's own code is not run.",
+                "Its blocks and items came over and passed the native client's checks; the mod's own code is not run.",
             )
         }
         "Part of it came over, but something is left out, differs from the original or has not been checked yet; the technical detail says what." => {
@@ -191,11 +191,11 @@ pub fn row_plain(row: &Row) -> String {
         }
         "It does not come over yet." => tr("It does not come over yet."),
         "Nothing to port: Horizon has it built in or does not need it." => {
-            tr("Nothing to port: Horizon has it built in or does not need it.")
+            tr("Nothing to port: the native client has it built in or does not need it.")
         }
         "Horizon cannot tell yet what this mod does (it needs its jar or a reviewed entry), so it cannot say whether it will come over." => {
             tr(
-                "Horizon cannot tell yet what this mod does (it needs its jar or a reviewed entry), so it cannot say whether it will come over.",
+                "The launcher cannot tell yet what this mod does (it needs its jar or a reviewed entry), so it cannot say whether it will come over.",
             )
         }
         "It joins other mods together, so it waits until those are ported." => {
@@ -211,17 +211,17 @@ pub fn row_plain(row: &Row) -> String {
         }
         "Needs what blocks and items do when used, placed, broken or ticked, which Horizon's mod API cannot run from a mod yet, so it does not come over." => {
             tr(
-                "Needs what blocks and items do when used, placed, broken or ticked, which Horizon's mod API cannot run from a mod yet, so it does not come over.",
+                "Needs what blocks and items do when used, placed, broken or ticked, which the native mod API cannot run from a mod yet, so it does not come over.",
             )
         }
         "Needs machine-style features (block entities, menus, item, fluid and energy handling, networking) that Horizon's mod API does not have yet, so it does not come over." => {
             tr(
-                "Needs machine-style features (block entities, menus, item, fluid and energy handling, networking) that Horizon's mod API does not have yet, so it does not come over.",
+                "Needs machine-style features (block entities, menus, item, fluid and energy handling, networking) that the native mod API does not have yet, so it does not come over.",
             )
         }
         "Needs mobs, custom rendering and models, dimensions or new game hooks that Horizon's mod API does not have yet, so it does not come over." => {
             tr(
-                "Needs mobs, custom rendering and models, dimensions or new game hooks that Horizon's mod API does not have yet, so it does not come over.",
+                "Needs mobs, custom rendering and models, dimensions or new game hooks that the native mod API does not have yet, so it does not come over.",
             )
         }
         "Needs the game's client interfaces (keys, targeting, inventory reading, interface, rendering), so it does not come over yet." => {
@@ -230,39 +230,39 @@ pub fn row_plain(row: &Row) -> String {
             )
         }
         "Horizon has not worked out what this mod needs yet." => {
-            tr("Horizon has not worked out what this mod needs yet.")
+            tr("The launcher has not worked out what this mod needs yet.")
         }
         "A library other mods build on. Horizon's mod API and SDK take its place, so there is nothing to port." => {
             tr(
-                "A library other mods build on. Horizon's mod API and SDK take its place, so there is nothing to port.",
+                "A library other mods build on. The native mod API and SDK take its place, so there is nothing to port.",
             )
         }
         "It makes the game faster. Horizon's own engine does that, so there is nothing to port." => {
             tr(
-                "It makes the game faster. Horizon's own engine does that, so there is nothing to port.",
+                "It makes the game faster. The native engine does that, so there is nothing to port.",
             )
         }
         "Pack tooling or a game feature that Horizon already has, so there is nothing to port." => {
             tr(
-                "Pack tooling or a game feature that Horizon already has, so there is nothing to port.",
+                "Pack tooling or a game feature that the native client already has, so there is nothing to port.",
             )
         }
         "Built into Horizon already, so there is nothing to port." => {
-            tr("Built into Horizon already, so there is nothing to port.")
+            tr("Built into the native client already, so there is nothing to port.")
         }
         "Nothing to port." => tr("Nothing to port."),
         "Made for Minecraft 1.20 or older: Horizon ports mods made for 1.21 and later." => {
-            tr("Made for Minecraft 1.20 or older: Horizon ports mods made for 1.21 and later.")
+            tr("Made for Minecraft 1.20 or older: this launcher ports mods made for 1.21 and later.")
         }
         "Shader packs are not converted yet." => tr("Shader packs are not converted yet."),
         "Copied as a resource pack; Horizon has not checked how it renders. Turn it on in the game's Resource Packs screen." => {
             tr(
-                "Copied as a resource pack; Horizon has not checked how it renders. Turn it on in the game's Resource Packs screen.",
+                "Copied as a resource pack; the launcher has not checked how it renders. Turn it on in the game's Resource Packs screen.",
             )
         }
         "Not downloaded yet; Port gets it." => tr("Not downloaded yet; Port gets it."),
         "Horizon could not use this resource pack yet; the technical detail says why." => {
-            tr("Horizon could not use this resource pack yet; the technical detail says why.")
+            tr("The launcher could not use this resource pack yet; the technical detail says why.")
         }
         other => other,
     };

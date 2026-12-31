@@ -18,7 +18,7 @@ pub(super) fn github_native(
     trust: bool,
 ) -> Result<(), String> {
     if java {
-        return Err("Native mods from GitHub are for Horizon instances.".into());
+        return Err(crate::i18n::tr("Native mods from GitHub are for native instances.").into());
     }
     println!("{}", found.label());
     println!("Source, to read: {}", found.source_url());

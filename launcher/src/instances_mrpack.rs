@@ -26,8 +26,9 @@ pub fn game_of(index: &Value) -> Result<(String, Option<Loader>), String> {
             "forge" => Kind::Forge,
             "neoforge" => Kind::NeoForge,
             other => {
-                return Err(format!(
-                    "The pack needs {other}, which Horizon can't install."
+                return Err(crate::i18n::trf(
+                    "The pack needs {other}, which UGN Rust Launcher can't install.",
+                    &[("other", other)],
                 ))
             }
         };
@@ -38,8 +39,9 @@ pub fn game_of(index: &Value) -> Result<(String, Option<Loader>), String> {
             .as_str()
             .ok_or_else(|| format!("The pack's {key} has no version."))?;
         if !plausible_version(version) {
-            return Err(format!(
-                "The pack's {key} version isn't one Horizon can use."
+            return Err(crate::i18n::trf(
+                "The pack's {key} version isn't one UGN Rust Launcher can use.",
+                &[("key", key)],
             ));
         }
         loader = Some(Loader {

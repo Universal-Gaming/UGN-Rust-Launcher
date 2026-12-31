@@ -34,10 +34,10 @@ impl Launcher {
         {
             // Results come in pages: only a last page gives the real count.
             if m.next_offset.is_some() {
-                return tr("Search Horizon mods").into();
+                return tr("Search native mods").into();
             }
             trf(
-                "Search {count} Horizon mods",
+                "Search {count} native mods",
                 &[("count", &m.results.len().to_string())],
             )
             .into()
@@ -366,7 +366,7 @@ impl Launcher {
             } else if m.searching || !m.searched {
                 tr("Searching…").to_string()
             } else if !m.results.is_empty() {
-                tr("Nothing found that runs in Horizon. Show everything lists the rest.")
+                tr("Nothing found that runs in this native game. Show everything lists the rest.")
                     .to_string()
             } else if let Some(target) = m.java_for(m.kind) {
                 trf(
@@ -383,7 +383,7 @@ impl Launcher {
             } else if m.everything || !m.can_show_everything() {
                 tr("Nothing found.").to_string()
             } else {
-                tr("Nothing found that runs in Horizon. Show everything lists the rest.")
+                tr("Nothing found that runs in this native game. Show everything lists the rest.")
                     .to_string()
             };
             let line = ui::text(14., FontWeight::NORMAL, 0.6)
@@ -705,7 +705,7 @@ impl Launcher {
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(tone)
                         .child(trf(
-                            "{support} in Horizon",
+                            "{support} in the native game",
                             &[("support", tr(support.label()))],
                         )),
                 )

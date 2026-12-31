@@ -490,7 +490,7 @@ impl Launcher {
                 NewKind::Horizon => (
                     "horizon",
                     tr("UGN Rust Launcher"),
-                    tr("Minecraft rebuilt in Rust, with Horizon mods").to_string(),
+                    tr("Minecraft rebuilt in Rust, with native mods").to_string(),
                 ),
                 NewKind::Vanilla => (
                     "vanilla",
@@ -726,7 +726,7 @@ impl Launcher {
                     "entry-pack",
                     "package-01",
                     "Install a modpack",
-                    "Browse Modrinth and Horizon packs",
+                    "Browse Modrinth and upstream catalog packs",
                     false,
                 )
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {

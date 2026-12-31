@@ -15,6 +15,7 @@
 //! [MS-SHLLINK]: https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-shllink/
 use crate::desktop;
 use crate::desktop_seams;
+use crate::i18n::trf;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -74,7 +75,7 @@ pub fn file_name(name: &str, system: System) -> String {
         .collect();
     let clean = clean.trim().trim_matches('.');
     let clean = if clean.is_empty() { "Instance" } else { clean };
-    format!("{clean} (Horizon).{}", system.extension())
+    format!("{clean} (UGN Rust Launcher).{}", system.extension())
 }
 
 /// The id as a file name or bundle id part: letters, digits and `-`.
@@ -91,7 +92,7 @@ pub fn desktop_entry(exe: &Path, id: &str, name: &str) -> String {
         "[Desktop Entry]\n\
          Type=Application\n\
          Name={name}\n\
-         Comment=Play {name} in Horizon\n\
+         Comment={comment}\n\
          Exec={} play --instance {}\n\
          TryExec={}\n\
          Icon=horizon\n\
@@ -103,6 +104,7 @@ pub fn desktop_entry(exe: &Path, id: &str, name: &str) -> String {
         desktop::quote(Path::new(id)),
         exe.display(),
         name = field(name),
+        comment = field(&trf("Play {name} in UGN Rust Launcher", &[("name", name)])),
         id = field(id),
     )
 }
@@ -400,6 +402,12 @@ pub fn write_windows_link(
 /// unreadable, virtual or truncated targets do not establish program ownership.
 #[cfg(windows)]
 pub(crate) fn windows_target(path: &Path) -> Option<PathBuf> {
+    windows_launch(path).map(|(target, _)| target)
+}
+
+/// The persisted target and complete arguments, without resolving or launching it.
+#[cfg(windows)]
+fn windows_launch(path: &Path) -> Option<(PathBuf, String)> {
     use std::os::windows::ffi::OsStringExt;
     use windows::core::{Interface, HSTRING};
     use windows::Win32::System::Com::{
@@ -414,7 +422,7 @@ pub(crate) fn windows_target(path: &Path) -> Option<PathBuf> {
     // successful COM initialization is balanced. An existing apartment is kept.
     unsafe {
         let init = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
-        let found = (|| -> windows::core::Result<Option<PathBuf>> {
+        let found = (|| -> windows::core::Result<Option<(PathBuf, String)>> {
             let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
             let file: IPersistFile = link.cast()?;
             file.Load(&HSTRING::from(path.as_os_str()), STGM_READ)?;
@@ -432,7 +440,15 @@ pub(crate) fn windows_target(path: &Path) -> Option<PathBuf> {
                 return Ok(None);
             }
             let target = PathBuf::from(std::ffi::OsString::from_wide(&buffer[..end]));
-            Ok(target.is_absolute().then_some(target))
+            buffer.fill(0);
+            link.GetArguments(&mut buffer)?;
+            let Some(end) = buffer.iter().position(|&c| c == 0) else {
+                return Ok(None);
+            };
+            let Ok(arguments) = String::from_utf16(&buffer[..end]) else {
+                return Ok(None);
+            };
+            Ok(target.is_absolute().then_some((target, arguments)))
         })();
         if init.is_ok() {
             CoUninitialize();
@@ -441,30 +457,176 @@ pub(crate) fn windows_target(path: &Path) -> Option<PathBuf> {
     }
 }
 
-/// Whether the shortcut at `path` plays the instance `id`.
-fn plays(path: &Path, id: &str) -> bool {
-    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
-    match ext {
-        "desktop" => fs::read_to_string(path)
-            .is_ok_and(|t| t.lines().any(|l| l == format!("{INSTANCE_KEY}={id}"))),
-        "app" => fs::read_to_string(path.join("Contents/Info.plist"))
-            .is_ok_and(|t| t.contains(&format!("{MAC_KEY}\n\t<string>{}</string>", xml(id)))),
-        "lnk" => fs::read(path).is_ok_and(|b| {
-            let want = utf16(&windows_args(id));
-            b.windows(want.len()).any(|w| w == want)
+/// Refuse links and reparse points at every existing component. A broken link is still a
+/// user-owned entry, never an empty destination or a shortcut we may migrate.
+fn unlinked(path: &Path) -> bool {
+    let ancestors: Vec<_> = path.ancestors().collect();
+    for part in ancestors.into_iter().rev() {
+        match fs::symlink_metadata(part) {
+            Ok(metadata) => {
+                if metadata.file_type().is_symlink() {
+                    return false;
+                }
+                #[cfg(windows)]
+                {
+                    use std::os::windows::fs::MetadataExt;
+                    if metadata.file_attributes() & 0x400 != 0 {
+                        return false;
+                    }
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return false,
+        }
+    }
+    true
+}
+
+#[cfg(windows)]
+fn same_program(target: &Path, exe: &Path) -> bool {
+    target
+        .canonicalize()
+        .ok()
+        .zip(exe.canonicalize().ok())
+        .is_some_and(|(target, exe)| target == exe && target.is_file())
+}
+
+fn read_bounded(path: &Path, limit: usize) -> Option<Vec<u8>> {
+    use std::io::Read;
+    let file = fs::File::open(path).ok()?;
+    if !file.metadata().ok()?.is_file() {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    file.take(u64::try_from(limit).ok()?.checked_add(1)?)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    (bytes.len() <= limit).then_some(bytes)
+}
+
+fn comments(name: &str) -> impl Iterator<Item = String> + '_ {
+    std::iter::once(format!("Play {name} in Horizon")).chain(
+        crate::i18n::Language::ALL.into_iter().map(move |language| {
+            crate::i18n::tr_in(language, "Play {name} in UGN Rust Launcher").replace("{name}", name)
         }),
+    )
+}
+
+/// Ownership for migration/removal requires the actual program and exact instance arguments.
+/// Old display names remain recognized; unknown, modified or retargeted entries stay untouched.
+fn owned(path: &Path, exe: &Path, id: &str) -> bool {
+    if !unlinked(path) {
+        return false;
+    }
+    match path.extension().and_then(|e| e.to_str()).unwrap_or("") {
+        "desktop" => {
+            let Some(text) =
+                read_bounded(path, 1024 * 1024).and_then(|b| String::from_utf8(b).ok())
+            else {
+                return false;
+            };
+            let mut names = text.lines().filter_map(|line| line.strip_prefix("Name="));
+            let Some(name) = names.next() else {
+                return false;
+            };
+            if names.next().is_some() || !exe.is_file() {
+                return false;
+            }
+            let current = desktop_entry(exe, id, name);
+            let line = format!(
+                "Comment={}\n",
+                trf("Play {name} in UGN Rust Launcher", &[("name", name)])
+            );
+            comments(name)
+                .any(|comment| text == current.replace(&line, &format!("Comment={comment}\n")))
+        }
+        "lnk" => {
+            #[cfg(windows)]
+            {
+                windows_launch(path).is_some_and(|(target, args)| {
+                    same_program(&target, exe) && args == windows_args(id)
+                })
+            }
+            #[cfg(not(windows))]
+            {
+                let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+                let Some(name) = name
+                    .strip_suffix(" (UGN Rust Launcher)")
+                    .or_else(|| name.strip_suffix(" (Horizon)"))
+                else {
+                    return false;
+                };
+                let Some(bytes) = read_bounded(path, 1024 * 1024) else {
+                    return false;
+                };
+                exe.is_file()
+                    && comments(name).any(|comment| {
+                        bytes == lnk(&exe.to_string_lossy(), &windows_args(id), &comment)
+                    })
+            }
+        }
+        "app" => {
+            let script = path.join("Contents/MacOS/play");
+            let plist = path.join("Contents/Info.plist");
+            let icon = path.join("Contents/Resources/horizon.icns");
+            if ![&script, &plist, &icon].iter().all(|p| unlinked(p)) || !exe.is_file() {
+                return false;
+            }
+            let Some(text) =
+                read_bounded(&script, 1024 * 1024).and_then(|b| String::from_utf8(b).ok())
+            else {
+                return false;
+            };
+            let Some((name, _)) = text
+                .strip_prefix("#!/bin/sh\n# Plays the Horizon instance ")
+                .and_then(|s| s.split_once(".\nexec "))
+            else {
+                return false;
+            };
+            mac_app(exe, id, name).iter().all(|(relative, bytes, _)| {
+                read_bounded(&path.join(relative), bytes.len())
+                    .is_some_and(|actual| actual == *bytes)
+            }) && fs::read_dir(path).is_ok_and(|mut entries| {
+                entries.all(|e| e.is_ok_and(|e| e.file_name() == "Contents"))
+            }) && fs::read_dir(path.join("Contents")).is_ok_and(|mut entries| {
+                entries.all(|e| {
+                    e.is_ok_and(|e| {
+                        ["Info.plist", "MacOS", "Resources"]
+                            .iter()
+                            .any(|name| e.file_name() == *name)
+                    })
+                })
+            }) && fs::read_dir(path.join("Contents/MacOS"))
+                .is_ok_and(|mut entries| entries.all(|e| e.is_ok_and(|e| e.file_name() == "play")))
+                && fs::read_dir(path.join("Contents/Resources")).is_ok_and(|mut entries| {
+                    entries.all(|e| e.is_ok_and(|e| e.file_name() == "horizon.icns"))
+                })
+        }
         _ => false,
     }
 }
 
 /// Writes `bytes` beside `path` and renames it in, so nothing reads half a file.
 fn write(path: &Path, bytes: &[u8], program: bool) -> Result<(), String> {
+    use std::io::Write;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
     let fail = |e: std::io::Error| format!("{}: {e}", path.display());
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(fail)?;
     }
-    let temp = path.with_extension("horizon-tmp");
-    fs::write(&temp, bytes).map_err(fail)?;
+    let temp = path.with_extension(format!(
+        "horizon-tmp-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temp)
+        .map_err(fail)?;
+    file.write_all(bytes).map_err(fail)?;
+    drop(file);
     #[cfg(unix)]
     if program {
         use std::os::unix::fs::PermissionsExt;
@@ -492,25 +654,22 @@ pub fn make_in(
 ) -> Result<Vec<PathBuf>, String> {
     let path = desktop.join(file_name(name, system));
     let item = menu.map(|m| m.join(format!("horizon-instance-{}.desktop", slug(id))));
-    for old in find_in(desktop, menu, id) {
-        if old != path && Some(&old) != item.as_ref() {
-            trash(&old)?;
+    for destination in std::iter::once(&path).chain(item.iter()) {
+        if !unlinked(destination)
+            || (fs::symlink_metadata(destination).is_ok() && !owned(destination, exe, id))
+        {
+            return Err(trf("{name} already exists and isn't a verified shortcut for this instance. It was preserved.", &[("name", &destination.display().to_string())]));
         }
     }
-    if path.exists() && !plays(&path, id) {
-        return Err(format!(
-            "{} is already on the desktop, and isn't this instance's shortcut.",
-            path.file_name().unwrap().to_string_lossy()
-        ));
-    }
+    let old = find_in(desktop, menu, exe, id);
     let mut made = vec![path.clone()];
     match system {
         System::Linux => {
             let entry = desktop_entry(exe, id, name);
             write(&path, entry.as_bytes(), true)?;
-            if let Some(item) = item {
-                write(&item, entry.as_bytes(), false)?;
-                made.push(item);
+            if let Some(ref item) = item {
+                write(item, entry.as_bytes(), false)?;
+                made.push(item.clone());
             }
         }
         System::Mac => {
@@ -520,7 +679,7 @@ pub fn make_in(
         }
         System::Windows => {
             let args = windows_args(id);
-            let comment = format!("Play {name} in Horizon");
+            let comment = trf("Play {name} in UGN Rust Launcher", &[("name", name)]);
             // On Windows the shell writes the shortcut (`write_windows_link`); elsewhere, and in
             // tests for the other systems, it is laid out from the format.
             #[cfg(windows)]
@@ -529,21 +688,26 @@ pub fn make_in(
             write(&path, &lnk(&exe.to_string_lossy(), &args, &comment), false)?;
         }
     }
+    for old in old {
+        if old != path && Some(&old) != item.as_ref() && owned(&old, exe, id) {
+            trash(&old)?;
+        }
+    }
     Ok(made)
 }
 
 /// The instance's shortcuts in `desktop` and the menu.
-pub fn find_in(desktop: &Path, menu: Option<&Path>, id: &str) -> Vec<PathBuf> {
+pub fn find_in(desktop: &Path, menu: Option<&Path>, exe: &Path, id: &str) -> Vec<PathBuf> {
     let mut found: Vec<PathBuf> = fs::read_dir(desktop)
         .into_iter()
         .flatten()
         .flatten()
         .map(|e| e.path())
-        .filter(|p| plays(p, id))
+        .filter(|p| owned(p, exe, id))
         .collect();
     if let Some(item) = menu
         .map(|m| m.join(format!("horizon-instance-{}.desktop", slug(id))))
-        .filter(|p| plays(p, id))
+        .filter(|p| owned(p, exe, id))
     {
         found.push(item);
     }
@@ -555,14 +719,18 @@ pub fn find_in(desktop: &Path, menu: Option<&Path>, id: &str) -> Vec<PathBuf> {
 pub fn remove_in(
     desktop: &Path,
     menu: Option<&Path>,
+    exe: &Path,
     id: &str,
     trash: Trash,
 ) -> Result<Vec<PathBuf>, String> {
-    let found = find_in(desktop, menu, id);
-    for path in &found {
-        trash(path)?;
+    let mut removed = Vec::new();
+    for path in find_in(desktop, menu, exe, id) {
+        if owned(&path, exe, id) {
+            trash(&path)?;
+            removed.push(path);
+        }
     }
-    Ok(found)
+    Ok(removed)
 }
 
 fn menu() -> Option<PathBuf> {
@@ -604,7 +772,8 @@ pub fn make(exe: &Path, id: &str, name: &str) -> Result<Vec<PathBuf>, String> {
 /// The instance's shortcuts on this computer.
 pub fn find(id: &str) -> Vec<PathBuf> {
     desktop_dir()
-        .map(|d| find_in(&d, menu().as_deref(), id))
+        .zip(std::env::current_exe().ok())
+        .map(|(d, exe)| find_in(&d, menu().as_deref(), &desktop::target(&exe), id))
         .unwrap_or_default()
 }
 
@@ -613,6 +782,7 @@ pub fn remove(id: &str) -> Result<Vec<PathBuf>, String> {
     remove_in(
         &desktop_or_err()?,
         menu().as_deref(),
+        &desktop::target(&std::env::current_exe().map_err(|e| e.to_string())?),
         id,
         &desktop_seams::to_trash,
     )

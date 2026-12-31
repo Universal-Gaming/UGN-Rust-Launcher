@@ -369,9 +369,8 @@ pub(super) fn install(
     let mut installer = Installer { path: file, zip };
     let profile = installer.json("install_profile.json")?;
     if profile.get("versionInfo").is_some() {
-        return Err(format!(
-            "{name} {version} has an installer from before Minecraft 1.12.2, which Horizon can't \
-             run yet."
+        return Err(crate::i18n::trf(
+            "{name} {version} has an installer from before Minecraft 1.12.2, which this launcher can't run yet.", &[("name", name), ("version", version)]
         ));
     }
     if profile["minecraft"] != minecraft {

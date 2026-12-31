@@ -440,7 +440,10 @@ fn fetch_file(fetch: Fetch, file: &File) -> Result<Vec<u8>, String> {
     }
     match sha1_hex(&body) {
         actual if actual == file.sha1 => Ok(body),
-        actual => Err(format!("is not the one Horizon pins (sha1 {actual})")),
+        actual => Err(crate::i18n::trf(
+            "is not the one UGN Rust Launcher pins (sha1 {actual})",
+            &[("actual", &actual)],
+        )),
     }
 }
 

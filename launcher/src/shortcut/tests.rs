@@ -11,13 +11,16 @@ fn scratch(name: &str) -> PathBuf {
 fn names_fit_every_system() {
     assert_eq!(
         file_name("Hardcore", System::Linux),
-        "Hardcore (Horizon).desktop"
+        "Hardcore (UGN Rust Launcher).desktop"
     );
     assert_eq!(
         file_name("A/B: C?", System::Windows),
-        "A-B- C- (Horizon).lnk"
+        "A-B- C- (UGN Rust Launcher).lnk"
     );
-    assert_eq!(file_name(" .. ", System::Mac), "Instance (Horizon).app");
+    assert_eq!(
+        file_name(" .. ", System::Mac),
+        "Instance (UGN Rust Launcher).app"
+    );
     assert_eq!(slug("port:all the mods"), "port-all-the-mods");
 }
 
@@ -128,8 +131,7 @@ fn a_windows_shortcut_is_a_shell_link_to_the_launcher() {
     );
 }
 
-/// The shell-written shortcut keeps the instance's arguments, so an uninstall finds it: `plays`
-/// reads them from the file's Unicode strings.
+/// The shell-written shortcut keeps its persisted target and exact instance arguments.
 #[cfg(windows)]
 #[test]
 fn the_shell_written_link_keeps_the_instance_it_plays() {
@@ -145,8 +147,8 @@ fn the_shell_written_link_keeps_the_instance_it_plays() {
         "Play Hardcore in Horizon",
     )
     .unwrap();
-    assert!(plays(&link, "hardcore"));
-    assert!(!plays(&link, "another"));
+    assert!(owned(&link, &exe, "hardcore"));
+    assert!(!owned(&link, &exe, "another"));
     let _ = fs::remove_dir_all(&root);
 }
 
@@ -163,11 +165,9 @@ fn shortcuts_are_made_found_renamed_and_removed() {
     let t: Trash = &trash_fn;
     // A path the shell accepts on the system running the test: Windows writes its shortcuts through
     // IShellLinkW, which refuses a Unix path.
-    let exe = if cfg!(windows) {
-        Path::new(r"C:\Horizon\horizon-launcher.exe")
-    } else {
-        Path::new("/opt/horizon-launcher")
-    };
+    let program = root.join("horizon-launcher.exe");
+    fs::write(&program, b"original private shortcut fixture").unwrap();
+    let exe = program.as_path();
     for system in [System::Linux, System::Mac, System::Windows] {
         let made = make_in(
             system,
@@ -180,7 +180,7 @@ fn shortcuts_are_made_found_renamed_and_removed() {
         )
         .unwrap();
         assert_eq!(made[0], desktop.join(file_name("Hardcore", system)));
-        assert_eq!(find_in(&desktop, Some(&menu), "hardcore"), {
+        assert_eq!(find_in(&desktop, Some(&menu), exe, "hardcore"), {
             let mut m = made.clone();
             m.sort();
             m
@@ -201,10 +201,10 @@ fn shortcuts_are_made_found_renamed_and_removed() {
         let made = make_in(system, &desktop, Some(&menu), exe, "hardcore", "Hard", t).unwrap();
         assert!(made[0].ends_with(file_name("Hard", system)));
         assert!(!desktop.join(file_name("Hardcore", system)).exists());
-        assert!(find_in(&desktop, Some(&menu), "skyblock").is_empty());
-        let gone = remove_in(&desktop, Some(&menu), "hardcore", t).unwrap();
+        assert!(find_in(&desktop, Some(&menu), exe, "skyblock").is_empty());
+        let gone = remove_in(&desktop, Some(&menu), exe, "hardcore", t).unwrap();
         assert_eq!(gone.len(), made.len());
-        assert!(find_in(&desktop, Some(&menu), "hardcore").is_empty());
+        assert!(find_in(&desktop, Some(&menu), exe, "hardcore").is_empty());
         fs::remove_dir_all(&trash).unwrap();
     }
     #[cfg(unix)]
@@ -218,8 +218,277 @@ fn shortcuts_are_made_found_renamed_and_removed() {
         assert_eq!(mode & 0o111, 0o111);
     }
     // Someone else's file of that name stays.
-    fs::write(desktop.join("Mine (Horizon).desktop"), "not ours").unwrap();
+    fs::write(desktop.join("Mine (UGN Rust Launcher).desktop"), "not ours").unwrap();
     let err = make_in(System::Linux, &desktop, None, exe, "mine", "Mine", t).unwrap_err();
-    assert!(err.contains("isn't this instance's shortcut"), "{err}");
+    assert!(
+        err.contains("isn't a verified shortcut for this instance"),
+        "{err}"
+    );
     fs::remove_dir_all(&root).unwrap();
+}
+
+fn legacy_entry(exe: &Path, id: &str, name: &str) -> String {
+    desktop_entry(exe, id, name).replace(
+        &format!(
+            "Comment={}\n",
+            trf("Play {name} in UGN Rust Launcher", &[("name", name)])
+        ),
+        &format!("Comment=Play {name} in Horizon\n"),
+    )
+}
+
+#[test]
+fn migration_and_removal_preserve_retargeted_and_unowned_entries() {
+    let root = scratch("legacy-ownership");
+    let desktop = root.join("Desktop");
+    let menu = root.join("applications");
+    let bin = root.join("trash");
+    fs::create_dir_all(&desktop).unwrap();
+    let exe = root.join("launcher");
+    let other = root.join("someone-elses-program");
+    fs::write(&exe, b"private launcher fixture").unwrap();
+    fs::write(&other, b"private unrelated fixture").unwrap();
+    let legacy = desktop.join("Earlier (Horizon).desktop");
+    let retargeted = desktop.join("Retargeted (Horizon).desktop");
+    let modified = desktop.join("Modified (Horizon).desktop");
+    let unowned = desktop.join("Unowned (Horizon).desktop");
+    let translated = desktop.join("Translated (UGN Rust Launcher).desktop");
+    let legacy_bytes = legacy_entry(&exe, "survival", "Earlier");
+    let retargeted_bytes = legacy_entry(&other, "survival", "Retargeted");
+    let modified_bytes = format!(
+        "{}Hidden=true\n",
+        legacy_entry(&exe, "survival", "Modified")
+    );
+    fs::write(&legacy, &legacy_bytes).unwrap();
+    fs::write(&retargeted, &retargeted_bytes).unwrap();
+    fs::write(&modified, &modified_bytes).unwrap();
+    fs::write(&unowned, b"a user's unrelated file").unwrap();
+    let translated_bytes = desktop_entry(&exe, "survival", "Translated").replace(
+        &format!(
+            "Comment={}\n",
+            trf(
+                "Play {name} in UGN Rust Launcher",
+                &[("name", "Translated")]
+            )
+        ),
+        "Comment=使用 UGN Rust Launcher 游玩 Translated\n",
+    );
+    fs::write(&translated, &translated_bytes).unwrap();
+    let trash_fn = |path: &Path| desktop_seams::to_folder(path, &bin);
+    let made = make_in(
+        System::Linux,
+        &desktop,
+        Some(&menu),
+        &exe,
+        "survival",
+        "Current",
+        &trash_fn,
+    )
+    .unwrap();
+    assert_eq!(
+        made[0].file_name().unwrap(),
+        "Current (UGN Rust Launcher).desktop"
+    );
+    assert_eq!(
+        fs::read_to_string(bin.join("Earlier (Horizon).desktop")).unwrap(),
+        legacy_bytes
+    );
+    assert!(!legacy.exists());
+    assert_eq!(
+        fs::read_to_string(bin.join("Translated (UGN Rust Launcher).desktop")).unwrap(),
+        translated_bytes
+    );
+    assert!(!translated.exists());
+    assert_eq!(fs::read_to_string(&retargeted).unwrap(), retargeted_bytes);
+    assert_eq!(fs::read_to_string(&modified).unwrap(), modified_bytes);
+    assert_eq!(fs::read(&unowned).unwrap(), b"a user's unrelated file");
+    assert_eq!(
+        remove_in(&desktop, Some(&menu), &exe, "survival", &trash_fn)
+            .unwrap()
+            .len(),
+        2
+    );
+    assert_eq!(fs::read_to_string(&retargeted).unwrap(), retargeted_bytes);
+    assert_eq!(fs::read_to_string(&modified).unwrap(), modified_bytes);
+    assert_eq!(fs::read(&unowned).unwrap(), b"a user's unrelated file");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn desktop_and_menu_collisions_refuse_before_migrating_an_owned_legacy_link() {
+    let root = scratch("collision-preservation");
+    let desktop = root.join("Desktop");
+    let menu = root.join("applications");
+    let bin = root.join("trash");
+    fs::create_dir_all(&desktop).unwrap();
+    fs::create_dir_all(&menu).unwrap();
+    let exe = root.join("launcher");
+    let other = root.join("other");
+    fs::write(&exe, b"private launcher fixture").unwrap();
+    fs::write(&other, b"other private fixture").unwrap();
+    let legacy = desktop.join("Earlier (Horizon).desktop");
+    let before = legacy_entry(&exe, "survival", "Earlier");
+    fs::write(&legacy, &before).unwrap();
+    let destination = desktop.join("Current (UGN Rust Launcher).desktop");
+    let retargeted = desktop_entry(&other, "survival", "Current");
+    fs::write(&destination, &retargeted).unwrap();
+    let trash_fn = |path: &Path| desktop_seams::to_folder(path, &bin);
+    assert!(make_in(
+        System::Linux,
+        &desktop,
+        Some(&menu),
+        &exe,
+        "survival",
+        "Current",
+        &trash_fn
+    )
+    .is_err());
+    assert_eq!(fs::read_to_string(&destination).unwrap(), retargeted);
+    assert_eq!(fs::read_to_string(&legacy).unwrap(), before);
+    assert!(!bin.exists());
+    fs::remove_file(&destination).unwrap();
+    let menu_entry = menu.join("horizon-instance-survival.desktop");
+    fs::write(&menu_entry, b"unowned application entry").unwrap();
+    assert!(make_in(
+        System::Linux,
+        &desktop,
+        Some(&menu),
+        &exe,
+        "survival",
+        "Current",
+        &trash_fn
+    )
+    .is_err());
+    assert_eq!(fs::read(&menu_entry).unwrap(), b"unowned application entry");
+    assert_eq!(fs::read_to_string(&legacy).unwrap(), before);
+    assert!(!destination.exists());
+    assert!(!bin.exists());
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(any(windows, unix))]
+#[test]
+fn broken_link_collisions_and_linked_desktops_are_preserved() {
+    let root = scratch("link-preservation");
+    let desktop = root.join("Desktop");
+    let outside = root.join("user-owned-folder");
+    fs::create_dir_all(&desktop).unwrap();
+    fs::create_dir_all(&outside).unwrap();
+    let exe = root.join("launcher");
+    fs::write(&exe, b"private launcher fixture").unwrap();
+    let destination = desktop.join("Current (UGN Rust Launcher).desktop");
+    #[cfg(unix)]
+    let linked = std::os::unix::fs::symlink(root.join("missing"), &destination);
+    #[cfg(windows)]
+    let linked = std::os::windows::fs::symlink_file(root.join("missing"), &destination);
+    if let Err(error) = linked {
+        eprintln!("symlink preservation subcase unavailable on this host: {error}");
+        fs::remove_dir_all(root).unwrap();
+        return;
+    }
+    let trash_fn = |_: &Path| -> Result<(), String> { panic!("a user link must never be trashed") };
+    assert!(make_in(
+        System::Linux,
+        &desktop,
+        None,
+        &exe,
+        "survival",
+        "Current",
+        &trash_fn
+    )
+    .is_err());
+    assert!(fs::symlink_metadata(&destination)
+        .unwrap()
+        .file_type()
+        .is_symlink());
+    assert!(remove_in(&desktop, None, &exe, "survival", &trash_fn)
+        .unwrap()
+        .is_empty());
+    fs::remove_file(&destination).unwrap();
+    let linked_desktop = root.join("linked-desktop");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&outside, &linked_desktop).unwrap();
+    #[cfg(windows)]
+    std::os::windows::fs::symlink_dir(&outside, &linked_desktop).unwrap();
+    assert!(make_in(
+        System::Linux,
+        &linked_desktop,
+        None,
+        &exe,
+        "survival",
+        "Current",
+        &trash_fn
+    )
+    .is_err());
+    assert!(fs::read_dir(&outside).unwrap().next().is_none());
+    #[cfg(unix)]
+    fs::remove_file(&linked_desktop).unwrap();
+    #[cfg(windows)]
+    fs::remove_dir(&linked_desktop).unwrap();
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(windows)]
+#[test]
+fn shell_link_migration_requires_the_actual_program_and_exact_instance() {
+    let root = scratch("shell-ownership");
+    let desktop = root.join("Desktop");
+    fs::create_dir_all(&desktop).unwrap();
+    let exe = root.join("launcher.exe");
+    let other = root.join("other.exe");
+    fs::write(&exe, b"original private launcher fixture").unwrap();
+    fs::write(&other, b"original unrelated fixture").unwrap();
+    let legacy = desktop.join("Earlier (Horizon).lnk");
+    let retargeted = desktop.join("Retargeted (Horizon).lnk");
+    let another = desktop.join("Another (Horizon).lnk");
+    write_windows_link(
+        &legacy,
+        &exe,
+        &windows_args("survival"),
+        "Play Earlier in Horizon",
+    )
+    .unwrap();
+    write_windows_link(
+        &retargeted,
+        &other,
+        &windows_args("survival"),
+        "Play Retargeted in Horizon",
+    )
+    .unwrap();
+    write_windows_link(
+        &another,
+        &exe,
+        &windows_args("creative"),
+        "Play Another in Horizon",
+    )
+    .unwrap();
+    let before = fs::read(&retargeted).unwrap();
+    let another_before = fs::read(&another).unwrap();
+    let bin = root.join("trash");
+    let trash_fn = |path: &Path| desktop_seams::to_folder(path, &bin);
+    let made = make_in(
+        System::Windows,
+        &desktop,
+        None,
+        &exe,
+        "survival",
+        "Current",
+        &trash_fn,
+    )
+    .unwrap();
+    assert_eq!(
+        made[0].file_name().unwrap(),
+        "Current (UGN Rust Launcher).lnk"
+    );
+    assert!(!legacy.exists());
+    assert!(bin.join("Earlier (Horizon).lnk").is_file());
+    assert_eq!(fs::read(&retargeted).unwrap(), before);
+    assert_eq!(fs::read(&another).unwrap(), another_before);
+    assert_eq!(
+        remove_in(&desktop, None, &exe, "survival", &trash_fn).unwrap(),
+        made
+    );
+    assert_eq!(fs::read(&retargeted).unwrap(), before);
+    assert_eq!(fs::read(&another).unwrap(), another_before);
+    fs::remove_dir_all(root).unwrap();
 }

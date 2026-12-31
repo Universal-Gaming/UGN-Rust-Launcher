@@ -130,7 +130,7 @@ impl std::fmt::Display for Refusal {
                 &[("build", build)],
             ),
             Self::Unsigned { build, .. } => trf(
-                "The mod tools for {build} didn't pass Horizon's safety check, so nothing was installed and your game is untouched. Try again later; if it keeps happening, please report it.",
+                "The mod tools for {build} didn't pass UGN Rust Launcher's safety check, so nothing was installed and your game is untouched. Try again later; if it keeps happening, please report it.",
                 &[("build", build)],
             ),
             Self::UpdateLauncher { build, what } => trf(
@@ -146,7 +146,7 @@ impl std::fmt::Display for Refusal {
                 &[("build", build), ("why", why)],
             ),
             Self::Host => {
-                tr("Native mods can't be built on this computer: Horizon has no game package for its system yet.").into()
+                tr("Native mods can't be built on this computer: UGN Rust Launcher has no game package for its system yet.").into()
             }
             Self::Cache(why) => trf(
                 "Could not keep the mod tools: {why}",
@@ -174,7 +174,7 @@ pub fn shown(commit: &str, nightly: Option<&str>) -> String {
     let name = |name: &str| crate::nightly::update_name(name).unwrap_or_else(|| name.to_owned());
     match nightly.map(str::to_owned).or_else(|| nightly_of(commit)) {
         Some(nightly) => name(&nightly),
-        None if super::is_revision(commit) => crate::i18n::tr("your Horizon version").to_string(),
+        None if super::is_revision(commit) => crate::i18n::tr("your native version").to_string(),
         None => commit.get(..7).unwrap_or(commit).to_owned(),
     }
 }
@@ -231,9 +231,7 @@ pub fn name_of(commit: &str) -> Option<String> {
 pub fn known_name(commit: &str) -> String {
     match name_of(commit) {
         Some(name) => name,
-        None if super::is_revision(commit) => {
-            crate::i18n::tr("another Horizon version").to_string()
-        }
+        None if super::is_revision(commit) => crate::i18n::tr("another native version").to_string(),
         None => commit.get(..7).unwrap_or(commit).to_owned(),
     }
 }

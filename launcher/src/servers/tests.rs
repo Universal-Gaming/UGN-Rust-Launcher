@@ -49,6 +49,60 @@ fn create_asks_init_and_config_set() {
     );
 }
 
+#[test]
+fn a_localized_unprepared_version_keeps_the_prepare_action_without_starting_it() {
+    const ACTOR: &str = "UGN_SERVER_PREPARATION_COPY_TEST";
+    if std::env::var_os(ACTOR).is_none() {
+        let root = tempfile::tempdir().unwrap();
+        let mut command = Command::new(std::env::current_exe().unwrap());
+        command.args(["--exact", "servers::tests::a_localized_unprepared_version_keeps_the_prepare_action_without_starting_it", "--nocapture"])
+            .env(ACTOR, "1")
+            .env("HORIZON_LAUNCHER_HOME", root.path().join("launcher"))
+            .env("HORIZON_HOME", root.path().join("game"))
+            .env("XDG_DATA_HOME", root.path().join("data"))
+            .env("XDG_CONFIG_HOME", root.path().join("config"))
+            .env("HORIZON_LAUNCHER_NO_SELF_UPDATE", "1")
+            .env("HORIZON_NO_AUDIO", "1")
+            .env("HORIZON_NO_KEYCHAIN", "1");
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x08000000);
+        }
+        let output = command.output().unwrap();
+        assert!(
+            output.status.success(),
+            "{}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(String::from_utf8_lossy(&output.stdout).contains("test result: ok. 1 passed;"));
+        return;
+    }
+    crate::i18n::set(crate::i18n::Language::Chinese);
+    let tag = "v-copy-regression";
+    let version = backend::version_dir(tag);
+    fs::create_dir_all(&version).unwrap();
+    // This deliberately non-executable original fixture must never be spawned.
+    fs::write(
+        version.join(PROGRAM),
+        b"not a program: missing prepared resources",
+    )
+    .unwrap();
+    let spec = NewServer {
+        eula: true,
+        ..NewServer::default()
+    };
+    let result = create(&spec, Some(tag), &|_| {});
+    let error = match result {
+        Err(error) => error,
+        Ok(_) => panic!("an unprepared version must not create a server"),
+    };
+    assert_eq!(error.fix, Some(Fix::Prepare));
+    assert!(error.message.contains("尚未准备就绪"), "{}", error.message);
+    assert!(!runtime_root().exists());
+}
+
 #[cfg(unix)]
 #[test]
 fn programs_are_laid_out_as_install_sh_does() {
