@@ -3,10 +3,32 @@ on:
   push:
     branches: ['codex/android-auto-repair-20261229']
   workflow_dispatch:
+    inputs:
+      task:
+        description: Build the Android app or only its pinned Java runtime source artifacts
+        type: choice
+        options: [android-app, jre-source]
+        default: android-app
+      base_image:
+        description: For jre-source only, verified ubuntu:24.04@sha256 manifest
+        type: string
+        required: false
+      abi:
+        description: For jre-source only, runtime ABI
+        type: choice
+        options: [both, x86_64, arm64-v8a]
+        default: both
 permissions:
   contents: read
 jobs:
+  jre-source:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'jre-source'
+    uses: ./.github/workflows/ugn-android-jre.yml
+    with:
+      base_image: ${{ inputs.base_image }}
+      abi: ${{ inputs.abi }}
   login:
+    if: github.event_name != 'workflow_dispatch' || inputs.task != 'jre-source'
     runs-on: windows-latest
     timeout-minutes: 30
     steps:

@@ -1,0 +1,10 @@
+# Build tools only. The dispatch must supply the official Ubuntu image by digest.
+# No boot JDK, NDK, account, game input or target runtime enters this image.
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
+USER root
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    build-essential ca-certificates clang git make python3 \
+    && rm -rf /var/lib/apt/lists/*
+ENV LANG=C.UTF-8 LC_ALL=C.UTF-8 PYTHONDONTWRITEBYTECODE=1
+WORKDIR /work

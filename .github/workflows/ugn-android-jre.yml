@@ -1,0 +1,71 @@
+name: Pinned Android Java 25 source artifacts
+
+on:
+  workflow_call:
+    inputs:
+      base_image:
+        type: string
+        required: true
+      abi:
+        type: string
+        default: both
+  workflow_dispatch:
+    inputs:
+      base_image:
+        description: Verified official ubuntu:24.04@sha256 digest (no tag-only images)
+        type: string
+        required: true
+      abi:
+        description: Cross-compiled target; both builds sequentially
+        type: choice
+        options: [both, x86_64, arm64-v8a]
+        default: both
+
+permissions:
+  contents: read
+
+jobs:
+  source-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        abi: [x86_64, arm64-v8a]
+    steps:
+      - name: Validate the requested closed input set
+        env:
+          UGN_JRE_BASE_IMAGE: ${{ inputs.base_image }}
+          UGN_JRE_ABI_SELECTION: ${{ inputs.abi }}
+        run: |
+          python3 - <<'PY'
+          import os, re
+          if os.environ['UGN_JRE_ABI_SELECTION'] not in {'both', 'x86_64', 'arm64-v8a'}:
+              raise ValueError('Unsupported runtime ABI selection')
+          if not re.fullmatch(r'ubuntu:24\.04@sha256:[0-9a-f]{64}', os.environ['UGN_JRE_BASE_IMAGE']):
+              raise ValueError('Official Ubuntu manifest pin required')
+          PY
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build pinned source in an isolated one-job container
+        if: inputs.abi == 'both' || inputs.abi == matrix.abi
+        env:
+          UGN_JRE_BASE_IMAGE: ${{ inputs.base_image }}
+          UGN_JRE_ABI: ${{ matrix.abi }}
+        run: >-
+          python3 tools/android/hosted_jre.py
+          --revision "$GITHUB_SHA" --abi "$UGN_JRE_ABI"
+          --base-image "$UGN_JRE_BASE_IMAGE" --out "$RUNNER_TEMP/ugn-jre"
+      - uses: actions/upload-artifact@v4
+        if: success() && (inputs.abi == 'both' || inputs.abi == matrix.abi)
+        with:
+          name: UGN-Java25-source-${{ matrix.abi }}-${{ github.sha }}
+          path: ${{ runner.temp }}/ugn-jre/public/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
+# Artifact engineering only. No release/signing secret, APK, Android smoke,
+# Microsoft account request, game input, deployment or publication job.
