@@ -66,6 +66,14 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
+      - name: Retain bounded failed-run diagnostics
+        uses: actions/upload-artifact@v4
+        if: failure() && (inputs.abi == 'both' || inputs.abi == matrix.abi)
+        with:
+          name: UGN-Java25-failure-${{ matrix.abi }}-${{ github.sha }}
+          path: ${{ runner.temp }}/ugn-jre/failure-diagnostics/*
+          if-no-files-found: ignore
+          retention-days: 7
 
 # Artifact engineering only. No release/signing secret, APK, Android smoke,
 # Microsoft account request, game input, deployment or publication job.

@@ -14,6 +14,7 @@ from pathlib import Path
 import re
 import signal
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -29,6 +30,7 @@ except ImportError:
 ROOT = Path(__file__).resolve().parents[2]
 GIB = 1024 ** 3
 RESERVE = 5 * GIB
+DIAGNOSTIC_TAIL = 16 * 1024
 RECIPE = ("build_jre.py", "jre_inventory.py", "adapt_jre_patch.py", "jre-inputs.lock.json")
 SUPPORT = ("hosted_jre.py", "fetch_jre_inputs.py", "runtime-builder/Dockerfile",
            "runtime-builder/Dockerfile.hosted-base", "runtime-builder/HOSTED.md")
@@ -99,6 +101,7 @@ def verified_source_identity(out, revision):
 class Producer:
     def __init__(self, out):
         self.out, self.id, self.label = out, None, uuid.uuid4().hex
+        self.phase, self.phases = None, []
 
     def owned_state(self):
         value = json.loads(subprocess.check_output(["docker", "inspect", self.id], text=True))[0]
@@ -124,6 +127,10 @@ class Producer:
         require(not self.owned_state()["Running"], "Owned container cleanup failed; stop exact ID " + self.id)
 
     def step(self, arguments, name):
+        require(re.fullmatch(r"[a-z0-9-]{1,64}", name), "Invalid producer phase name")
+        self.phase = name
+        self.phases.append({"phase": name, "state": "started"})
+        print("UGN Java source phase started: " + name, flush=True)
         capacity(self.out)
         with (self.out / (name + ".log")).open("wb") as log:
             process = subprocess.Popen(arguments, stdout=log, stderr=subprocess.STDOUT)
@@ -141,7 +148,11 @@ class Producer:
                         failure.seek(max(0, failure.tell() - 16 * 1024))
                         print(failure.read().decode("utf-8", errors="replace"), file=sys.stderr)
                 require(code == 0, name + " failed; preserve its operational log")
+                self.phases.append({"phase": name, "state": "completed"})
+                print("UGN Java source phase completed: " + name, flush=True)
             except BaseException:
+                self.phases.append({"phase": name, "state": "failed"})
+                print("UGN Java source phase failed: " + name, flush=True)
                 try:
                     self.stop()
                 finally:
@@ -153,6 +164,112 @@ class Producer:
                             process.kill()
                             process.wait()
                 raise
+
+
+def diagnostic_path(path, root):
+    try:
+        relative = path.relative_to(root)
+        current = root
+        if current.is_symlink():
+            return False
+        for part in relative.parts:
+            current /= part
+            if current.is_symlink():
+                return False
+        return path.resolve().is_relative_to(root.resolve())
+    except (OSError, ValueError):
+        return False
+
+
+def bounded_diagnostic(path, root, limit):
+    """Only a bounded regular log/metadata file inside this run; never follow links."""
+    try:
+        if not diagnostic_path(path, root) or not stat.S_ISREG(path.stat().st_mode):
+            return None
+        with path.open("rb") as stream:
+            stream.seek(0, os.SEEK_END)
+            size = stream.tell()
+            stream.seek(max(0, size - limit))
+            return stream.read(limit), size
+    except (OSError, ValueError):
+        return None
+
+
+def failure_diagnostics(out, *, abi, revision, error_type, phase=None, phases=()):
+    """Distinct failed-run output: bounded text tails and closed metadata only."""
+    require(abi in {"x86_64", "arm64-v8a"} and re.fullmatch(r"[0-9a-f]{40}", revision),
+            "Diagnostic source/ABI required")
+    target = out / "failure-diagnostics"
+    require(not target.exists(), "Preserve prior failure diagnostics")
+    target.mkdir()
+    work = out / "container-output/work"
+    candidates = [("producer-build-tail.log", work / "build.log")]
+    sources = work / "jdk-source"
+    if diagnostic_path(sources, out) and sources.is_dir():
+        with os.scandir(sources) as entries:
+            roots = []
+            for entry in entries:
+                roots.append(Path(entry.path))
+                if len(roots) > 1:
+                    break
+        if len(roots) == 1 and diagnostic_path(roots[0], out) and roots[0].is_dir():
+            source = roots[0]
+            configured = source / "build" / ("ugn-android-" + abi)
+            candidates += [("configure-tail.log", configured / "configure.log"),
+                           ("configure-support-tail.log", configured / "configure-support/config.log"),
+                           ("source-configure-tail.log", source / "configure.log"),
+                           ("source-config-tail.log", source / "config.log")]
+    logs = {}
+    for name, path in candidates:
+        value = bounded_diagnostic(path, out, DIAGNOSTIC_TAIL)
+        if value is None:
+            continue
+        raw, original_bytes = value
+        # Keep the actual published UTF-8 text within the bound even for invalid
+        # input bytes. Do not copy arbitrary binary/archives or complete logs.
+        text = raw.decode("utf-8", errors="replace")
+        text = "".join(c for c in text if c in "\n\r\t" or ord(c) >= 32)
+        tail = text.encode("utf-8")[-DIAGNOSTIC_TAIL:].decode("utf-8", errors="ignore").encode("utf-8")
+        (target / name).write_bytes(tail)
+        logs[name] = {"bytes": len(tail), "original_bytes": original_bytes,
+                      "tail_only": True, "sha256": hashlib.sha256(tail).hexdigest()}
+    producer = {}
+    value = bounded_diagnostic(work / "build-evidence.json", out, 1024 * 1024)
+    if value is not None and value[1] <= 1024 * 1024:
+        try:
+            evidence = json.loads(value[0])
+        except (ValueError, UnicodeError):
+            evidence = {}
+        if isinstance(evidence, dict):
+            if isinstance(evidence.get("abi"), str) and evidence["abi"] in {"x86_64", "arm64-v8a"}:
+                producer["abi"] = evidence["abi"]
+            if isinstance(evidence.get("builder_image"), str) and re.fullmatch(r"sha256:[0-9a-f]{64}", evidence["builder_image"]):
+                producer["builder_image"] = evidence["builder_image"]
+            for name in ("completed", "configure_passed", "target_make_started"):
+                if type(evidence.get(name)) is bool:
+                    producer[name] = evidence[name]
+            for name in ("jdk_source", "android_patch_source"):
+                if isinstance(evidence.get(name), str) and re.fullmatch(r"[0-9a-f]{40}", evidence[name]):
+                    producer[name] = evidence[name]
+            for name in ("recipe_sha256", "input_lock_sha256", "adapted_patch_sha256"):
+                if isinstance(evidence.get(name), str) and re.fullmatch(r"[0-9a-f]{64}", evidence[name]):
+                    producer[name] = evidence[name]
+            if isinstance(evidence.get("error_type"), str) and re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", evidence["error_type"]):
+                producer["error_type"] = evidence["error_type"]
+    events = [{"phase": event["phase"], "state": event["state"]} for event in list(phases)[-32:]
+              if isinstance(event, dict) and isinstance(event.get("phase"), str)
+              and re.fullmatch(r"[a-z0-9-]{1,64}", event["phase"])
+              and event.get("state") in {"started", "completed", "failed"}]
+    record = {"schema_version": 1, "kind": "failed-run-diagnostics", "completed": False,
+              "distribution_ready": False, "android_smoke_verified": False,
+              "authentication_requested": False, "game_assets_used": False,
+              "ugn_source_revision": revision, "abi": abi, "producer_evidence": producer,
+              "phase": phase if isinstance(phase, str) and re.fullmatch(r"[a-z0-9-]{1,64}", phase) else None,
+              "error_type": error_type if isinstance(error_type, str) and re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", error_type) else "ProducerFailure",
+              "phases": events, "logs": logs,
+              "note": "Failure diagnostics only. No completed runtime, source archive or Android acceptance artifact."}
+    write(target / "failure.json", record)
+    return record
 
 
 def completed_receipt(evidence, inventory, *, abi, image, recipe):
@@ -314,6 +431,18 @@ def main():
     write(out / "source-identity.json", {"schema_version": 1, "revision": args.revision,
                                          "recipe_inputs": sources})
     context = recipe / "runtime-builder"
+    def retain_failure(error):
+        if (out / "failure-diagnostics").exists():
+            return
+        try:
+            failure_diagnostics(out, abi=args.abi, revision=args.revision,
+                                error_type=type(error).__name__, phase=producer.phase,
+                                phases=producer.phases)
+            print("UGN Java failed-run diagnostics saved separately", file=sys.stderr, flush=True)
+        except BaseException as diagnostic_error:
+            # Failure to write a diagnostic must never bypass owned cleanup.
+            print("UGN Java failure diagnostics unavailable: " + type(diagnostic_error).__name__,
+                  file=sys.stderr, flush=True)
     try:
         base_tag = "ugn-jre-bootstrap:" + producer.label
         producer.step(["docker", "build", "--iidfile", str(out / "base.iid"), "--build-arg",
@@ -358,8 +487,15 @@ def main():
         producer.step(["python3", str(recipe / "hosted_jre.py"), "--export-only", "--image", image,
                        "--revision", args.revision, "--abi", args.abi, "--base-image", args.base_image,
                        "--out", str(out)], "export-completed-source")
+    except BaseException as error:
+        retain_failure(error)
+        raise
     finally:
-        producer.stop()  # Evidence/storage failures must never bypass owned cleanup.
+        try:
+            producer.stop()  # Evidence/storage failures must never bypass owned cleanup.
+        except BaseException as cleanup_error:
+            retain_failure(cleanup_error)
+            raise
 
 
 if __name__ == "__main__":

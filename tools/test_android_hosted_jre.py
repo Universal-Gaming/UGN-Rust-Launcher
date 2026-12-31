@@ -9,7 +9,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from android.hosted_jre import (Producer, RECIPE, SUPPORT, add_bytes, completed_receipt,
+from android.hosted_jre import (DIAGNOSTIC_TAIL, Producer, RECIPE, SUPPORT, add_bytes,
+                               bounded_diagnostic, completed_receipt, failure_diagnostics,
                                original_patch, source_offer, verify_exported_source,
                                verified_source_identity)
 from android.jre_inventory import inspect
@@ -17,6 +18,61 @@ from test_android_jre import native, runtime
 
 
 class HostedSourceBoundary(unittest.TestCase):
+    def test_failure_artifact_contains_only_bounded_inner_log_tails_and_closed_metadata(self):
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            work = out / "container-output/work"
+            configure = work / "jdk-source/original-jdk/build/ugn-android-x86_64/configure.log"
+            configure.parent.mkdir(parents=True)
+            marker = b"configure: error: original missing header fixture\n"
+            original = b"excluded original log prefix\n" + b"x" * (DIAGNOSTIC_TAIL * 2) + marker
+            (work / "build.log").write_bytes(original)
+            configure.write_bytes(b"z" * DIAGNOSTIC_TAIL + marker)
+            (work / "runtime.tar.xz").write_bytes(b"original excluded runtime archive fixture")
+            (out / "oracle-boot.tar.gz").write_bytes(b"original excluded boot archive fixture")
+            evidence = {"completed": False, "configure_passed": False, "target_make_started": False,
+                        "jdk_source": "1" * 40, "error_type": "CalledProcessError",
+                        "abi": ["invalid metadata is ignored"],
+                        "environment": {"PRIVATE_VALUE": "must not be exported"},
+                        "inputs": {"boot": "must not be exported"},
+                        "error": "/private/original/source/path must not be exported"}
+            (work / "build-evidence.json").write_text(json.dumps(evidence))
+            record = failure_diagnostics(out, abi="x86_64", revision="2" * 40,
+                error_type="CalledProcessError", phase="source-build",
+                phases=[{"phase": "source-build", "state": "started"},
+                        {"phase": "source-build", "state": "failed"}])
+            target = out / "failure-diagnostics"
+            self.assertEqual({p.name for p in target.iterdir()},
+                             {"failure.json", "producer-build-tail.log", "configure-tail.log"})
+            for name in ("producer-build-tail.log", "configure-tail.log"):
+                data = (target / name).read_bytes()
+                self.assertLessEqual(len(data), DIAGNOSTIC_TAIL)
+                self.assertTrue(data.endswith(marker))
+                self.assertNotIn(b"excluded original log prefix", data)
+                self.assertEqual(record["logs"][name]["sha256"], hashlib.sha256(data).hexdigest())
+            self.assertFalse(record["completed"])
+            self.assertFalse(record["distribution_ready"])
+            self.assertFalse(record["android_smoke_verified"])
+            self.assertEqual(record["producer_evidence"], {key: evidence[key] for key in
+                ("completed", "configure_passed", "target_make_started", "jdk_source", "error_type")})
+            self.assertNotIn("must not be exported", (target / "failure.json").read_text())
+            self.assertFalse((out / "public").exists())
+            self.assertIsNone(bounded_diagnostic(Path(directory).parent / "outside.log", out, 32))
+            with self.assertRaisesRegex(ValueError, "Preserve prior"):
+                failure_diagnostics(out, abi="x86_64", revision="2" * 40, error_type="ValueError")
+
+    def test_invalid_utf8_failure_tail_stays_text_and_within_its_byte_limit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            work = out / "container-output/work"
+            work.mkdir(parents=True)
+            (work / "build.log").write_bytes(b"\x00\xff" * DIAGNOSTIC_TAIL)
+            failure_diagnostics(out, abi="arm64-v8a", revision="3" * 40, error_type="ValueError")
+            data = (out / "failure-diagnostics/producer-build-tail.log").read_bytes()
+            self.assertLessEqual(len(data), DIAGNOSTIC_TAIL)
+            self.assertNotIn(b"\x00", data)
+            data.decode("utf-8")
+
     def test_changed_exported_patch_index_or_count_cannot_claim_the_completed_source(self):
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)

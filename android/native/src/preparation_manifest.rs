@@ -406,6 +406,14 @@ mod tests {
         let smoke = serde_json::to_vec(&json!({"schema_version":1,"abi":"x86_64","runtime_archive_sha256":archive,
             "java25_fixture_passed":true,"readonly_apk_code":true,"authentication_requested":false,"game_assets_used":false})).unwrap();
         let data = |path: &str, kind: &str| json!({"path":path,"asset":format!("ugn-preparation/x86_64/{kind}/{path}"),"sha256":hash,"bytes":8});
+        let preparer_files = [
+            "research-lock.json",
+            "crates/horizon-prepare/src/exporters.rs",
+            "exporters/manifest.json",
+        ]
+        .iter()
+        .map(|path| data(path, "preparer"))
+        .collect::<Vec<_>>();
         let manifest = json!({"schema_version":1,"abi":"x86_64","java_major":25,
             "source_build":{"completed":true,"jdk_source":"d748fac9683a445a8d76c40f132a83604df82efb",
                 "producer_recipe_sha256":"152517c54856ae5ae4f9e625ae926c554bc68336a73b0e7a5a09f0a945a33952",
@@ -416,8 +424,7 @@ mod tests {
             "launcher":"libugn_jre_bin_java.so",
             "native_files":[{"path":"bin/java","installed_name":"libugn_jre_bin_java.so","sha256":hash,"bytes":8}],
             "data_files":files[1..].iter().map(|path| data(path,"runtime-data")).collect::<Vec<_>>(),
-            "preparer_files":["research-lock.json","crates/horizon-prepare/src/exporters.rs","exporters/manifest.json"]
-                .iter().map(|path|data(path,"preparer")).collect::<Vec<_>>()});
+            "preparer_files":preparer_files});
         (manifest, source, smoke)
     }
 
