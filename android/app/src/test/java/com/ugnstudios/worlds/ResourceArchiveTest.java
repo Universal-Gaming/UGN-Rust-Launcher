@@ -16,6 +16,12 @@ import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -122,13 +128,92 @@ public final class ResourceArchiveTest {
         writePrepared(staging, fixture());
         Files.write(new File(staging, "facts.json").toPath(), text("damaged original fixture"));
         AtomicInteger checks = new AtomicInteger();
-        try { ResourceArchive.publishPrepared(stage, () -> checks.incrementAndGet()); fail("Damaged resources were published"); }
+        AtomicInteger gates = new AtomicInteger();
+        try { ResourceArchive.publishPrepared(stage, () -> checks.incrementAndGet(), action -> { gates.incrementAndGet(); action.run(); }); fail("Damaged resources were published"); }
         catch (IOException expected) { }
         assertEquals(0, checks.get());
+        assertEquals("Damaged tree validation entered the identity transaction", 0, gates.get());
         assertTrue(ResourceArchive.ready(home));
         assertArrayEquals(text("{}"), Files.readAllBytes(new File(ResourceArchive.resources(home), "facts.json").toPath()));
         assertFalse(staging.exists());
         assertEquals(0, backups(home));
+    }
+
+    @Test public void finalRenameSerializesInvalidationAndCleanupRunsAfterAuthorityRelease() throws Exception {
+        File home = temporary.newFolder("guarded-resource-files");
+        ResourceArchive.install(new ByteArrayInputStream(zipped(fixture())), home, (files, bytes) -> {});
+        ResourceArchive.PreparedStage stage = ResourceArchive.createPreparedStage(home);
+        Map<String, byte[]> newer = replacement();
+        writePrepared(stage.directory(), newer);
+        Object authority = new Object();
+        AtomicBoolean current = new AtomicBoolean(true);
+        CountDownLatch gateEntered = new CountDownLatch(1), commitAllowed = new CountDownLatch(1);
+        CountDownLatch invalidationAttempted = new CountDownLatch(1), invalidated = new CountDownLatch(1);
+        ExecutorService threads = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> publication = threads.submit(() -> {
+                try {
+                    ResourceArchive.publishPrepared(stage, () -> {
+                        if (!current.get()) throw new IOException("Original fixture owner changed");
+                    }, action -> {
+                        synchronized (authority) {
+                            if (!current.get()) throw new IOException("Original fixture owner changed");
+                            gateEntered.countDown();
+                            try {
+                                if (!commitAllowed.await(5, TimeUnit.SECONDS)) throw new IOException("Original fixture commit was not released");
+                            } catch (InterruptedException canceled) {
+                                Thread.currentThread().interrupt(); throw new InterruptedIOException("Original fixture canceled");
+                            }
+                            action.run();
+                            assertEquals("Recursive backup cleanup ran inside the authority", 1, backups(home));
+                        }
+                    });
+                } catch (Exception error) { throw new IllegalStateException(error); }
+            });
+            assertTrue(gateEntered.await(5, TimeUnit.SECONDS));
+            Future<?> invalidation = threads.submit(() -> {
+                invalidationAttempted.countDown();
+                synchronized (authority) { current.set(false); }
+                invalidated.countDown();
+            });
+            assertTrue(invalidationAttempted.await(5, TimeUnit.SECONDS));
+            assertFalse("Identity invalidation crossed a live commit transaction", invalidated.await(100, TimeUnit.MILLISECONDS));
+            commitAllowed.countDown();
+            publication.get(5, TimeUnit.SECONDS);
+            invalidation.get(5, TimeUnit.SECONDS);
+            assertFalse(current.get());
+            assertTrue(ResourceArchive.ready(home));
+            assertArrayEquals(newer.get("26.3/facts.json"), Files.readAllBytes(new File(ResourceArchive.resources(home), "facts.json").toPath()));
+            assertEquals(0, backups(home));
+        } finally {
+            commitAllowed.countDown();
+            threads.shutdownNow();
+            assertTrue(threads.awaitTermination(5, TimeUnit.SECONDS));
+            stage.close();
+        }
+    }
+
+    @Test public void identityRefusalAfterValidationDoesNotMoveThePredecessor() throws Exception {
+        File home = temporary.newFolder("refused-identity-files");
+        ResourceArchive.install(new ByteArrayInputStream(zipped(fixture())), home, (files, bytes) -> {});
+        ResourceArchive.PreparedStage stage = ResourceArchive.createPreparedStage(home);
+        File staging = stage.directory();
+        writePrepared(staging, replacement());
+        AtomicInteger gates = new AtomicInteger();
+        try {
+            ResourceArchive.publishPrepared(stage, () -> {}, action -> {
+                gates.incrementAndGet();
+                assertEquals(0, backups(home));
+                assertArrayEquals(text("{}"), Files.readAllBytes(new File(ResourceArchive.resources(home), "facts.json").toPath()));
+                throw new IOException("Original fixture identity invalidated before commit");
+            });
+            fail("A refused identity transaction published resources");
+        } catch (IOException expected) { }
+        assertEquals(1, gates.get());
+        assertEquals(0, backups(home));
+        assertTrue(ResourceArchive.ready(home));
+        assertArrayEquals(text("{}"), Files.readAllBytes(new File(ResourceArchive.resources(home), "facts.json").toPath()));
+        assertFalse(staging.exists());
     }
 
     @Test public void cancellationAndChangedOwnerRestoreExactReadyPredecessor() throws Exception {

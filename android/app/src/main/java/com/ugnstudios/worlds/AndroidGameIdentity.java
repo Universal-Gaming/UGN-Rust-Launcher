@@ -155,6 +155,65 @@ public final class AndroidGameIdentity {
         });
     }
 
+    interface PreparationCallback { void onReady(AndroidPreparationGrant grant); void onFailure(); }
+
+    /** Fresh online verification for resource acquisition; never uses a game launch ticket. */
+    void prepareResourceGrant(PreparationCallback callback) {
+        if (!canPlay()) { callback.onFailure(); return; }
+        Stamp request = begin(R.string.game_checking);
+        task = worker.submit(() -> {
+            AndroidPreparationGrant grant = null;
+            try {
+                Credential saved;
+                synchronized (VAULT) { saved = load(context); }
+                if (saved == null || !saved.usableAt(now())) throw new Failure(Problem.EXPIRED);
+                verifySavedWorker(request, saved);
+                final String owner = saved.owner;
+                final long expires = saved.expires;
+                byte[] session = saved.session().toString().getBytes(StandardCharsets.UTF_8);
+                try {
+                    grant = new AndroidPreparationGrant(session,
+                        () -> preparationCurrent(request, owner, expires),
+                        action -> {
+                            synchronized (identity.accountStateLock()) {
+                                synchronized (VAULT) {
+                                    if (!preparationCurrent(request, owner, expires)) throw new IOException("Preparation session changed");
+                                    action.run();
+                                }
+                            }
+                        });
+                } catch (Exception refused) { Arrays.fill(session, (byte) 0); throw refused; }
+                AndroidPreparationGrant offered = grant;
+                if (!main.post(() -> {
+                    if (!offered.isCurrent()) {
+                        offered.close();
+                        if (active(request)) { finish(request, null, R.string.game_sign_in_again); callback.onFailure(); }
+                        return;
+                    }
+                    finish(request, saved.meta(request.epoch), R.string.game_ready);
+                    try { callback.onReady(offered); }
+                    catch (RuntimeException refused) { offered.close(); throw refused; }
+                })) offered.close();
+                grant = null; // The main-thread callback now owns this transient grant.
+            } catch (Failure error) {
+                failure(request, error.problem);
+                main.post(() -> { if (active(request)) callback.onFailure(); });
+            } catch (Exception ignored) {
+                failure(request, Problem.STORAGE);
+                main.post(() -> { if (active(request)) callback.onFailure(); });
+            } finally { if (grant != null) grant.close(); }
+        });
+    }
+
+    private boolean preparationCurrent(Stamp request, String owner, long expires) {
+        synchronized (identity.accountStateLock()) {
+            synchronized (VAULT) {
+                return active(request) && expires > now() + 60 && !marker(context).exists()
+                    && owner.equals(identity.currentAccountId());
+            }
+        }
+    }
+
     public interface LaunchCallback { void onReady(String ticket); void onFailure(); }
     public void prepareLaunchTicket(String server, LaunchCallback callback) {
         if (!canPlay()) { callback.onFailure(); return; }
@@ -219,10 +278,14 @@ public final class AndroidGameIdentity {
 
     /** Invalidate first, then serialize purge behind any credential write before SDK removal. */
     public void signOut() {
-        if (closed || logoutPending) return;
-        long epoch = EPOCH.incrementAndGet();
-        seenEpoch = epoch; generation++; ready = null; pendingRefresh = false;
-        busy = true; logoutPending = true; status = R.string.game_signing_out;
+        synchronized (identity.accountStateLock()) {
+            synchronized (VAULT) {
+                if (closed || logoutPending) return;
+                long epoch = EPOCH.incrementAndGet();
+                seenEpoch = epoch; generation++; ready = null; pendingRefresh = false;
+                busy = true; logoutPending = true; status = R.string.game_signing_out;
+            }
+        }
         if (task != null) task.cancel(true);
         disconnect();
         try {
@@ -257,7 +320,9 @@ public final class AndroidGameIdentity {
     }
 
     public void close() {
-        closed = true; generation++; ready = null;
+        synchronized (identity.accountStateLock()) {
+            synchronized (VAULT) { closed = true; generation++; ready = null; }
+        }
         if (task != null) task.cancel(true);
         disconnect();
         // A persisted logout intent must finish purging even if its Activity closes.
@@ -265,15 +330,25 @@ public final class AndroidGameIdentity {
     }
 
     private void syncEpoch() {
-        long latest = EPOCH.get();
-        if (seenEpoch != latest) {
-            seenEpoch = latest; generation++; ready = null; busy = false;
-            pendingRefresh = false; status = R.string.game_signed_out;
+        synchronized (identity.accountStateLock()) {
+            synchronized (VAULT) {
+                long latest = EPOCH.get();
+                if (seenEpoch != latest) {
+                    seenEpoch = latest; generation++; ready = null; busy = false;
+                    pendingRefresh = false; status = R.string.game_signed_out;
+                }
+            }
         }
     }
     private Stamp begin(int phase) {
-        syncEpoch(); busy = true; ready = null; status = phase;
-        Stamp stamp = new Stamp(++generation, seenEpoch); notifyChanged(); return stamp;
+        final Stamp stamp;
+        synchronized (identity.accountStateLock()) {
+            synchronized (VAULT) {
+                syncEpoch(); busy = true; ready = null; status = phase;
+                stamp = new Stamp(++generation, seenEpoch);
+            }
+        }
+        notifyChanged(); return stamp;
     }
     private boolean active(Stamp stamp) {
         return !closed && generation == stamp.generation && EPOCH.get() == stamp.epoch

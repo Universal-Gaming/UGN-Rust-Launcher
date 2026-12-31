@@ -43,6 +43,9 @@ final class ResourceArchive {
     interface Progress { void update(int files, long bytes); }
     /** A cancellation/selected-account check, not an ownership grant. */
     interface PublicationCheck { void check() throws IOException; }
+    interface CommitAction { void run() throws IOException; }
+    /** Invoke the bounded action synchronously once, under the identity authority. */
+    interface CommitGate { void commit(CommitAction action) throws IOException; }
 
     /** Created by this class under app-private storage; publication consumes it. */
     static final class PreparedStage implements AutoCloseable {
@@ -124,9 +127,14 @@ final class ResourceArchive {
 
     static synchronized void publishPrepared(PreparedStage stage, PublicationCheck check)
         throws IOException, JSONException {
-        if (stage == null || check == null) throw new IOException("An owned stage and publication check are required");
+        publishPrepared(stage, check, CommitAction::run);
+    }
+
+    static synchronized void publishPrepared(PreparedStage stage, PublicationCheck check, CommitGate gate)
+        throws IOException, JSONException {
+        if (stage == null || check == null || gate == null) throw new IOException("An owned stage and publication authority are required");
         try (PreparedStage owned = stage) {
-            publish(owned, owned.directory(), check);
+            publish(owned, owned.directory(), check, gate);
         }
     }
 
@@ -139,11 +147,11 @@ final class ResourceArchive {
             List<File> manifests = new ArrayList<>();
             findManifests(staging, manifests, 0);
             if (manifests.size() != 1) throw new IOException("Select one complete prepared resource folder");
-            publish(stage, manifests.get(0).getParentFile(), () -> {});
+            publish(stage, manifests.get(0).getParentFile(), () -> {}, CommitAction::run);
         }
     }
 
-    private static void publish(PreparedStage stage, File prepared, PublicationCheck check)
+    private static void publish(PreparedStage stage, File prepared, PublicationCheck check, CommitGate gate)
         throws IOException, JSONException {
         File staging = stage.directory();
         if (!prepared.getCanonicalFile().equals(prepared.getAbsoluteFile())
@@ -154,31 +162,46 @@ final class ResourceArchive {
         checkPublication(check);
         File parent = stage.parent;
         File target = new File(parent, "26.3");
-        File backup = null;
-        boolean published = false;
+        boolean replacing = Files.exists(target.toPath(), LinkOption.NOFOLLOW_LINKS);
+        if (replacing) {
+            if (!target.isDirectory() || Files.isSymbolicLink(target.toPath())) throw new IOException("Existing resources are not an owned directory");
+            validateTree(target);
+        }
+        // All tree traversal/hashing is complete. Only bounded path checks,
+        // renames and rollback may run while the identity authority is held.
+        File[] backup = {null};
+        boolean[] entered = {false}, published = {false};
+        Thread publisherThread = Thread.currentThread();
         try {
-            if (Files.exists(target.toPath(), LinkOption.NOFOLLOW_LINKS)) {
-                if (!target.isDirectory() || Files.isSymbolicLink(target.toPath())) throw new IOException("Existing resources are not an owned directory");
-                validateTree(target);
-                backup = new File(parent, ".previous-" + UUID.randomUUID());
-                move(target, backup);
-            }
-            try {
-                // The selected owner or cancellation may have changed during validation
-                // or the backup move. A refusal here restores the exact predecessor.
-                checkPublication(check);
+            gate.commit(() -> {
+                if (Thread.currentThread() != publisherThread || entered[0]) throw new IOException("Publication must run synchronously once");
+                entered[0] = true;
                 stage.directory();
-                move(prepared, target);
-                published = true;
-            } catch (IOException | RuntimeException error) {
-                if (backup != null && !Files.exists(target.toPath(), LinkOption.NOFOLLOW_LINKS)) {
-                    try { move(backup, target); }
-                    catch (IOException rollback) { error.addSuppressed(rollback); }
+                if (replacing != Files.exists(target.toPath(), LinkOption.NOFOLLOW_LINKS)
+                    || replacing && (!target.isDirectory() || Files.isSymbolicLink(target.toPath())))
+                    throw new IOException("Resource destination changed before publication");
+                if (replacing) {
+                    backup[0] = new File(parent, ".previous-" + UUID.randomUUID());
+                    move(target, backup[0]);
                 }
-                throw error;
-            }
+                try {
+                    // Refusal after the backup move restores the exact predecessor.
+                    checkPublication(check);
+                    stage.directory();
+                    move(prepared, target);
+                    published[0] = true;
+                } catch (IOException | RuntimeException error) {
+                    if (backup[0] != null && !Files.exists(target.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+                        try { move(backup[0], target); }
+                        catch (IOException rollback) { error.addSuppressed(rollback); }
+                    }
+                    throw error;
+                }
+            });
+            if (!published[0]) throw new IOException("Publication authority did not commit the prepared resources");
         } finally {
-            if (published && backup != null) removeOwned(backup, parent);
+            // Recursive deletion is deliberately outside the identity gate.
+            if (published[0] && backup[0] != null) removeOwned(backup[0], parent);
         }
     }
 
