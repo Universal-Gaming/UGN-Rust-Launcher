@@ -266,8 +266,14 @@ mod tests {
                     .to_string_lossy()
                     .starts_with(".target.partial-")
                 {
-                    let bytes = entry.metadata().unwrap().len();
-                    if bytes > 0 {
+                    // Windows directory entries can cache length until the writer
+                    // closes. Read the live file handle to observe real copied bytes.
+                    let mut partial = fs::File::open(entry.path()).unwrap();
+                    let mut first = [0];
+                    let present = partial.read(&mut first).unwrap();
+                    let bytes = partial.metadata().unwrap().len();
+                    if present == 1 && bytes > 0 {
+                        assert_eq!(first[0], 42);
                         copied.set(bytes);
                         token.cancel();
                     }

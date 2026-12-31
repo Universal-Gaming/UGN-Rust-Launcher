@@ -240,4 +240,102 @@ public final class AndroidPreparationTest {
             assertTrue(worker.awaitTermination(5, TimeUnit.SECONDS));
         }
     }
+
+    @Test public void serialCancellationDrainWaitsForActualOwnedCleanupBeforeUnlocking() throws Exception {
+        Path root = temporary.newFolder().toPath();
+        FileChannel owned = FileChannel.open(root.resolve("owned-cleanup.fixture"),
+            StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+        CountDownLatch closing = new CountDownLatch(1), release = new CountDownLatch(1), drained = new CountDownLatch(1);
+        AtomicBoolean canceled = new AtomicBoolean();
+        ExecutorService worker = Executors.newSingleThreadExecutor();
+        Queue<Runnable> callbacks = new ConcurrentLinkedQueue<>();
+        Events events = new Events();
+        AndroidPreparation.Handle handle = new AndroidPreparation.Handle() {
+            @Override public AndroidPreparation.Result prepare(byte[] payload, AndroidPreparationGrant grant,
+                    BooleanSupplier active, AndroidPreparation.Progress progress) throws Exception {
+                owned.write(java.nio.ByteBuffer.wrap(text("original cleanup fixture")));
+                return AndroidPreparation.Result.READY;
+            }
+            @Override public void cancel() { canceled.set(true); }
+            @Override public void close() {
+                closing.countDown();
+                try {
+                    if (!release.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("Fixture cleanup was not released");
+                    owned.close();
+                } catch (Exception refused) { throw new IllegalStateException(refused); }
+            }
+        };
+        AndroidPreparation controller = new AndroidPreparation(worker, callbacks::add, id -> handle, events);
+        byte[] payload = text("original scoped session fixture");
+        try {
+            assertTrue(controller.start(grant(payload, new AtomicBoolean(true), new Object())));
+            await(closing);
+            controller.cancel();
+            java.util.concurrent.Future<Boolean> afterCleanup = worker.submit(() -> {
+                drained.countDown();
+                return controller.isBusy();
+            });
+            assertTrue(canceled.get());
+            assertTrue(controller.isBusy());
+            assertTrue(owned.isOpen());
+            assertEquals("Serial drain ran before its preceding cleanup", 1, drained.getCount());
+            release.countDown();
+            assertFalse(afterCleanup.get(5, TimeUnit.SECONDS));
+            assertFalse(owned.isOpen());
+            wiped(payload);
+            for (Runnable callback; (callback = callbacks.poll()) != null;) callback.run();
+            assertFalse(events.results.contains(AndroidPreparation.Result.READY));
+        } finally {
+            release.countDown(); controller.close(); worker.shutdown();
+            assertTrue(worker.awaitTermination(5, TimeUnit.SECONDS)); owned.close();
+        }
+    }
+
+    @Test public void closingDuringActiveCleanupKeepsItsLateFailureRetryAheadOfShutdown() throws Exception {
+        Path root = temporary.newFolder().toPath();
+        FileChannel owned = FileChannel.open(root.resolve("late-cleanup.fixture"),
+            StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+        CountDownLatch firstClose = new CountDownLatch(1), release = new CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicInteger closes = new java.util.concurrent.atomic.AtomicInteger();
+        ExecutorService worker = Executors.newSingleThreadExecutor();
+        AndroidPreparation.Handle handle = new AndroidPreparation.Handle() {
+            @Override public AndroidPreparation.Result prepare(byte[] payload, AndroidPreparationGrant grant,
+                    BooleanSupplier active, AndroidPreparation.Progress progress) throws Exception {
+                owned.write(java.nio.ByteBuffer.wrap(text("original retained cleanup fixture")));
+                return AndroidPreparation.Result.READY;
+            }
+            @Override public void cancel() { }
+            @Override public void close() {
+                if (closes.incrementAndGet() == 1) {
+                    firstClose.countDown();
+                    try {
+                        if (!release.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("Fixture not released");
+                    } catch (InterruptedException error) { Thread.currentThread().interrupt(); }
+                    throw new IllegalStateException("Original first cleanup failure fixture");
+                }
+                try { owned.close(); }
+                catch (IOException refused) { throw new IllegalStateException(refused); }
+            }
+        };
+        AndroidPreparation controller = new AndroidPreparation(worker, callback -> { }, id -> handle, new Events());
+        byte[] payload = text("original late-close session fixture");
+        try {
+            assertTrue(controller.start(grant(payload, new AtomicBoolean(true), new Object())));
+            await(firstClose);
+            controller.close(); // It is not yet known that this live close will fail.
+            worker.execute(() -> {
+                try { controller.close(); }
+                finally { worker.shutdown(); }
+            });
+            release.countDown();
+            assertTrue(worker.awaitTermination(5, TimeUnit.SECONDS));
+            assertEquals(2, closes.get());
+            assertFalse(owned.isOpen());
+            assertFalse(controller.isBusy());
+            wiped(payload);
+        } finally {
+            release.countDown(); controller.close(); worker.shutdown();
+            assertTrue(worker.awaitTermination(5, TimeUnit.SECONDS)); owned.close();
+        }
+    }
 }

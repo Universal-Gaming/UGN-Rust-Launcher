@@ -48,6 +48,12 @@ public final class MainActivity extends Activity {
     private AndroidIdentity identity;
     private AndroidGameIdentity gameIdentity;
     private AndroidUpdates updates;
+    private AndroidPreparation preparation;
+    private AndroidPreparationGrant preparationGrant;
+    private long preparationRequest;
+    private boolean preparingResources;
+    private boolean stoppingPreparation;
+    private boolean preparationUnavailable;
     private boolean busy;
     private boolean resourcesReady;
     private volatile boolean closed;
@@ -111,13 +117,32 @@ public final class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
         identity = new AndroidIdentity(this, () -> runOnUiThread(() -> {
             if (!closed && identity != null && gameIdentity != null) {
+                cancelResourcePreparation();
                 gameIdentity.onIdentityChanged();
                 if (updates != null) render();
             }
         }));
         gameIdentity = new AndroidGameIdentity(this, identity, () -> runOnUiThread(() -> {
-            if (!closed && gameIdentity != null && updates != null) render();
+            if (!closed && gameIdentity != null && updates != null) {
+                if (preparationGrant != null && !preparationGrant.isCurrent()) cancelResourcePreparation();
+                render();
+            }
         }));
+        preparation = new AndroidPreparation(worker, callback -> ui.post(callback), new NativePreparation(this),
+            new AndroidPreparation.Listener() {
+                @Override public void progress(AndroidPreparation.Phase phase, long done, long total) {
+                    if (closed || !preparingResources || stoppingPreparation) return;
+                    String label = getString(preparationPhase(phase));
+                    progress = total > 0 ? getString(R.string.prepare_progress, label,
+                        (int) Math.min(100, Math.floor(100.0 * done / total))) : label;
+                    if (statusView != null) statusView.setText(progress);
+                }
+                @Override public void finished(AndroidPreparation.Result result) {
+                    if (!closed && preparingResources && !stoppingPreparation) {
+                        finishResourcePreparation(preparationRequest, result);
+                    }
+                }
+            });
         updates = new AndroidUpdates(this, () -> runOnUiThread(() -> { if (!closed) render(); }));
         render();
         updates.check();
@@ -150,6 +175,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onPause() {
         resumed = false;
+        cancelResourcePreparation();
         ui.removeCallbacks(gameMonitor);
         super.onPause();
     }
@@ -200,10 +226,26 @@ public final class MainActivity extends Activity {
 
     @Override public void onDestroy() {
         closed = true;
+        if (preparationRequest != Long.MAX_VALUE) preparationRequest++;
+        // close may enqueue cleanup for a retained native handle. Preserve the
+        // serial queue until that owned cleanup completes; never discard it.
+        if (preparation != null) preparation.close();
         ImportOperation selected = activeImport;
         if (selected != null) selected.cancel();
         ui.removeCallbacks(gameMonitor);
-        worker.shutdownNow();
+        if (preparation == null) worker.shutdown();
+        else {
+            final AndroidPreparation preparationToClose = preparation;
+            try {
+                worker.execute(() -> {
+                    // A running handle may first report cleanup failure after
+                    // the initial close. Queue that retained handle's retry
+                    // before closing this serial executor to new work.
+                    try { preparationToClose.close(); }
+                    finally { worker.shutdown(); }
+                });
+            } catch (java.util.concurrent.RejectedExecutionException refused) { worker.shutdown(); }
+        }
         if (gameIdentity != null) gameIdentity.close();
         if (identity != null) identity.close();
         if (updates != null) updates.close();
@@ -294,25 +336,37 @@ public final class MainActivity extends Activity {
         statusView.setFontFeatureSettings("tnum");
         statusView.setPadding(0, dp(8), 0, dp(12));
         files.addView(statusView);
-        if (busy || (waitingForGame && !gameRunning)) {
+        if (busy || (preparingResources && !preparationUnavailable) || (waitingForGame && !gameRunning)) {
             ProgressBar spinner = new ProgressBar(this);
             files.addView(spinner, new LinearLayout.LayoutParams(dp(28), dp(28)));
         }
         boolean accountBusy = identity.isBusy() || gameIdentity.isBusy();
         boolean gameLocked = gameRunning || waitingForGame;
-        boolean onlineReady = runtimeReady && resourcesReady && !busy && !preparingOnline && !waitingForGame && !accountBusy && gameIdentity.canPlay();
+        boolean resourceLocked = resourcePreparationLocked();
+        boolean onlineReady = runtimeReady && resourcesReady && !busy && !resourceLocked && !preparingOnline && !waitingForGame && !accountBusy && gameIdentity.canPlay();
+        Button prepare = button(R.string.prepare_files, true, v -> prepareResources());
+        prepare.setEnabled(runtimeReady && !busy && !resourceLocked && !preparingOnline && !gameLocked
+            && !accountBusy && resumed && gameIdentity.canPlay());
+        files.addView(prepare, buttonParams());
+        files.addView(text(R.string.prepare_explanation, 12, MUTED));
+        if (preparingResources && !preparationUnavailable) {
+            Button cancel = button(stoppingPreparation ? R.string.prepare_stopping : R.string.cancel,
+                false, v -> cancelResourcePreparation());
+            cancel.setEnabled(!stoppingPreparation);
+            files.addView(cancel, buttonParams());
+        }
         Button play = button(gameRunning ? R.string.return_game : R.string.play_worlds, true,
             v -> { if (!resumeRunningGame()) launchOnline(null); });
-        boolean playAllowed = runtimeReady && (gameRunning ? GameActivity.isResumable(this) : onlineReady);
+        boolean playAllowed = runtimeReady && !resourceLocked && (gameRunning ? GameActivity.isResumable(this) : onlineReady);
         play.setEnabled(playAllowed);
         play.setAlpha(playAllowed ? 1f : .45f);
         files.addView(play, buttonParams());
         if (gameRunning && !GameActivity.isResumable(this)) files.addView(text(R.string.game_closing, 13, MUTED));
         Button select = button(R.string.import_files, false, v -> explainImport());
-        select.setEnabled(!busy && !preparingOnline && !gameLocked);
+        select.setEnabled(!busy && !resourceLocked && !preparingOnline && !gameLocked);
         files.addView(select, buttonParams());
         Button verify = button(R.string.verify_files, false, v -> { repairAttempt.retry(); verify(); });
-        verify.setEnabled(!busy && !preparingOnline && !gameLocked);
+        verify.setEnabled(!busy && !resourceLocked && !preparingOnline && !gameLocked);
         files.addView(verify, buttonParams());
 
         LinearLayout online = card(body, R.string.online_title);
@@ -322,7 +376,7 @@ public final class MainActivity extends Activity {
         String player = gameIdentity.profileNameOrNull();
         if (player != null) online.addView(text(getString(R.string.online_profile, player), 14, CYAN));
         Button onlineSign = button(R.string.online_sign_in, false, v -> gameIdentity.signIn(this));
-        onlineSign.setEnabled(!accountBusy && !preparingOnline && !gameLocked);
+        onlineSign.setEnabled(!accountBusy && !resourceLocked && !preparingOnline && !gameLocked);
         online.addView(onlineSign, buttonParams());
         if (gameIdentity.hasCachedSession()) {
             Button onlineOut = button(R.string.sign_out, false, v -> signOut());
@@ -348,11 +402,11 @@ public final class MainActivity extends Activity {
             boolean signed = name != null;
             Button sign = button(signed ? R.string.sign_out : R.string.sign_in, false,
                 v -> { if (identity.displayNameOrNull() != null) signOut(); else identity.signIn(this); });
-            sign.setEnabled(!accountBusy && !preparingOnline && !gameLocked);
+            sign.setEnabled(!accountBusy && !resourceLocked && !preparingOnline && !gameLocked);
             account.addView(sign, buttonParams());
             if (!signed && identity.hasCachedAccount()) {
                 Button clear = button(R.string.sign_out, false, v -> signOut());
-                clear.setEnabled(!accountBusy && !preparingOnline && !gameLocked);
+                clear.setEnabled(!accountBusy && !resourceLocked && !preparingOnline && !gameLocked);
                 account.addView(clear, buttonParams());
             }
         }
@@ -382,8 +436,128 @@ public final class MainActivity extends Activity {
         scroll.requestApplyInsets();
     }
 
+    private boolean resourcePreparationLocked() {
+        return preparingResources || preparationUnavailable || (preparation != null && preparation.isBusy());
+    }
+
+    private static int preparationPhase(AndroidPreparation.Phase phase) {
+        switch (phase) {
+            case DOWNLOADING_INPUTS: return R.string.prepare_downloading;
+            case PREPARING: return R.string.prepare_exporting;
+            case VERIFYING_FILES: return R.string.prepare_verifying;
+            case PUBLISHING: return R.string.prepare_publishing;
+            default: return R.string.prepare_owner;
+        }
+    }
+
+    private void prepareResources() {
+        if (closed || !resumed || busy || resourcePreparationLocked() || preparingOnline
+            || waitingForGame || GameActivity.isRunning(this)) return;
+        if (!runtimeReady) { show(R.string.runtime_unavailable); return; }
+        if (identity.isBusy() || gameIdentity.isBusy() || !gameIdentity.canPlay()) {
+            show(R.string.prepare_owner_required); return;
+        }
+        if (preparationRequest == Long.MAX_VALUE) {
+            preparationUnavailable = true;
+            status = R.string.prepare_cleanup_failed;
+            render(); return;
+        }
+        final long request = ++preparationRequest;
+        preparingResources = true;
+        stoppingPreparation = false;
+        progress = null;
+        status = R.string.prepare_owner;
+        render();
+        // Account-only verification is explicit here. The native backend then
+        // checks real runtime evidence before its own owner check and any CDN.
+        try {
+            gameIdentity.prepareResourceGrant(new AndroidGameIdentity.PreparationCallback() {
+                @Override public void onReady(AndroidPreparationGrant grant) {
+                    if (closed || !resumed || preparationUnavailable || stoppingPreparation
+                        || !preparingResources || request != preparationRequest) {
+                        if (grant != null) grant.close();
+                        return;
+                    }
+                    if (grant == null || !grant.isCurrent()) {
+                        if (grant != null) grant.close();
+                        finishResourcePreparation(request, AndroidPreparation.Result.OWNER_REQUIRED);
+                        return;
+                    }
+                    preparationGrant = grant;
+                    if (!preparation.start(grant)) {
+                        preparationGrant = null; // start consumes the grant even on refusal.
+                        finishResourcePreparation(request, AndroidPreparation.Result.FAILED);
+                    }
+                }
+                @Override public void onFailure() {
+                    if (!closed && preparingResources && !stoppingPreparation && request == preparationRequest) {
+                        finishResourcePreparation(request, AndroidPreparation.Result.OWNER_REQUIRED);
+                    }
+                }
+            });
+        } catch (RuntimeException refused) {
+            finishResourcePreparation(request, AndroidPreparation.Result.FAILED);
+        }
+    }
+
+    private void cancelResourcePreparation() {
+        if (preparation == null || (!preparingResources && !preparation.isBusy()) || stoppingPreparation) return;
+        if (preparationRequest == Long.MAX_VALUE) preparationUnavailable = true;
+        else preparationRequest++;
+        preparingResources = true;
+        stoppingPreparation = true;
+        progress = null;
+        status = R.string.prepare_stopping;
+        preparation.cancel(); // Invalidates even a READY callback already queued on the UI.
+        finishResourcePreparation(preparationRequest, AndroidPreparation.Result.CANCELED);
+        if (!closed) render();
+    }
+
+    private void finishResourcePreparation(long request, AndroidPreparation.Result result) {
+        if (closed || request != preparationRequest) return;
+        try {
+            // This worker is the controller's serial worker. Reaching this task
+            // proves its run/finally completed; isBusy still detects failed close.
+            worker.execute(() -> {
+                if (closed) return;
+                boolean released = !preparation.isBusy();
+                boolean checked = released && ResourceArchive.ready(getFilesDir());
+                runOnUiThread(() -> {
+                    if (closed || request != preparationRequest) return;
+                    preparationGrant = null;
+                    progress = null;
+                    stoppingPreparation = false;
+                    if (!released || preparationUnavailable) {
+                        preparationUnavailable = true;
+                        status = R.string.prepare_cleanup_failed;
+                    } else {
+                        preparingResources = false;
+                        resourcesReady = checked;
+                        switch (result) {
+                            case READY: status = checked ? R.string.resources_ready : R.string.prepare_failed; break;
+                            case CANCELED: status = R.string.prepare_canceled; break;
+                            case OWNER_REQUIRED: status = R.string.prepare_owner_required; break;
+                            case RUNTIME_UNAVAILABLE: status = R.string.prepare_runtime_unavailable; break;
+                            case NETWORK_UNAVAILABLE: status = R.string.prepare_network_failed; break;
+                            case NO_SPACE: status = R.string.prepare_space; break;
+                            default: status = R.string.prepare_failed;
+                        }
+                    }
+                    render();
+                });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException refused) {
+            if (!closed && request == preparationRequest) {
+                preparationUnavailable = true;
+                progress = null;
+                status = R.string.prepare_cleanup_failed;
+                render();
+            }
+        }
+    }
+
     private void verify() {
-        if (busy || closed || gameRunning || waitingForGame || preparingOnline) return;
+        if (busy || closed || resourcePreparationLocked() || gameRunning || waitingForGame || preparingOnline) return;
         busy = true;
         progress = null;
         status = R.string.resources_checking;
@@ -450,7 +624,7 @@ public final class MainActivity extends Activity {
     }
 
     private void explainImport() {
-        if (closed || busy || gameRunning || waitingForGame || preparingOnline) return;
+        if (closed || busy || resourcePreparationLocked() || gameRunning || waitingForGame || preparingOnline) return;
         new AlertDialog.Builder(this).setTitle(R.string.import_files).setMessage(R.string.import_explanation)
             .setNegativeButton(R.string.cancel, null).setPositiveButton(R.string.import_choose, (dialog, which) -> {
                 Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/zip")
@@ -465,6 +639,7 @@ public final class MainActivity extends Activity {
         super.onActivityResult(request, result, data);
         if (request != IMPORT_REQUEST) return;
         if (result != RESULT_OK || data == null || data.getData() == null) { show(R.string.import_canceled); return; }
+        if (resourcePreparationLocked()) { show(R.string.prepare_wait); return; }
         if (GameActivity.isRunning(this) || waitingForGame || preparingOnline) { show(R.string.close_game_for_import); return; }
         if (activeImport != null) { show(R.string.import_failed); return; }
         Uri selected = data.getData();
@@ -475,7 +650,7 @@ public final class MainActivity extends Activity {
     }
 
     private boolean beginImport(Uri selected, boolean restoring) {
-        if (closed || activeImport != null || GameActivity.isRunning(this) || waitingForGame || preparingOnline) return false;
+        if (closed || activeImport != null || resourcePreparationLocked() || GameActivity.isRunning(this) || waitingForGame || preparingOnline) return false;
         if (new StatFs(getFilesDir().getPath()).getAvailableBytes() < ResourceArchive.MAX_TOTAL) {
             status = R.string.import_space;
             render();
@@ -524,10 +699,14 @@ public final class MainActivity extends Activity {
     }
 
     private void signOut() {
-        if (!gameRunning && !waitingForGame && !preparingOnline && !identity.isBusy() && !gameIdentity.isBusy()) gameIdentity.signOut();
+        if (!gameRunning && !waitingForGame && !preparingOnline && !identity.isBusy() && !gameIdentity.isBusy()) {
+            cancelResourcePreparation();
+            gameIdentity.signOut();
+        }
     }
 
     private boolean resumeRunningGame() {
+        if (resourcePreparationLocked()) { show(R.string.prepare_wait); return true; }
         if (!runtimeReady) { show(R.string.runtime_unavailable); return true; }
         if (!GameActivity.isRunning(this)) return false;
         gameRunning = true;
@@ -543,7 +722,7 @@ public final class MainActivity extends Activity {
     private void launchOnline(String server) {
         if (resumeRunningGame()) return;
         if (waitingForGame) return;
-        if (!resourcesReady || busy || preparingOnline) { show(R.string.game_not_ready); return; }
+        if (!resourcesReady || busy || resourcePreparationLocked() || preparingOnline) { show(R.string.game_not_ready); return; }
         if (!gameIdentity.canPlay() || identity.isBusy() || gameIdentity.isBusy()) { show(R.string.online_signin_needed); return; }
         preparingOnline = true;
         render();
@@ -565,7 +744,7 @@ public final class MainActivity extends Activity {
     private void startGame(String ticket) {
         if (!runtimeReady) { show(R.string.runtime_unavailable); return; }
         if (closed || waitingForGame) return;
-        if (!resourcesReady || busy) { show(R.string.game_not_ready); return; }
+        if (!resourcesReady || busy || resourcePreparationLocked()) { show(R.string.game_not_ready); return; }
         if (ticket == null || ticket.isEmpty()) { show(R.string.online_launch_failed); return; }
         try {
             File game = new File(getFilesDir(), "game");
