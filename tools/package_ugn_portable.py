@@ -160,7 +160,7 @@ def verify_payload(archive):
     return manifest, raw_manifest, version
 
 
-def microsoft_runtime(path):
+def microsoft_runtime(path, diagnostic=None):
     path = unlinked(path)
     require(os.name == "nt" and path.is_file(), "A Windows Microsoft CRT redistributable file is required")
     require(pe_machine(path.read_bytes()) == 0x8664, "Microsoft CRT must be x64")
@@ -170,10 +170,14 @@ def microsoft_runtime(path):
     signature = json.loads(subprocess.check_output([
         shell, "-NoProfile", "-NonInteractive", "-Command",
         "$ErrorActionPreference='Stop'; $s=Get-AuthenticodeSignature -LiteralPath $env:UGN_CRT_PACKAGE_FILE; "
-        "@{status=$s.Status.ToString();subject=$s.SignerCertificate.Subject;"
+        "@{status=$s.Status.ToString();subject=$s.SignerCertificate.Subject;status_message=$s.StatusMessage;"
+        "shell_version=$PSVersionTable.PSVersion.ToString();"
         "version=(Get-Item -LiteralPath $env:UGN_CRT_PACKAGE_FILE).VersionInfo.FileVersion} | ConvertTo-Json -Compress",
     ], env=environment, text=True))
-    require(signature["status"] == "Valid" and "O=Microsoft Corporation," in signature["subject"]
+    if diagnostic is not None:
+        diagnostic(dict(signature))  # Observation cannot mutate the enforced result.
+    require(signature["status"] == "Valid" and isinstance(signature["subject"], str)
+            and "O=Microsoft Corporation," in signature["subject"]
             and any(publisher in signature["subject"] for publisher in ["CN=Microsoft Corporation,", "CN=Microsoft Windows,"]),
             "Microsoft CRT signature verification failed")
     require(re.fullmatch(r"\d+\.\d+\.\d+\.\d+", signature["version"])

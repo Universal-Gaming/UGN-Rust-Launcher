@@ -9,9 +9,19 @@ on:
     paths:
       - tools/assemble_ugn_candidate.py
       - tools/test_assemble_ugn_candidate.py
+      - tools/ugn_crt_preflight.py
+      - tools/test_ugn_crt_preflight.py
+      - tools/package_ugn_portable.py
+      - tools/test_package_ugn_portable.py
       - .github/workflows/ugn-public-release.yml
   workflow_dispatch:
     inputs:
+      operation:
+        description: Build a candidate or inspect the installed Microsoft CRT without compilation
+        required: true
+        type: choice
+        options: [candidate, crt-diagnostic]
+        default: candidate
       release_tag:
         description: Candidate tag matching the committed version (blank uses ugn-worlds-vVERSION)
         required: false
@@ -22,6 +32,7 @@ permissions:
 
 jobs:
   packaging-tests:
+    if: github.event_name != 'workflow_dispatch' || inputs.operation != 'crt-diagnostic'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -35,9 +46,31 @@ jobs:
       - run: python -m unittest discover -s tools -p test_package_ugn_windows_installer.py -v
       - run: python -m unittest discover -s tools -p test_verify_ugn_release_acceptance.py -v
       - run: python -m unittest discover -s tools -p test_ugn_public_capabilities.py -v
+      - run: python -m unittest discover -s tools -p test_ugn_crt_preflight.py -v
+
+  crt-diagnostic:
+    if: github.event_name == 'workflow_dispatch' && inputs.operation == 'crt-diagnostic'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Inspect the selected real x64 CRT using the production verifier
+        run: python tools/ugn_crt_preflight.py --diagnostic --out crt-diagnostic.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: UGN-Windows-CRT-diagnostic-${{ github.sha }}-${{ github.run_attempt }}
+          path: crt-diagnostic.json
+          if-no-files-found: error
+          retention-days: 30
 
   windows-candidate:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.operation != 'crt-diagnostic')
     needs: packaging-tests
     runs-on: windows-latest
     # Cold native builds plus the complete ownership regression suite exceeded 180 minutes.
@@ -56,14 +89,24 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify the selected licensed CRT before expensive compilation
+        shell: pwsh
+        run: python tools/ugn_crt_preflight.py --out crt-preflight.json --github-env "$env:GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: UGN-Windows-CRT-preflight-${{ github.sha }}-${{ github.run_attempt }}
+          path: crt-preflight.json
+          if-no-files-found: error
+          retention-days: 30
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: '1.100.1'
           components: rustfmt, clippy
           targets: x86_64-pc-windows-msvc
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
       - name: Check UGN game registration and portable packaging
         shell: pwsh
         run: |
@@ -133,17 +176,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Pinned public donor download failed' }
           $actual = (Get-FileHash -LiteralPath inputs/UGN-Worlds-Setup-Windows-x64.exe -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($actual -cne 'ed930a7d4cf8bb983596a696be1e81b251f40c7c69e26985844b597648628f22') { throw 'Pinned donor checksum mismatch' }
-      - name: Locate licensed app-local x64 Microsoft runtime files
-        shell: pwsh
-        run: |
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $visualStudio = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-          if (!$visualStudio) { throw 'Visual Studio REDIST directory is unavailable' }
-          $redist = Join-Path $visualStudio 'VC/Redist/MSVC'
-          $versions = Get-ChildItem -LiteralPath $redist -Directory | Where-Object { $_.Name -match '^\d+\.\d+\.\d+$' } | Sort-Object { [version]$_.Name } -Descending
-          $crt = $versions | ForEach-Object { Get-ChildItem -LiteralPath (Join-Path $_.FullName 'x64') -Directory -Filter 'Microsoft.VC*.CRT' -ErrorAction SilentlyContinue } | Select-Object -First 1
-          if (!$crt) { throw 'Licensed x64 release CRT files were not found' }
-          "UGN_CRT_DIRECTORY=$($crt.FullName)" | Add-Content $env:GITHUB_ENV
       - name: Assemble and verify installer, portable ZIP and committed source
         shell: pwsh
         run: |
