@@ -738,7 +738,7 @@ mod tests {
                 &internals::Catalog::default(),
             )
             .unwrap_err();
-            assert!(error.contains("Update Horizon and rebuild"), "{error}");
+            assert!(error.contains("Update UGN Rust Launcher and rebuild"), "{error}");
             assert!(!stage_dir.join(GAME).exists());
             assert!(!stage_dir.join("native-api").exists());
         }
