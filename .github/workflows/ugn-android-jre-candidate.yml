@@ -1,0 +1,19 @@
+name: UGN standalone Android Java runtime candidate
+
+on:
+  push:
+    branches: [codex/android-standalone-20261230]
+    paths:
+      - .github/workflows/ugn-android-jre-candidate.yml
+      - tools/android/build_jre.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  source-candidate:
+    uses: ./.github/workflows/ugn-android-jre.yml
+    with:
+      base_image: 'ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09'
+      abi: both
