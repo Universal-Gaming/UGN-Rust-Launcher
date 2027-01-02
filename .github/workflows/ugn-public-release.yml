@@ -2,7 +2,7 @@ name: UGN Rust Launcher Windows release candidate
 
 on:
   push:
-    branches: ['ugn-rust-launcher']
+    branches: ['ugn-rust-launcher', 'codex/windows-completion-20261230']
     paths:
       - .github/workflows/ugn-public-release.yml
   pull_request:
