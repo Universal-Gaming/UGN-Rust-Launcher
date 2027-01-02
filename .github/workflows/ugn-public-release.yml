@@ -5,6 +5,9 @@ on:
     branches: ['ugn-rust-launcher', 'codex/windows-completion-20261230']
     paths:
       - .github/workflows/ugn-public-release.yml
+      - launcher/src/native_fit.rs
+      - launcher/src/native_mods/api.rs
+      - launcher/src/sources_tests.rs
   pull_request:
     paths:
       - tools/assemble_ugn_candidate.py
