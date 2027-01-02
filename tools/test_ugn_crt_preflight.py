@@ -78,6 +78,34 @@ class MicrosoftRuntimePreflight(unittest.TestCase):
                                         and item["subject"] == subject and item["version"] == version
                                         and len(item["sha256"]) == 64 for item in report))
 
+    def test_preflight_binds_accepted_probe_to_the_same_file_bytes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            for name in ("vcruntime140.dll", "vcruntime140_1.dll"):
+                (directory / name).write_bytes(pe_x64())
+            signature = {"status": "Valid",
+                         "subject": "CN=Microsoft Windows Software Compatibility Publisher, O=Microsoft Corporation, C=US",
+                         "version": "14.52.37029.0", "shell_version": "7.6.11"}
+            with patch.object(portable, "os", SimpleNamespace(name="nt", environ=portable.os.environ)), \
+                 patch.object(portable, "unlinked", side_effect=lambda path: path), \
+                 patch.object(portable.shutil, "which", return_value="pwsh.exe"), \
+                 patch.object(portable.subprocess, "check_output", return_value=json.dumps(signature)) as probe:
+                report = preflight.examine(directory)
+                self.assertEqual(probe.call_count, 2)
+                self.assertTrue(all(item["accepted"] and item["status"] == "Valid"
+                                    and item["sha256"] == portable.file_digest(directory / item["file"])
+                                    for item in report))
+
+                def change_after_probe(path, diagnostic):
+                    portable.microsoft_runtime(path, diagnostic=diagnostic)
+                    path.write_bytes(path.read_bytes() + b"changed")
+
+                probe.reset_mock()
+                report = preflight.examine(directory, verify=change_after_probe)
+                self.assertEqual(probe.call_count, 2)
+                self.assertTrue(all(not item["accepted"] and item["status"] == "Valid"
+                                    and item["error_type"] == "ValueError" for item in report))
+
     def test_selected_newest_redist_is_not_replaced_after_its_probe_fails(self):
         with tempfile.TemporaryDirectory() as temporary:
             installation = Path(temporary)
