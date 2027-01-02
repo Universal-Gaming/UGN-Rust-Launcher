@@ -1113,7 +1113,7 @@ pub fn create(spec: &NewServer, tag: Option<&str>, log: &dyn Fn(String)) -> Resu
         })?;
         log(crate::i18n::trf(
             "Setting up the server programs from native version {version}",
-            &[("version", &tag)],
+            &[("version", tag)],
         ));
         set_up(tag).map_err(|e| {
             if e.contains("prepared") || e == not_prepared(tag) {
