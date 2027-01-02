@@ -1,5 +1,6 @@
 """Original file/probe fixtures; no real security probe, build or network."""
 import json
+from types import SimpleNamespace
 from pathlib import Path
 import tempfile
 import unittest
@@ -18,7 +19,7 @@ class MicrosoftRuntimePreflight(unittest.TestCase):
             cn = "CN=Microsoft Windows Software Compatibility Publisher"
             subject = cn + ", O=Microsoft Corporation, L=Redmond, S=Washington, C=US"
             baseline = {"status": "Valid", "subject": subject, "version": "14.52.37029.0"}
-            with patch.object(portable.os, "name", "nt"), patch.object(portable, "unlinked", side_effect=lambda path: path), \
+            with patch.object(portable, "os", SimpleNamespace(name="nt", environ=portable.os.environ)), patch.object(portable, "unlinked", side_effect=lambda path: path), \
                  patch.object(portable.shutil, "which", return_value="pwsh.exe"), \
                  patch.object(portable.subprocess, "check_output", return_value=json.dumps(baseline)) as probe:
                 self.assertEqual(portable.microsoft_runtime(path), baseline)
@@ -37,7 +38,7 @@ class MicrosoftRuntimePreflight(unittest.TestCase):
             path.write_bytes(pe_x64())
             metadata = {"status": "NotTrusted", "subject": "CN=Microsoft Corporation, O=Microsoft Corporation, C=US",
                         "version": "14.52.37025.0"}
-            with patch.object(portable.os, "name", "nt"), patch.object(portable, "unlinked", side_effect=lambda path: path), \
+            with patch.object(portable, "os", SimpleNamespace(name="nt", environ=portable.os.environ)), patch.object(portable, "unlinked", side_effect=lambda path: path), \
                  patch.object(portable.shutil, "which", return_value="pwsh.exe"), \
                  patch.object(portable.subprocess, "check_output", return_value=json.dumps(metadata)) as probe:
                 with self.assertRaisesRegex(ValueError, "signature verification failed"):
@@ -52,7 +53,7 @@ class MicrosoftRuntimePreflight(unittest.TestCase):
             metadata = {"status": "NotTrusted", "subject": "CN=Microsoft Corporation, O=Microsoft Corporation, C=US",
                         "status_message": "Original trust failure fixture", "version": "14.52.37025.0",
                         "shell_version": "7.5.0"}
-            with patch.object(portable.os, "name", "nt"), patch.object(portable, "unlinked", side_effect=lambda path: path), \
+            with patch.object(portable, "os", SimpleNamespace(name="nt", environ=portable.os.environ)), patch.object(portable, "unlinked", side_effect=lambda path: path), \
                  patch.object(portable.shutil, "which", return_value="pwsh.exe"), \
                  patch.object(portable.subprocess, "check_output", return_value=json.dumps(metadata)) as probe:
                 report = preflight.examine(directory)
@@ -67,11 +68,15 @@ class MicrosoftRuntimePreflight(unittest.TestCase):
                 (directory / name).write_bytes(pe_x64())
             for subject, version in (("CN=Another Publisher, O=Another Publisher, C=US", "14.52.37025.0"),
                                      ("CN=Microsoft Corporation, O=Microsoft Corporation, C=US", "14.50.1.0")):
-                with patch.object(portable.os, "name", "nt"), patch.object(portable, "unlinked", side_effect=lambda path: path), \
+                with patch.object(portable, "os", SimpleNamespace(name="nt", environ=portable.os.environ)), patch.object(portable, "unlinked", side_effect=lambda path: path), \
                      patch.object(portable.shutil, "which", return_value="pwsh.exe"), \
                      patch.object(portable.subprocess, "check_output", return_value=json.dumps(
-                         {"status": "Valid", "subject": subject, "version": version})):
-                    self.assertTrue(all(not item["accepted"] for item in preflight.examine(directory)))
+                         {"status": "Valid", "subject": subject, "version": version})) as probe:
+                    report = preflight.examine(directory)
+                    self.assertEqual(probe.call_count, 2)
+                    self.assertTrue(all(not item["accepted"] and item["status"] == "Valid"
+                                        and item["subject"] == subject and item["version"] == version
+                                        and len(item["sha256"]) == 64 for item in report))
 
     def test_selected_newest_redist_is_not_replaced_after_its_probe_fails(self):
         with tempfile.TemporaryDirectory() as temporary:
